@@ -31,10 +31,13 @@ instructions keep to `publish_package`. If GitHub refuses a read (a 403 or a rat
    `instruction` is:
 
    "Revisit the community app in this package. It is published; keep what works and change only what
-   this revisit is for. This revisit may create managed tables. In order: (1) Refresh the data, only when its source has
-   published newer data than the app holds: run its `pipeline/` scripts and load the result as a new table named
-   for the month (`<table>_<yyyymm>`), since a table cannot be replaced; point the model at it, and name the table it
-   replaces in the hand-over. (2) Take the frame's newer parts from the studio package mounted beside
+   this revisit is for. This revisit may create managed tables. In order: (1) Refresh the data. An app whose README has a
+   `## Refresh` section is refreshed weekly already: leave its data alone. Otherwise, when the source keeps
+   publishing, move it to a keyed table as `data-fetch`'s 'Data that grows' says: the shaping scripts gain
+   `vintage` and `--since`, the first load sends the whole history, the model reads the newest vintage, and the
+   README gains its `## Refresh` section. When that cannot be done here, and only when the source has published newer
+   data than the app holds, load a new table named for the month (`<table>_<yyyymm>`), since a table cannot be
+   replaced. Point the model at the new table, and name the one it replaces in the hand-over. (2) Take the frame's newer parts from the studio package mounted beside
    this one, never its whole frame: the app's own helpers, `boot()` and query code stay as they are. Copy the shared
    files (`charts.js`, `charts.css`, `themes.css`, `vendor/`) over the app's. In `app.js`, replace the app's `tile()`
    and `working()` with the template's, add the `let backs = 0` beside the template's `let epoch` and the functions

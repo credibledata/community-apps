@@ -19,6 +19,10 @@
         {
           "cron": "0 15 1 * *",
           "task": "agents/app-builder/tasks/revisit-app.md"
+        },
+        {
+          "cron": "0 16 * * WED",
+          "task": "agents/app-builder/tasks/refresh-data.md"
         }
       ]
     }

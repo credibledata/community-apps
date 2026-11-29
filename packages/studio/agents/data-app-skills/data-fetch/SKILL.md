@@ -106,8 +106,9 @@ instructions say.
 - Load each file with `create_database_table`, as your briefing describes, into database `community`, never the
   default `credible` one. Name it `<package>__<table>` with the package's hyphens as underscores, since a table name
   holds only lowercase letters, digits and underscores, at most 63: `colorado_river_reservoirs__readings`. You
-  cannot replace or delete a table, so load it once the shape is final; if the name is taken, add `_v2`. A revisit
-  that refreshes the data loads a new table named for the month instead (`<table>_<yyyymm>`).
+  cannot replace or delete a table, so load it once the shape is final; if the name is taken, add `_v2`. Data the
+  source keeps publishing goes in a keyed table instead, as "Data that grows" says, so it can be refreshed in place.
+  Without that, a revisit that refreshes the data loads a new table named for the month (`<table>_<yyyymm>`).
 - Read it in the model as `community.table('colorado_river_reservoirs__readings')`. A source over a managed table can be
   materialized; read `credible-materialization` before adding a `#@ persist`. Never persist a source that joins
   data under two different share-alike licenses (`dataset-scout`'s `reference/licenses.md`).
@@ -116,6 +117,50 @@ instructions say.
 
 When your briefing does not offer `create_database_table`, the data goes in the package, as below. When it does but
 the `community` database is missing, stop and say so; never load into another database.
+
+## Data that grows: a keyed table
+
+When the source keeps publishing (a monthly series, weekly counts, a feed of new events), keep it in a keyed table, so
+the studio's weekly refresh adds each new release without rebuilding the app. This needs `load_database_table` in
+your briefing and the `series` schema in the `community` database, which a person makes once. Without either, load
+a file table as above and say in the hand-over that the app cannot refresh yet.
+
+- **Every row carries `vintage`**: the newest period in the release it came from (`YYYY-MM-DD`), the month or week
+  the source's latest rows describe, never the day you fetched. Refetching a release that has not changed then sends
+  rows identical to the stored ones, which a load counts as unchanged.
+- **The key** is the columns that name one record (its period, place and category, or an event's own id) plus
+  `vintage`, none of them ever blank. A new release adds rows and never changes a stored one, which a run may not do.
+- **The first load sends the whole history**, as one vintage. A refresh sends the periods the source still revises
+  (its notes say which: "the latest year is preliminary") and anything newer, as the new vintage.
+- The shaping script takes `--since YYYY-MM-DD`, the first period to write (left out, the whole history), and writes
+  Parquet with `vintage` set to the newest period in its input.
+- Load it with `load_database_table`: `database` `community`, `table` `series.<package>__<table>`, `key` the
+  columns above, called twice with the same arguments as its description says. If a load fails because a row would
+  change a stored one, the source revised a release without adding a period: stop and say so, since only a person can
+  reload it, with `cred add load`.
+- **The model reads the newest vintage of each record**, and every other source builds on that one:
+
+  ```malloy
+  source: generation_rows is community.table('series.us_power_grid__generation')
+  source: generation_newest is generation_rows -> {
+    group_by: period, state, producer, energy_source
+    aggregate: newest_vintage is max(vintage)
+  }
+  source: generation is generation_rows extend {
+    join_one: n is generation_newest on period = n.period and state = n.state
+      and producer = n.producer and energy_source = n.energy_source
+    where: vintage = n.newest_vintage
+  }
+  ```
+
+  Check it: a count over `generation` equals the number of distinct records in `generation_rows`.
+- Add a `## Refresh` section to the README, which the refresh reads:
+  - `Table:` the table and its key, such as `series.us_power_grid__generation`, key `period, state, producer,
+    energy_source, vintage`.
+  - `Releases:` how often the source publishes, and the periods it still revises ("monthly; revises the latest 12
+    months").
+  - `Commands:` the fetch and shaping commands in order, from the package root, with `--since <date>` where the
+    first period of the revision window goes.
 
 ## Without a database: fit the package
 
