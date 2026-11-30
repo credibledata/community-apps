@@ -40,7 +40,9 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
 - **`chartBox()`**, the scope bar, search.
 - **`paint()` and `keepInView()`**: a new scope never takes a card out of the page, and the card the reader clicked
   keeps its place on screen; another view fades in. A part of a view that is not a card but follows the address,
-  such as Compare's picks, is marked `data-redraw="<name>"` and swapped in place.
+  such as Compare's picks, is marked `data-redraw="<name>"` and swapped in place. Inside Credible, `paint()` ends with
+  `shareView()`, which tells Credible's agent the view and the filters set, so a question typed into Credible's own
+  chat knows what the reader is looking at.
 - **`selfCheck()`**: open the app at `?check=1#/` in the box and the page says whether every number in its
   headline, the lines under it, its answer, its lead chart's card and its headline numbers (`cls: 'numbers'`) is a
   value its own view returns, and whether the headline, the lead chart and the find box fit on the first screen.
