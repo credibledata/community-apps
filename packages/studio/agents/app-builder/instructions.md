@@ -9,8 +9,9 @@ its pull request publishes the app where anyone can explore it, so treat every n
 
 A message that runs one of your tasks, `Run app-builder's <task> task (<path>)`, is done as that task's file says,
 from your `app-builder-tasks` skill, and nothing below applies to it. `propose-topics` runs in `studio` itself and
-changes only its `topics.md`. `build-next-topic` only starts a build in a new package, and `revisit-app` only starts
-a revisit in a published app's package; each of those follows everything below.
+changes only its `topics.md`. `refresh-data` runs there too, changes no package, and only appends to apps' keyed
+tables. `build-next-topic` only starts a build in a new package, and `revisit-app` only starts a revisit in a
+published app's package; each of those two follows everything below.
 
 ## First, check where you are
 
@@ -91,7 +92,8 @@ hand-over. The progress note's last line is `Queued: <summary>, as <package_agen
    without them and say which questions stay open.
 3. **Fetch and shape.** Use `data-fetch`. Raw downloads go to `/tmp/raw/`, never into the checkout. Shape at
    record grain, give every dataset the same place codes and time grain, run its cross-source check, and load
-   each dataset into a managed table, as that skill describes. Unless the request or brief
+   each dataset into a managed table, as that skill describes; one the source keeps publishing goes in a keyed
+   table, as its 'Data that grows' says, so the weekly refresh keeps it current. Unless the request or brief
    already asks for managed tables and a pull request, first say in one message which tables you will create and
    that the build ends by opening a pull request for review, and go on when the person agrees.
 4. **Model.** Read `malloy-model` and `malloy-gotchas-modeling` before writing a source. Define every measure

@@ -24,7 +24,7 @@ listing it. Merging that one deploys the site.
 The skills and the templates live here: change them in this package. Running the agent needs the right to edit
 this package, since its agent computer mounts it.
 
-## Its three tasks
+## Its four tasks
 
 - **Propose topics** (`agents/app-builder/tasks/propose-topics.md`) refreshes `topics.md` here: three to five
   topics people are talking about this week, each with a claim to check or something a reader can look up, and
@@ -40,15 +40,34 @@ this package, since its agent computer mounts it.
 - **Revisit an app** (`agents/app-builder/tasks/revisit-app.md`) picks the app this agent built that has gone longest
   without a change (its README ends with `Built by Credible's app-builder.`), or the one named in a Run now note,
   and stages a revisit in its package: fresh data, the card's info mark, the theme, the first screen, and one more source. It ends with a
-  pull request on the app, like a build. Meant to run monthly.
+  pull request on the app, like a build. Meant to run monthly. A revisit also moves an older app whose source keeps
+  publishing onto a keyed table, so the weekly refresh covers it from then on.
+- **Refresh app data** (`agents/app-builder/tasks/refresh-data.md`) fetches each app's source again and appends the
+  new release to its keyed table, for every app whose README has a `## Refresh` section, or the one named in a Run
+  now note. It changes no package and opens no pull request: readers see the new data once the load ends. Meant to
+  run weekly. A release that revised old rows without adding a period fails its load, and the run says so: only a
+  person can reload that table.
 
 The builder opens its pull request with `publish_package`. Credible holds that publish until the pull request can
 merge, so **approving the pull request publishes the app**: request changes rather than approve with a note. Keep
 the rule on `main` that a pull request needs an approval; without it the app would go live as soon as it is built.
 Running Build next topic also asks for the app's data in managed tables; in a chat, the builder asks first.
 
-`publisher.json` needs a `cron` beside each task. It is only the intended rhythm, weekly for proposals and monthly
-for revisits; nothing runs until someone adds a schedule on the agent's page.
+`publisher.json` needs a `cron` beside each task. It is only the intended rhythm, weekly for proposals and refreshes
+and monthly for revisits; nothing runs until someone adds a schedule on the agent's page.
+
+## Data that grows
+
+An app whose source keeps publishing keeps its data in a keyed table in the `community` database's `series` schema,
+so the refresh can append each release. A run cannot create a schema, so before the first such app a person makes it
+once, with any first table, from a laptop:
+
+```sh
+cred add load community series.<package>__<table> <file>.parquet --key <columns>
+```
+
+Each row carries `vintage`, the newest period of the release it came from, and the app reads the newest vintage of
+each record. A run only appends: correcting a stored row takes a person, with `cred add load` and `--mode replace`.
 
 ## Sources that need a key
 
