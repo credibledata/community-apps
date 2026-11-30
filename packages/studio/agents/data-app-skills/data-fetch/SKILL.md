@@ -154,6 +154,10 @@ a file table as above and say in the hand-over that the app cannot refresh yet.
   ```
 
   Check it: a count over `generation` equals the number of distinct records in `generation_rows`.
+- **The app says how fresh it is.** `boot()` passes `dataThrough()` the newest period, read with a query, and
+  `scope.js` sets `LATE_AFTER_DAYS` to the days after a period by which the source has always published the next one:
+  its usual delay plus one release interval, with a week to spare. Once a refresh misses a release, the header reads
+  "newer data is late".
 - Add a `## Refresh` section to the README, which the refresh reads:
   - `Table:` the table and its key, such as `series.us_power_grid__generation`, key `period, state, producer,
     energy_source, vintage`.

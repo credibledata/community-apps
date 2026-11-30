@@ -732,9 +732,20 @@ async function boot() {
   ;({ route, scope } = S.parseHash(location.hash, known))
   history.replaceState(null, '', S.buildHash(route, scope))
   $('#footer').replaceChildren(footer())
-  $('#data-through').textContent = `Data through ${known.years[1]}` // ADAPT: the data's latest date, from a query
+  dataThrough(known.years[1]) // ADAPT: the data's latest date, from a query; for data that grows, the newest period
   render()
   if (new URLSearchParams(location.search).has('check')) selfCheck()
+}
+
+/** The header's "Data through" line. With S.LATE_AFTER_DAYS set, `newest` is a date, and once that many days have
+ *  passed since it the line also says newer data is late, so a reader knows the app has not caught up. */
+function dataThrough(label, newest = label) {
+  const el = $('#data-through')
+  el.textContent = `Data through ${label}`
+  const t = Date.parse(newest)
+  if (!S.LATE_AFTER_DAYS || Number.isNaN(t) || Date.now() - t < S.LATE_AFTER_DAYS * 864e5) return
+  el.textContent += ' · newer data is late'
+  el.title = `The source usually publishes newer data within ${S.LATE_AFTER_DAYS} days. This app has not caught up yet.`
 }
 
 // ---- Views: ADAPT. Each returns one element; tiles inside it load as they near the screen. ----

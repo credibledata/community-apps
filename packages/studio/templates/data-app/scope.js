@@ -9,6 +9,11 @@ export const VIEWS = ['overview', 'explore', 'records', 'compare', 'about']
 export const ENTITY = { view: 'zip', field: 'incident_zip', label: (id) => `ZIP ${id}` }
 export const COMPARE_MAX = 4
 
+// ADAPT, only for an app whose README has a `## Refresh` section: the days after the newest period in the data by which
+// the source has always published the next one (data-fetch, "Data that grows"). Past it, the header says newer data is
+// late: the weekly refresh failed or the source is behind. Leave it null for data that does not grow.
+export const LATE_AFTER_DAYS = null
+
 // ADAPT: one entry per scope key.
 //   pick: field = one value from known[key]
 //   from, to: field >= or <= a whole number within known[range]
