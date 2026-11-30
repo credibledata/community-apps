@@ -398,13 +398,35 @@ function inCredible(loc = location) {
   const plane = parts[1] || ''
   return window.parent !== window && parts.length >= 3 && (plane === 'data' || plane.endsWith('-data'))
 }
+/** Credible's own address, the app host beside this data host: the only origin it accepts a message from us at. */
+function credibleOrigin() {
+  const parts = location.host.split('.')
+  parts[1] = parts[1].replace(/data$/, 'app')
+  return `${location.protocol}//${parts.join('.')}`
+}
+/** Tells Credible's agent what the reader is looking at: the view, its entity and the filters set. Credible keeps it
+ *  for every question asked after it, typed into its own chat as well as sent from a card, until the next one. */
+let sharedView = ''
+function shareView() {
+  if (!inCredible()) return
+  const title = $('#main .view-title')?.textContent || document.title
+  const filters = S.scopeChips(scope, S.skipFor(route.view)).map((c) => c.label)
+  const c = { scope: { package: decodeURIComponent(location.pathname.match(/\/packages\/([^/]+)/)?.[1] || ''), model: S.MODEL },
+    view: { type: 'view', id: `${route.view}${route.id != null ? `/${route.id}` : ''}`.slice(0, 200), title: title.slice(0, 200) },
+    entities: [{ kind: 'source', name: S.SOURCE }],
+    items: [{ label: 'filters', value: (filters.join(', ') || 'none').slice(0, 900) },
+      ...(route.compare?.length ? [{ label: 'comparing', value: route.compare.join(', ').slice(0, 900) }] : [])] }
+  const text = JSON.stringify(c)
+  if (text === sharedView) return
+  sharedView = text
+  window.parent.postMessage({ type: 'credible:chat-context', context: c }, credibleOrigin())
+}
 /** Opens Credible's chat with `prompt`, after attaching `context`; Credible drops a context over 8,000 characters. */
 function askCredible(prompt, context) {
   const text = String(prompt ?? '').trim().slice(0, 4000)
   if (!text || !inCredible()) return false
-  const parts = location.host.split('.')
-  parts[1] = parts[1].replace(/data$/, 'app')
-  const origin = `${location.protocol}//${parts.join('.')}`
+  const origin = credibleOrigin()
+  sharedView = ''
   let c = context
   while (JSON.stringify(c).length > 7800 && (c.items || []).length > 1) c = { ...c, items: c.items.slice(0, -1) }
   if (JSON.stringify(c).length > 7800) c = { scope: c.scope, view: { ...c.view, id: String(c.view.id).slice(0, 200), title: String(c.view.title).slice(0, 200) } }
@@ -636,6 +658,7 @@ function paint(toTop, same) {
     ;($(focusNext) || $('#main')).focus({ preventScroll: true })
     focusNext = null
   }
+  shareView()
 }
 
 // ---- The headline check: open the app at ?check=1#/ and the page says whether its headline is the model's ----
