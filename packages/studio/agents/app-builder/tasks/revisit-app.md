@@ -38,7 +38,8 @@ instructions keep to `publish_package`. If GitHub refuses a read (a 403 or a rat
    this one, never its whole frame: the app's own helpers, `boot()` and query code stay as they are. Copy the shared
    files (`charts.js`, `charts.css`, `themes.css`, `vendor/`) over the app's. In `app.js`, replace the app's `tile()`
    and `working()` with the template's, add the `let backs = 0` beside the template's `let epoch` and the functions
-   `howMade()`, `infoIcon()`, `inCredible()` and `askCredible()`, then the
+   `howMade()`, `infoIcon()`, `inCredible()`, `credibleOrigin()`, `shareView()` with its `let sharedView` and
+   `askCredible()`, and the `shareView()` call at the end of `paint()`, then the
    template's theme and mode block (from the comment `---- Theme and mode` through the `MutationObserver` line) if the app lacks it,
    and drop any Ask code of its own that the info mark replaces. In `styles.css`, add the template's card rules (from
    the comment `/* The info mark in a card's corner` to the next comment), its `.map` rules, and replace the app's `.credible-logo` rules with the template's

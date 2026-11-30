@@ -83,7 +83,9 @@ When the app runs inside Credible, add an "Ask about this" action under the head
 the frame's cards (`data-app-explorer`) also has "Ask Credible about this" on every card's info mark. It sends a
 specific question to Credible's agent with the `credible:chat-message` event described in
 `credible-data-apps`, such as "Which states had the largest rise in measles cases this year?". This is how a
-visitor goes from reading the app to using Credible.
+visitor goes from reading the app to using Credible. The frame also sends the view and its filters with
+`credible:chat-context` each time the page changes, so a question the reader types into Credible's chat is about what
+they are looking at.
 
 ## Before hand-over
 
