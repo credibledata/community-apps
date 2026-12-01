@@ -1,4 +1,5 @@
 import json
+import re
 import os
 import sys
 import tempfile
@@ -7,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from community_card import accent_of, card_problems, clean_art, listed, listing, main  # noqa: E402
+from community_card import accent_of, theme_accent, card_problems, clean_art, listed, listing, main  # noqa: E402
 
 APPS_TS = """import type { ComponentType } from 'react'
 
@@ -64,6 +65,14 @@ class CardTest(unittest.TestCase):
                                "art": "/thumbnails/coffee-prices-2026.svg", "listedAt": "2026-11-20T18:04:00Z"})
         self.assertNotIn("accent", json.loads(listing("x", CARD, None, False, "2026-11-20T18:04:00Z")))
         self.assertNotIn("art", json.loads(listing("x", CARD, None, False, "2026-11-20T18:04:00Z")))
+
+    def test_a_themed_app_takes_its_themes_light_accent(self):
+        css = (Path(__file__).resolve().parents[1] / "packages/studio/templates/data-app/themes.css").read_text()
+        light = re.search(r'^:root\[data-theme="harbor"\] \{\n(.*?)^\}', css, re.S | re.M).group(1)
+        want = re.search(r"--accent:\s*(#[0-9a-fA-F]{6});", light).group(1).lower()
+        self.assertEqual(theme_accent('<html lang="en" data-theme="harbor">', css), want)
+        self.assertIsNone(theme_accent('<!-- <html data-theme="harbor"> --><html lang="en">', css))
+        self.assertIsNone(theme_accent('<html data-theme="nosuch">', css))
 
 
 class ArtTest(unittest.TestCase):
@@ -148,6 +157,26 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.listed.read_text(), "as the site has it\n")
         self.assertTrue(listed(self.site, "atlas"))  # written by hand in apps.ts
         self.assertFalse(listed(self.site, "atla"))
+
+    def test_a_themed_app_is_drawn_in_its_theme_over_its_stylesheet(self):
+        (self.pkg / "public/themes.css").write_text(':root[data-theme="meadow"] {\n  --accent: #2f5d3a;\n}\n')
+        (self.pkg / "public/index.html").write_text('<!doctype html>\n<html lang="en" data-theme="meadow">')
+        self.assertEqual(self.run_main(), 0)
+        self.assertEqual(json.loads(self.listed.read_text())["accent"], "#2f5d3a")
+
+    def test_an_apps_own_override_of_its_theme_accent_is_listed(self):
+        (self.pkg / "public/themes.css").write_text(':root[data-theme="meadow"] {\n  --accent: #2f5d3a;\n}\n')
+        (self.pkg / "public/styles.css").write_text(':root { --accent: #7a4520; }\n:root[data-theme="meadow"] {\n  --accent: #8a1c2b;\n}\n')
+        (self.pkg / "public/index.html").write_text('<html data-theme="meadow">')
+        self.assertEqual(self.run_main(), 0)
+        self.assertEqual(json.loads(self.listed.read_text())["accent"], "#8a1c2b")
+
+    def test_the_cards_own_accent_wins_over_the_theme(self):
+        (self.pkg / "public/themes.css").write_text(':root[data-theme="meadow"] {\n  --accent: #2f5d3a;\n}\n')
+        (self.pkg / "public/index.html").write_text('<html data-theme="meadow">')
+        (self.pkg / "community-card.json").write_text(json.dumps({**CARD, "accent": "#123456"}))
+        self.assertEqual(self.run_main(), 0)
+        self.assertEqual(json.loads(self.listed.read_text())["accent"], "#123456")
 
     def test_refusals_name_their_reason(self):
         cases = [

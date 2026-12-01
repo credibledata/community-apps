@@ -5,7 +5,7 @@ lines, areas, scatters, heatmaps, maps, the ranked table, and the forms a specia
 beeswarm, flow, treemap, waterfall and the rest). Each sizes itself to its box, redraws when the box changes width,
 takes a click (`onPick`; not `sparkline`, `waterfall`, `multiples` or `connectedScatter`, and `rankTable` opens a row
 with `onOpen`), shows a tooltip on hover and on keyboard focus, and writes under itself what it could not
-draw. Both efforts use it; the page skill uses the standard charts and the ranked table.
+draw. Every app uses it.
 
 ## Copy the module and d3
 
@@ -15,7 +15,7 @@ third-party host. Never edit the module in the app; copy it again to take a fixe
 
 ```sh
 T=$(ls -d /workspace/siblings/*/templates/data-app | head -1)
-mkdir -p public/vendor && chmod -R u+w public && cp "$T"/charts.js "$T"/charts.css public/ && cp "$T"/vendor/d3.min.js public/vendor/ && chmod -R u+w public
+mkdir -p public/vendor && chmod -R u+w public && cp "$T"/charts.js "$T"/charts.css "$T"/themes.css public/ && cp "$T"/vendor/d3.min.js public/vendor/ && chmod -R u+w public
 grep -qs "^d3.min.js:" public/vendor/README.md || echo "d3.min.js: d3 v7.9.0, ISC license, unmodified, from the data app templates." >> public/vendor/README.md
 ```
 
@@ -138,5 +138,5 @@ Each form needs its numbers ready from the model, in the shape the last column g
 - **Colours come from the design tokens** (`reference/design.md`, "Colour"), each with one meaning across the app.
   Neutral bars use `--c-bar`; the accent is for the lead number and the selection.
 - **Every chart's finding is also a sentence** in the tile, from a query, for readers who cannot see the chart.
-- **Every query behind a chart says what it counts**, in the tile's `explain`, so the working under the card reads
+- **Every query behind a chart says what it counts**, in the tile's `explain`, so the back of its info mark reads
   as a definition, the query and its rows.

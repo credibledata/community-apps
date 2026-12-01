@@ -23,6 +23,35 @@ const known = {} // filled by boot() from distinct-value queries
 let route = { view: 'overview', id: null, compare: [] }
 let scope = { ...S.DEFAULT_SCOPE }
 
+// ---- Theme and mode: the app's theme is data-theme on <html>; data-mode fixes light or dark, else the reader's
+// system setting decides. ?theme= and ?mode= in the address override both, for a preview or a screenshot. ----
+{
+  const p = new URLSearchParams(location.search)
+  if (p.get('theme')) document.documentElement.dataset.theme = p.get('theme')
+  if (['light', 'dark'].includes(p.get('mode'))) document.documentElement.dataset.mode = p.get('mode')
+}
+// The host's mode. Credible, or Publisher's own viewer, shows the app in a frame and tells it which mode its reader
+// chose (publisher:color-scheme, on load and on every change). The frame follows it unless the address fixes one (?mode=),
+// and answers publisher:color-scheme-applied, so the host knows this app draws dark itself and stops holding its
+// frame light. It also asks once on start, in case the host spoke before the frame was listening.
+if (window.parent !== window) {
+  const fixed = ['light', 'dark'].includes(new URLSearchParams(location.search).get('mode'))
+  addEventListener('message', (e) => {
+    const d = e.data
+    if (e.source !== window.parent || !d || d.type !== 'publisher:color-scheme' || !['light', 'dark'].includes(d.mode)) return
+    if (!fixed && document.documentElement.dataset.mode !== d.mode) document.documentElement.dataset.mode = d.mode // the same mode again redraws nothing
+    e.source.postMessage({ type: 'publisher:color-scheme-applied', mode: fixed ? document.documentElement.dataset.mode : d.mode }, e.origin === 'null' ? '*' : e.origin)
+  })
+  // The request carries nothing; it goes to the host's own origin where the browser says it, else to any.
+  window.parent.postMessage({ type: 'publisher:color-scheme-request' }, location.ancestorOrigins?.[0] || '*')
+}
+/** Charts read their colours when they draw, so a new theme or mode draws every loaded card again, in place. */
+function recolour() {
+  for (const c of document.querySelectorAll('#main article.card')) if (c.__loaded && c.__spec) c.__update?.(c.__spec)
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolour)
+new MutationObserver(recolour).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-mode'] })
+
 // ---- Queries: one request per distinct text, at most four in flight ----
 
 const cache = new Map()
@@ -116,6 +145,7 @@ window.addEventListener('popstate', () => {
 // ---- Tiles: a card that loads its queries when it comes near the screen ----
 
 let epoch = 0
+let backs = 0
 const io = new IntersectionObserver(
   (entries) => {
     for (const e of entries) {
@@ -141,26 +171,72 @@ function tile(spec) {
   const found = h('p', { class: 'card__finding' })
   const methodEl = h('p', { class: 'card__method', text: spec.method || '' })
   let results = []
-  const details = h('details', {}, h('summary', {}, h('span', { class: 'when-closed', text: 'Show the working' }), h('span', { class: 'when-open', text: 'Hide the working' })))
-  details.addEventListener('toggle', () => {
-    details.querySelector('.working')?.remove()
-    if (details.open) details.append(working(current.queries(), current.explain || [], results))
-  })
+  // The info mark turns the card over to how it is made: what it covers and leaves out, each query with what it
+  // counts and its rows, and, inside Credible, a question to Credible's agent about it.
+  const backId = `back-${++backs}`
+  const back = h('div', { class: 'card__back', id: backId, role: 'region', 'aria-label': `How “${title}” is made`, hidden: true })
+  const info = h('button', { type: 'button', class: 'card__info', 'aria-expanded': 'false', 'aria-controls': backId, 'aria-label': `How “${title}” is made`, title: 'How it’s made' }, infoIcon())
+  let status = 'loading' // 'loading', 'ok', or the error's message: what the back says about the rows
+  const fill = () => back.replaceChildren(...howMade(current, results, found.textContent, title, status))
+  // The back opens as a circle growing out of the info mark and closes back into it; the card keeps its height.
+  let turning = null
+  const flip = (open) => {
+    // Closing with focus inside the back would drop it to the page: it goes back to the info mark first.
+    if (!open && back.contains(document.activeElement)) info.focus()
+    const head = card.querySelector('.card__head')
+    const front = [...card.children].filter((el) => el !== head && el !== back)
+    turning?.cancel()
+    turning = null
+    if (open) {
+      const top = head.offsetTop + head.offsetHeight
+      back.style.setProperty('--back-top', `${top}px`)
+      back.classList.toggle('card__back--float', card.offsetHeight - top < 240)
+      fill()
+      back.hidden = false
+      back.scrollTop = 0
+    }
+    card.classList.toggle('card--back', open)
+    info.setAttribute('aria-expanded', String(open))
+    info.setAttribute('aria-label', open ? `Close how “${title}” is made` : `How “${title}” is made`)
+    info.title = open ? 'Close' : 'How it’s made'
+    for (const el of front) el.inert = open
+    const done = () => {
+      if (!open) back.hidden = true
+    }
+    if (!C.MOTION) return done()
+    const r = info.getBoundingClientRect()
+    const box = back.getBoundingClientRect()
+    const cx = r.left + r.width / 2 - box.left
+    const cy = r.top + r.height / 2 - box.top
+    const rad = Math.ceil(Math.hypot(Math.max(cx, box.width - cx), Math.max(cy, box.height - cy)))
+    const small = `circle(0px at ${cx}px ${cy}px)`
+    const big = `circle(${rad}px at ${cx}px ${cy}px)`
+    turning = back.animate({ clipPath: open ? [small, big] : [big, small] }, { duration: open ? 420 : 280, easing: open ? 'cubic-bezier(.2,.7,.3,1)' : 'cubic-bezier(.4,0,.7,.2)' })
+    turning.onfinish = () => {
+      turning = null
+      done()
+    }
+  }
+  const isOpen = () => info.getAttribute('aria-expanded') === 'true'
+  info.onclick = () => flip(!isOpen())
   const card = h(
     'article',
     { class: `card ${cls}`, 'data-key': `${cls}|${title}` },
-    h('h3', { class: 'card__title', text: title }),
+    h('div', { class: 'card__head' }, h('h3', { class: 'card__title', text: title }), info),
+    back,
     sub && h('p', { class: 'card__sub', text: sub }),
     body,
     found,
     spec.method && methodEl,
-    h('div', { class: 'card__foot' }, h('span', { text: note || '' }), details)
+    note && h('div', { class: 'card__foot' }, h('span', { text: note }))
   )
   card.__spec = spec
+  card.addEventListener('keydown', (e) => e.key === 'Escape' && isOpen() && flip(false))
   const run = (updating) => {
     const mine = epoch
     const s = current
     card.__loaded = true
+    status = 'loading'
     if (updating) card.classList.add('is-updating')
     return Promise.all(s.queries().map(query))
       .then((rs) => {
@@ -195,12 +271,22 @@ function tile(spec) {
         })
       })
       .then(() => {
-        if (mine === epoch) card.dataset.loaded = '1'
+        if (mine !== epoch) return
+        status = 'ok'
+        card.dataset.loaded = '1'
+        if (!back.hidden) {
+          // Opened while loading: now it has the rows. Focus inside the back goes to the info mark first.
+          if (back.contains(document.activeElement)) info.focus()
+          fill()
+        }
       })
       .finally(() => mine === epoch && card.classList.remove('is-updating'))
       .catch((err) => {
         if (mine !== epoch) return
         body.replaceChildren(h('div', { class: 'state state--error', text: `Could not load: ${err.message}` }))
+        status = err.message || 'an error'
+        results = []
+        if (!back.hidden) fill()
         console.error(`[${title}]`, err)
       })
   }
@@ -212,7 +298,7 @@ function tile(spec) {
   card.__respec = respec // not loaded yet: it draws with the new scope when it comes into view
   card.__update = (next) => {
     respec(next)
-    details.open = false
+    flip(false)
     return run(true)
   }
   return card
@@ -250,18 +336,120 @@ function settleInPlace(body, was) {
   }
 }
 
+function infoIcon() {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('aria-hidden', 'true')
+  // The ring stays; inside it the i turns into a cross while the card shows its back (styles.css).
+  const glyph = (cls, parts) => {
+    const g = document.createElementNS(ns, 'g')
+    if (cls) g.setAttribute('class', cls)
+    for (const [tag, attrs] of parts) {
+      const el = document.createElementNS(ns, tag)
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+      g.append(el)
+    }
+    return g
+  }
+  svg.append(
+    glyph(null, [['circle', { cx: 8, cy: 8, r: 6.5 }]]),
+    glyph('i', [['path', { d: 'M8 7.2v4' }], ['circle', { cx: 8, cy: 4.9, r: 0.6, class: 'dot' }]]),
+    glyph('x', [['path', { d: 'M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2' }]])
+  )
+  return svg
+}
+
+/** The back of a card: how it is made. */
+function howMade(spec, results, finding, title, status = 'ok') {
+  const part = (head, ...kids) => h('section', { class: 'back__part' }, h('h4', { text: head }), ...kids)
+  // What the card's own queries apply, read from the queries themselves: a filter whose clause is in none of them
+  // (the card ignores it, or always shows the whole) is said to be left out, never claimed.
+  const qs = spec.queries()
+  const keys = Object.keys(S.SCOPE || {})
+  const applied = (key) => {
+    const [clause] = S.scopeClauses(scope, known, keys.filter((k) => k !== key))
+    if (!clause) return false
+    // The clause as a whole expression, never part of a longer name or after a "not".
+    const re = new RegExp(`(?<!not\\s)(?<![\\w.])${clause.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.])`)
+    return qs.some((q) => re.test(q))
+  }
+  const set = S.scopeChips(scope)
+  const chips = set.filter((c) => applied(c.key)).map((c) => c.label)
+  // An entity's page, or Compare, narrows every query to its entities before any filter.
+  if (S.ENTITY && route.view === S.ENTITY.view && route.id != null) chips.unshift(S.ENTITY.label(route.id))
+  if (route.view === 'compare' && route.compare?.length) chips.unshift(route.compare.map((id) => (S.ENTITY ? S.ENTITY.label(id) : id)).join(' against '))
+  const ignored = set.filter((c) => !applied(c.key)).map((c) => c.label)
+  return [
+    spec.sub && part('What it shows', h('p', { text: spec.sub })),
+    part('What it covers', h('p', { text: `${chips.length ? `${chips.join(', ')}.` : 'All of the data.'}${ignored.length ? ` It does not apply the filter${ignored.length > 1 ? 's' : ''} ${ignored.join(', ')}.` : ''}` })),
+    spec.method && part('What it leaves out', h('p', { text: spec.method })),
+    part('How it is counted', working(qs, spec.explain || [], results, status)),
+    inCredible() && h('button', { type: 'button', class: 'btn back__ask', text: 'Ask Credible about this', onclick: () => askCredible(
+      `${document.title}, "${title}": ${finding ? `${finding} ` : ''}What is behind this, and what should I look at next?`,
+      { scope: { package: decodeURIComponent(location.pathname.match(/\/packages\/([^/]+)/)?.[1] || ''), model: S.MODEL }, view: { type: 'card', id: title, title },
+        entities: [{ kind: 'source', name: S.SOURCE }], items: [{ label: 'what it covers', value: chips.join(', ') || 'everything' }, ...qs.slice(0, 3).map((q, i) => ({ label: `query ${i + 1}`, value: q.slice(0, 900) }))] }) }),
+  ].filter(Boolean)
+}
+
+/** True inside Credible's viewer: in a frame, on a Credible data host ("data" or "<env>-data"). */
+function inCredible(loc = location) {
+  const parts = loc.host.split('.')
+  const plane = parts[1] || ''
+  return window.parent !== window && parts.length >= 3 && (plane === 'data' || plane.endsWith('-data'))
+}
+/** Credible's own address, the app host beside this data host: the only origin it accepts a message from us at. */
+function credibleOrigin() {
+  const parts = location.host.split('.')
+  parts[1] = parts[1].replace(/data$/, 'app')
+  return `${location.protocol}//${parts.join('.')}`
+}
+/** Tells Credible's agent what the reader is looking at: the view, its entity and the filters set. Credible keeps it
+ *  for every question asked after it, typed into its own chat as well as sent from a card, until the next one. */
+let sharedView = ''
+function shareView() {
+  if (!inCredible()) return
+  const title = $('#main .view-title')?.textContent || document.title
+  const filters = S.scopeChips(scope, S.skipFor(route.view)).map((c) => c.label)
+  const c = { scope: { package: decodeURIComponent(location.pathname.match(/\/packages\/([^/]+)/)?.[1] || ''), model: S.MODEL },
+    view: { type: 'view', id: `${route.view}${route.id != null ? `/${route.id}` : ''}`.slice(0, 200), title: title.slice(0, 200) },
+    entities: [{ kind: 'source', name: S.SOURCE }],
+    items: [{ label: 'filters', value: (filters.join(', ') || 'none').slice(0, 900) },
+      ...(route.compare?.length ? [{ label: 'comparing', value: route.compare.join(', ').slice(0, 900) }] : [])] }
+  const text = JSON.stringify(c)
+  if (text === sharedView) return
+  sharedView = text
+  window.parent.postMessage({ type: 'credible:chat-context', context: c }, credibleOrigin())
+}
+/** Opens Credible's chat with `prompt`, after attaching `context`; Credible drops a context over 8,000 characters. */
+function askCredible(prompt, context) {
+  const text = String(prompt ?? '').trim().slice(0, 4000)
+  if (!text || !inCredible()) return false
+  const origin = credibleOrigin()
+  sharedView = ''
+  let c = context
+  while (JSON.stringify(c).length > 7800 && (c.items || []).length > 1) c = { ...c, items: c.items.slice(0, -1) }
+  if (JSON.stringify(c).length > 7800) c = { scope: c.scope, view: { ...c.view, id: String(c.view.id).slice(0, 200), title: String(c.view.title).slice(0, 200) } }
+  window.parent.postMessage({ type: 'credible:chat-context', context: c }, origin)
+  window.parent.postMessage({ type: 'credible:chat-message', prompt: text }, origin)
+  return true
+}
+
 /** The working behind a card: for each query, what it counts, the query itself, and the rows it returned. */
-function working(qs, explain, results) {
-  const cell = (v) => (v === null || v === undefined ? '∅' : typeof v === 'number' ? String(Number.isInteger(v) ? v : Number(v.toPrecision(4))) : String(v))
+function working(qs, explain, results, status = 'ok') {
+  // A date comes back as midnight UTC (2020-10-03T00:00:00.000Z): show the day; a time of day stays as it came.
+  const cell = (v) => (v === null || v === undefined ? '∅' : typeof v === 'number' ? String(Number.isInteger(v) ? v : Number(v.toPrecision(4))) : /^\d{4}-\d\d-\d\dT00:00:00(\.000)?Z$/.test(v) ? String(v).slice(0, 10) : String(v))
   return h('div', { class: 'working' }, ...qs.map((q, i) => {
-    const rows = results[i] || []
+    // Rows only from an answer to this query: while it loads, or when it failed, there are none to show.
+    const rows = status === 'ok' ? results[i] || [] : []
     const cols = rows.length ? Object.keys(rows[0]) : []
+    const said = status === 'loading' ? 'Loading.' : status !== 'ok' ? `Could not load: ${status}` : `${rows.length} row${rows.length === 1 ? '' : 's'}${rows.length > 100 ? ', the first 100 shown' : ''}`
     return h('div', { class: 'working__item' },
       explain[i] && h('p', { text: explain[i] }),
       h('pre', { text: q }),
-      h('span', { text: `${rows.length} row${rows.length === 1 ? '' : 's'}${rows.length > 100 ? ', the first 100 shown' : ''}` }),
-      cols.length && h('button', { type: 'button', class: 'btn btn--small', text: 'Download CSV', onclick: () => downloadCsv(rows, cols, i) }),
-      cols.length && h('div', { class: 'working__rows' }, h('table', {},
+      h('span', { class: status !== 'ok' && status !== 'loading' ? 'state--error' : null, text: said }),
+      cols.length > 0 && h('button', { type: 'button', class: 'btn btn--small', text: 'Download CSV', onclick: () => downloadCsv(rows, cols, i) }),
+      cols.length > 0 && h('div', { class: 'working__rows' }, h('table', {},
         h('thead', {}, h('tr', {}, ...cols.map((c) => h('th', { text: c })))),
         h('tbody', {}, ...rows.slice(0, 100).map((r) => h('tr', {}, ...cols.map((c) => h('td', { class: typeof r[c] === 'number' ? 'num' : null, text: cell(r[c]) }))))))))
   }))
@@ -338,24 +526,23 @@ function renderScope() {
 const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 const parse = (spec, v) => (v === '' ? null : spec.type === 'pick' ? v : Number(v))
 
-// ---- Search: find an entity by name or id, open its page ----
+// ---- Search: find an entity by name or id, open its page. The header's box, and the first screen's "find yours". ----
 
-function wireSearch() {
-  const input = $('#search')
-  const list = $('#search-list')
+function wireSearch(input = $('#search'), list = $('#search-list')) {
   let hits = []
   let active = -1
   const close = () => {
     list.hidden = true
     input.setAttribute('aria-expanded', 'false')
+    input.setAttribute('aria-activedescendant', '')
     active = -1
   }
   const show = () => {
     list.replaceChildren(...hits.map((id, i) =>
-      h('li', { role: 'option', id: `opt-${i}`, 'aria-selected': String(i === active), text: S.ENTITY.label(id), onmousedown: (e) => (e.preventDefault(), pick(id)) })))
+      h('li', { role: 'option', id: `${list.id}-${i}`, 'aria-selected': String(i === active), text: S.ENTITY.label(id), onmousedown: (e) => (e.preventDefault(), pick(id)) })))
     list.hidden = !hits.length
     input.setAttribute('aria-expanded', String(!list.hidden))
-    input.setAttribute('aria-activedescendant', active >= 0 ? `opt-${active}` : '')
+    input.setAttribute('aria-activedescendant', active >= 0 ? `${list.id}-${active}` : '')
   }
   const pick = (id) => {
     input.value = ''
@@ -372,11 +559,11 @@ function wireSearch() {
     show()
   })
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
       e.preventDefault()
       active = (active + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length)
       show()
-    } else if (e.key === 'Enter' && active >= 0) pick(hits[active])
+    } else if (e.key === 'Enter' && hits[active] !== undefined) pick(hits[active])
     else if (e.key === 'Escape') close()
   })
   input.addEventListener('blur', close)
@@ -471,34 +658,77 @@ function paint(toTop, same) {
     ;($(focusNext) || $('#main')).focus({ preventScroll: true })
     focusNext = null
   }
+  shareView()
 }
 
 // ---- The headline check: open the app at ?check=1#/ and the page says whether its headline is the model's ----
 
 async function selfCheck() {
-  const card = await new Promise((done) => {
-    const look = () => { const c = $('#main .card'); if (c?.dataset.loaded) done(c); else setTimeout(look, 200) }
+  // Each number in bold in a first-screen sentence is checked against the view its data-query names, and each number
+  // in the lead chart's card (.lead) and the headline numbers card (cls: 'numbers') against that card's own views.
+  // Every wait has one deadline: a card or query that fails or has not answered in 20 s fails the check.
+  const deadline = Date.now() + 20000
+  const late = 'no answer in 20 s'
+  const within = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(late)), Math.max(0, deadline - Date.now())))])
+  const fails = []
+  // Every card on the Overview is loaded and waited for, so headline numbers outside a checked card are seen.
+  const all = [...document.querySelectorAll('#main article.card')]
+  for (const c of all) if (c.__load && !c.__loaded) { io.unobserve(c); c.__load() }
+  const checked = all.filter((c) => c.matches('.lead, .numbers'))
+  const waiting = () => [...($('#main .headline:empty') ? ['the headline'] : []), ...all.filter((c) => c.__load && !c.dataset.loaded).map((c) => `the card "${c.__spec?.title}"`)]
+  await new Promise((done) => {
+    const look = () => (!waiting().length || Date.now() > deadline ? done() : setTimeout(look, 200))
     look()
   })
-  const fails = []
-  const qs = card.__spec.queries()
-  for (const q of qs) if (!/^run: \w+ -> \w+$/.test(q)) fails.push(`The headline card adds to a view: ${q}`)
-  const values = (await Promise.all(qs.map(query))).flat().flatMap((r) => Object.values(r)).filter((v) => typeof v === 'number')
-  // A number shown agrees with a model value when the value, or its percentage, rounds to it at the shown decimals.
-  const agrees = (t) => {
+  if (waiting().length) fails.push(`Not loaded in 20 s: ${waiting().join(', ')}`)
+  const groups = [
+    ...[...document.querySelectorAll('#main [data-query]')].map((n) => ({ nodes: [...n.querySelectorAll('strong, b')], qs: [n.dataset.query] })),
+    ...checked.filter((c) => c.dataset.loaded).map((c) => ({ nodes: [...c.querySelectorAll('.kpi__value, .kpi__sub strong, .card__finding :is(strong, b)')], qs: c.__spec.queries() })),
+  ]
+  const qs = [...new Set(groups.flatMap((g) => g.qs))]
+  // The answer's sentences name no view of their own: their numbers are checked against all of these.
+  groups.push({ nodes: [...document.querySelectorAll('#main .answer :is(strong, b)')].filter((n) => !n.closest('[data-query]')), qs })
+  for (const q of qs) if (!/^run: \w+ -> \w+$/.test(q)) fails.push(`A headline number comes from a view with more added: ${q}`)
+  const answers = new Map(await Promise.all(qs.map((q) => within(query(q)).then(
+    (rows) => [q, rows],
+    (err) => (fails.push(`A headline query ${err.message === late ? 'did not answer in 20 s' : 'failed'}: ${q}`), [q, []])))))
+  // A number shown agrees with a value when the value, or its percentage, rounds to it at the shown decimals.
+  const agrees = (t, values) => {
     const m = /([−-]?)([\d,]*\.?\d+)/.exec(t)
     const n = Number(m[2].replace(/,/g, '')) * (m[1] ? -1 : 1)
     const d = (m[2].split('.')[1] || '').length
     const near = (v) => Math.abs(v - n) <= 0.5 * 10 ** -d + 1e-9 || Math.abs(Math.abs(v) - Math.abs(n)) <= 0.5 * 10 ** -d + 1e-9
     return values.some((v) => near(v) || near(v * 100))
   }
-  const shown = [...document.querySelectorAll('.answer strong, .answer b')].concat([...card.querySelectorAll('.kpi__value, .kpi__sub strong')]).map((n) => n.textContent).filter((t) => /\d/.test(t))
-  for (const t of shown) if (!agrees(t)) fails.push(`"${t}" is not a value the headline queries return`)
+  let shown = 0
+  for (const g of groups) {
+    const values = g.qs.flatMap((q) => answers.get(q) || []).flatMap((r) => Object.values(r)).filter((v) => typeof v === 'number')
+    for (const t of g.nodes.map((n) => n.textContent)) {
+      if (/\bn\/a\b/i.test(t)) fails.push(`A headline number shows "${t}": its value is missing`)
+      if (!/\d/.test(t)) continue
+      shown++
+      if (!agrees(t, values)) fails.push(`"${t}" is not a value its own view returns (${g.qs.join(', ')})`)
+    }
+  }
+  if ([...document.querySelectorAll('#main .kpi__value')].some((n) => !n.closest('.lead, .numbers'))) fails.push("Headline numbers sit outside a card with cls: 'numbers', so they are not checked")
+  for (const n of document.querySelectorAll('#main :is(.headline, .dek, .changed):not([data-query])')) if (/\d/.test(n.textContent)) fails.push(`A first-screen line names no view in data-query: "${n.textContent.slice(0, 60)}"`)
   const text = document.body.innerText
   for (const bad of [/\bundefined\b/, /\bNaN\b/, /\bTODO\b/, /placeholder/i, /returned no text/i]) if (bad.test(text)) fails.push(`The page says ${bad}`)
-  if (!qs.length || !shown.length) fails.push('The headline card shows no queries or no numbers to check')
+  if (!shown) fails.push('No headline number to check')
+  // The first screen: the headline, the lead chart and the find control are all in view before any scrolling.
+  if (!$('#main .headline')) fails.push('The Overview has no .headline')
+  else if (![...document.querySelectorAll('#main .headline :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The headline has no number from the model in bold')
+  if (!$('#main .lead .chart')) fails.push('The Overview has no lead chart (a .lead card with a chart)')
+  for (const [sel, what] of [['#main .headline', 'the headline'], ['#main .lead .chart', 'the lead chart'], ['#main .find', 'the find control']]) {
+    const n = $(sel)
+    if (n && n.getBoundingClientRect().bottom + scrollY > innerHeight) fails.push(`${what} ends ${Math.round(n.getBoundingClientRect().bottom + scrollY)} px down, below the first screen (${innerHeight} px)`)
+  }
+  checkBanner(fails, `Headline check passed: ${shown} numbers from ${qs.length} bare views of the model, and the first screen fits ${innerWidth} x ${innerHeight}.`)
+}
+
+function checkBanner(fails, passed) {
   document.body.dataset.check = fails.length ? 'fail' : 'ok'
-  document.body.prepend(h('pre', { class: 'self-check', text: fails.length ? `Headline check failed:\n${fails.join('\n')}` : `Headline check passed: ${shown.length} numbers from ${qs.length} bare views of the model.` }))
+  document.body.prepend(h('pre', { class: 'self-check', text: fails.length ? `Headline check failed:\n${fails.join('\n')}` : passed }))
 }
 
 async function boot() {
@@ -519,6 +749,7 @@ async function boot() {
     known.entity = values(zips, 'incident_zip')
   } catch (err) {
     $('#main').replaceChildren(h('div', { class: 'wrap state state--error', text: `Could not reach the model: ${err.message}` }))
+    if (new URLSearchParams(location.search).has('check')) checkBanner([`Could not reach the model: ${err.message}`])
     return
   }
   ;({ route, scope } = S.parseHash(location.hash, known))
@@ -538,22 +769,40 @@ function viewHead(title, lede, crumbs) {
 }
 
 function overview() {
-  // The headline runs bare views of the source that carries the question's scope, and every word of the answer comes
-  // from their rows: so the page, the Credible agent and an analyst get the same numbers.
+  // The first screen: what a stranger who opens the app from a post sees before scrolling, on a phone as on a
+  // desktop. The headline is the strongest true finding, a sentence with its number and what it is compared with;
+  // under it, what the data is and what changed in its latest period; the one chart that shows the headline; and the
+  // box that finds the reader's own entity. Every word comes from the rows of bare views of the headline source, which
+  // each sentence names in data-query, so the headline check (?check=1) can test each number and that all of it fits.
   const qK = `run: ${S.HEADLINE} -> kpis`
-  const answer = h('p', { class: 'answer' })
-  query(qK).then(([k]) => answer.replaceChildren(...prose([`Complaints ${k.change < 0 ? 'fell' : 'rose'} by `, { b: C.pct(Math.abs(k.change), 0) }, ` from ${k.prior_year} to ${k.latest_year}.`])))
-  const [kicker, title, lede] = viewHead('Did the drop in rat complaints reach every neighborhood?', 'The city counts every rodent complaint to 311. Here is where they fell, and whether it is holding.').filter(Boolean)
+  const headline = h('h1', { class: 'headline', 'data-query': qK })
+  const dek = h('p', { class: 'dek', 'data-query': qK })
+  const changed = h('p', { class: 'changed', 'data-query': qK })
+  query(qK).then(([k]) => {
+    // ADAPT: the headline the plan picked, the dek, and the latest period against the one before.
+    headline.replaceChildren(...prose(['Rat complaints ', k.change < 0 ? 'fell ' : 'rose ', { b: C.pct(Math.abs(k.change), 0) }, ` from ${k.prior_year} to ${k.latest_year}.`]))
+    dek.replaceChildren(...prose(`Every rodent complaint New Yorkers made to 311, through ${k.latest_month}.`))
+    changed.replaceChildren(...prose([`${k.latest_month}: `, { b: C.fmt(k.latest_month_count) }, ' complaints, ', { b: C.fmt(Math.abs(k.latest_month_change)) }, ` ${k.latest_month_change < 0 ? 'fewer' : 'more'} than the month before.`]))
+  })
+  const find = h('div', { class: 'find', role: 'search' },
+    h('label', { for: 'find', text: 'Find your ZIP code' }), // ADAPT: the entity, as a reader names their own
+    h('input', { id: 'find', type: 'search', placeholder: 'Type a ZIP code', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'find-list', 'aria-autocomplete': 'list' }),
+    h('ul', { id: 'find-list', role: 'listbox', hidden: true }))
+  wireSearch($('input', find), $('ul', find))
   return h('div', { class: 'view wrap' },
-    kicker, title, answer, lede,
-    h('div', { class: 'grid-2' },
+    h('div', { class: 'first' }, headline, dek, changed,
       tile({
-        title: 'Complaints per month', sub: 'All rodent complaints to 311.', cls: 'span-2',
+        title: 'Complaints per month', sub: 'All rodent complaints to 311.', cls: 'lead',
         queries: () => [S.viewQuery('by_month', S.DEFAULT_SCOPE, known)],
         explain: ['Complaints per month, all of them, closed as duplicates left out.'],
-        draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.m.slice(0, 7)), [{ name: 'Complaints', values: rows.map((r) => r.complaint_count), color: '--accent' }]),
+        draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.m.slice(0, 7)), [{ name: 'Complaints', values: rows.map((r) => r.complaint_count), color: '--accent' }], { height: innerWidth < 640 ? 200 : 260 }),
         method: 'Duplicates closed as "already reported" are left out.',
-      })))
+      }),
+      find),
+    // ADAPT: below the first screen, each question from "The questions" in a line with its answer, the headline
+    // numbers in a tile with cls: 'numbers' (the headline check reads them), and two or three cards that lead into
+    // the app.
+    h('p', { class: 'more' }, h('a', { href: linkTo('explore'), text: 'Explore the data →' })))
 }
 
 function explore() {

@@ -1,18 +1,23 @@
 ---
 name: data-app-explorer
-description: The high-effort data app - an app with views at their own addresses (an overview that answers the brief, an explorer whose cards filter each other, a page per entity, records, compare, about the data), a header with search, labelled d3 charts chosen for what the data shows and that filter on click, in an editorial design with real type, over a model deep enough to carry it. Use when the task asks for effort high. Sources, caveats, the hand-off to Credible's agent and the screenshot rules come from data-app-page.
+description: The data app - an app with views at their own addresses (an overview that answers the brief's questions, an explorer whose cards filter each other, a page per entity, records and compare when a question needs them, about the data), over a model that joins the core dataset with its supplemental ones, a header with search, labelled d3 charts chosen for what the data shows and that filter on click, in an editorial design with real type, over a model deep enough to carry it. Use for every community app. Sources, caveats, the hand-off to Credible's agent and the screenshot rules come from data-app-page.
 ---
 
 # Data app explorer
 
 **Only in a data app's own package** (a root `publisher.json` with no `agents`); anywhere else, do nothing and say so.
 
-At high effort the brief is the way in, and the app is the product. A visitor lands on the answer to the brief's
+The brief is the way in, and the app is the product. A visitor lands on the answer to the brief's
 question, then uses the app: narrows to a place or a period, clicks a bar to filter everything else, searches for
 an entity and opens its page, compares two, reads the rows behind a number. It should feel like a product someone
 designed, like the avalanche explorer in this repository (`packages/avalanche`) or the FeederWatch explorer (`packages/feederwatch`), not like an article
 with charts. Everything `data-app-page` says about sources, caveats, the hand-off to Credible's agent and
-screenshots still holds; its limits of three to five views and one or two filters do not.
+screenshots still holds.
+
+**The app's type.** The brief's `Type` names it, and in a published app the README's `Type:` line: `explorer`, this skill as it stands and the default; `guess`, where
+the reader commits a number before seeing it (`reference/type-guess.md`); or `case`, where rival explanations for a
+change are each tested against the data (`reference/type-case.md`). For a guess or a case, read its file before
+planning: it sets the first screen and the views, and the explorer below becomes the app's "all the data".
 
 ## The model comes first
 
@@ -20,6 +25,12 @@ An app is only as deep as its model. Before writing the app:
 
 - **Record grain.** The main source is one row per record, as `data-fetch` stores it, with a `primary_key` when
   the data has one. Lookup files are joined and decoded into readable dimensions.
+- **Every dataset a source, and one that joins them.** Each supplemental dataset is a source of its own over its
+  table. The places table is joined by code, never by name. Then a source at the grain the datasets share (state
+  and week, county and year) brings them together: the core summed to that grain, each supplemental dataset joined
+  on place and period. A measure that uses two sources, such as admissions per 100,000 or cases beside vaccination,
+  says in its doc which source gives each part and how the periods line up. A period or place one source lacks is
+  null there, never zero.
 - **Every field documented.** A `#(doc)` on each dimension and measure: what it means, its unit, and where it
   comes from. `#(index)` on the dimensions a reader would search by name.
 - **Quirks become fields.** Sentinels become null. "Unknown" and "Unspecified" stay as their own value, and
@@ -54,7 +65,14 @@ against its denominator and its threshold: a fall from five to two is not a find
 
 Then write the plan into that turn's `**Progress:**` note, so the person sees it before the build:
 
-- **The lead finding** the Overview opens on: one sentence, its number, the view it comes from.
+- **Each question from "The questions"**: its answer in one sentence with its number, the view it comes from, the
+  sources it combines, and its baseline. A question the data cannot answer says so.
+- **The headline.** From what stands out, write three candidate headlines, each one sentence with its number and
+  what it is compared with, from rows you queried: a record, a gap, a claim the data breaks or bears out, a place
+  far from the rest, a turn in a trend. Pick the one a stranger would most want to repost that is still exactly
+  true at its comparison; the others lead sections of the Overview or Explore. Write all three, the pick and why,
+  and the view each comes from. When the brief names a claim in circulation, one candidate says what the data
+  says about it.
 - **Each Explore card**: the question, the finding the rows show in one line with its number, two or three forms
   that could show it, the one you pick and why it beats the others, and the view that feeds it.
 - **The native chart** and why the field draws it that way.
@@ -77,15 +95,20 @@ is the story, and never a map beside a ranked table of the same measure.
 ## The app
 
 Build it in the frame in `reference/app-frame.md`: a header with the app's name, nav and a search box for the
-entity; a scope bar; one view at a time at its own address; a footer. Its views:
+entity; a scope bar; one view at a time at its own address; a footer. The views follow the questions: every view
+answers at least one, and a question that needs more room than a section gets a view of its own (its name in
+`VIEWS` in `scope.js`, a function, an entry in `paint()`'s `views`, and a nav link). Its views:
 
-- **Overview** (`#/`): the brief's question, the answer in a sentence or two, then the lede; headline numbers with
-  sparklines from bare views of the headline source, no filter added in the app; the chart the plan chose to show
-  the lead finding; the ranked table of the entity when a ranking is part of the answer; two or three cards that
+- **Overview** (`#/`): first the first screen `data-app-page` describes, as the template's `overview()` lays it
+  out: the headline the plan picked, the line under it with what changed, the lead chart, and the find box. Then
+  the lead question with its answer in a sentence or two, and each other question in a line with its answer,
+  linking to where the app shows it; headline numbers with
+  sparklines from bare views of the headline source, no filter added in the app, in a tile with `cls: 'numbers'`; the ranked table of the entity when a ranking is part of the answer; two or three cards that
   lead into the app ("Biggest falls: ZIP 10035 →"), and, when the brief has articles, the articles. No scope bar: it shows the brief's own
   comparison.
-- **Explore** (`#/explore`): the scope bar, then sections named for what the plan found ("Texas pulls ahead",
-  "Clubs take share"), each a grid of cards. Every card with a category or time axis filters the app when clicked,
+- **Explore** (`#/explore`): the scope bar, then a section per question, named for its answer ("Texas pulls
+  ahead", "Clubs take share"), each a grid of cards; a card from a supplemental dataset sits under the question it
+  answers. Every card with a category or time axis filters the app when clicked,
   and a second click clears it; a card ignores its own key, so it highlights the selection. A click filters in place
   and never opens a page: a page opens from a name drawn as a link. Six to ten cards.
 - **An entity's page** (`#/<entity>/<id>`): the entity the domain is about, a zone, a species, a ZIP code or a
@@ -98,9 +121,12 @@ entity; a scope bar; one view at a time at its own address; a footer. Its views:
   SyntaxError and the page is blank. An app with no entities to compare drops the link, the +, "Add to
   compare", and `compare` from `VIEWS` in `scope.js`, which leaves `#/compare` unreachable; keep the `compare()`
   function, which the frame names.
-- **Records** (`#/records`): the rows in scope, 50 more at a time, each linking to its entity.
-- **About the data** (`#/about`): sources and licenses with attribution, what was reshaped, caveats, how to rebuild,
-  the date of the latest record.
+- **Records** (`#/records`), when a reader would check single records: the rows in scope, 50 more at a time, each
+  linking to its entity. An app without it drops the link and `records` from `VIEWS` in `scope.js`, and keeps the
+  `records()` function, which the frame names.
+- **About the data** (`#/about`): sources and licenses with attribution, each with the questions it answers, how
+  the datasets were joined and what did not match, what was reshaped, caveats, how to rebuild, the date of the
+  latest record.
 
 **One chart form native to the field.** Before drawing, ask what chart the field itself uses, and draw one: a rose
 of slope aspect, a calendar heatmap for seasons, an hour-by-weekday grid for calls and complaints, an epidemic
@@ -109,10 +135,13 @@ curve, a curve of days until closed. Pick from the data's shape, and say in the 
 **Each finding its own form**, as the plan chose it. Two cards share a form only when they show different kinds of
 finding. Label marks directly rather than with legends, keeping a key only where `reference/charts.md` allows one.
 
-**The words carry the method.** The lede of each view and each card's finding are sentences built from the data,
-with the entity they name in bold ("**Idaho** grew fastest, +6.1%"). Every card has a method note saying what it
-leaves out and why: a threshold, a missing period, rows without a place, "associations, not causes". A reader who
-checks a number should find the rule that made it on the same card. **No sentence is typed:** a verdict ("Yes."), a
+**The words carry the meaning, then the method.** The lede of each view and each card's finding are plain
+sentences built from the data, with the entity they name in bold ("**Idaho** grew fastest, +6.1%"): what the reader
+is looking at, what it shows, and, for a comparison, which places or groups are being compared, by name. Someone who
+has never seen the subject should get each card from its title and finding alone. Every card has a method note, one
+plain line on what it leaves out and why: a missing period, rows without a place, "associations, not causes". The
+rule that made a number (a threshold, a split, a median, a proxy, a baseline) goes on the info mark's back or in a
+folded "How we tested", never as the card's first words; a reader who checks a number finds it on the same card. **No sentence is typed:** a verdict ("Yes."), a
 count of months, a period, a superlative ("the most of any month") comes from the rows, and a claim the rows do not
 support is left out; no number goes in a static caption, sub-line or legend, where a refresh would leave it wrong. A
 change between small groups shows only where the model's threshold says there is enough, and the card says how many
@@ -129,33 +158,38 @@ under about 5,000 px at desktop width, so a long Explore splits a section into i
 - **Queries** go through the frame's `query()`: one request per distinct text, at most four in flight, results kept
   for the session, so moving between views is instant the second time.
 - **Cards load lazily** and drop a stale answer; each has a loading, an empty and an error state, as the frame's
-  `tile()` does, and shows its working: what each query counts (`explain`), the query, its rows and a CSV of them.
+  `tile()` does, and has an info mark (ⓘ) in its corner that turns it over to how it is made: what it shows, what it covers, what it leaves out, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this".
   A new scope on the same view draws every card again in place: marks move, numbers count, and the card the reader
   clicked holds still. Keep the frame's `tile()`, `chartBox()` and `paint()` as they are; they do this.
 - **Charts:** one d3 chart module, vendored and copied whole, never read, as `reference/charts.md` says; choose each
   chart with its table. Nearly every mark filters the page or opens a page, so pass `onPick` and `selected` to every
-  chart that takes them. The ranked table is in `reference/charts.md`; maps and their pinned boundaries in `reference/maps.md`.
+  chart that takes them. `onBrush(from, to)` is called with `(null, null)` when the reader clears the span: clear
+  the period then, never set it to `Number(null)`, which is 0. The ranked table is in `reference/charts.md`; maps and their pinned boundaries in `reference/maps.md`.
   When a finding deserves a form the module does not have, draw it yourself with d3 in a file of its own, to the
   module's bar: marks labelled directly, a tooltip on hover and keyboard focus, `onPick` where it filters, the
-  card's working, and a check at phone width.
+  card's info mark, and a check at phone width.
 - **Design:** `reference/design.md`, with the fonts from `reference/fonts.md`. Choose the accent, the categories and
-  the ramp from the subject as its "Colour" says, run `reference/palette-check.md` until it passes, and keep each
-  colour's meaning the same on every view.
+  the ramp by choosing a theme for the subject as its "Colour" says, and keep each colour's meaning the same on
+  every view.
 
 ## Work in phases
 
 Each phase is one turn, and each turn ends with a `**Progress:**` note until the last:
 
-1. Read the brief, find, fetch and shape the data. This can take two turns.
+1. Map the domain, then find, fetch, shape and join the data. With a core and supplemental datasets this can take
+   three turns.
 2. Build the model as above, query every view, and plan the app (above).
 3. The frame, the design, colours and fonts, d3 and the chart module (and the map files when the plan has a map),
    the Overview and Explore.
-4. The entity's page, the native chart, Records, Compare if it fits, About the data.
+4. The entity's page, the native chart, a view of its own for any question that needs one, Records and Compare if
+   a question needs them, About the data.
 5. Check every state and shoot it, then the README, the community card, and the hand-over.
 
 ## States to shoot
 
-Every view: Overview, Explore, one entity's page, Records, Compare if built, About. Then Explore with each scope
+The first screen: the Overview at `--viewport 390x844` and `--viewport 1280x800` without `--full`, named
+`final-first-phone.jpg` and `final-first-desktop.jpg`. Every view: Overview, Explore, one entity's page, each view of a question's own, Records and Compare if built,
+About. Then Explore with each scope
 control set to one value, Explore after one card is clicked, and one entity's page with a scope. Shoot each at both
 widths, as `data-app-page` says, named for the view and state, such as `final-explore-borough-brooklyn-desktop.jpg`
 and `final-zip-10035-phone.jpg`. Cards load as they near the screen, so shoot with a viewport taller than the
@@ -166,19 +200,27 @@ view (`--viewport 1280x6000` and `--viewport 390x12000`) and `--wait '[data-load
 On top of the checks in `data-app-page`:
 
 - Every view loads from its address alone, with no console errors.
-- `index.html?check=1#/` shows a banner that says the headline check passed: every number the answer and the headline
-  card show is a value bare views of the model return, and no placeholder is on the page. Shoot it.
+- `index.html?check=1#/` shows a banner that says the headline check passed: every number the headline, the line
+  under it, the answer, the lead chart's card and the headline numbers (`cls: 'numbers'`) show is a value bare
+  views of the model return, the headline has one in bold, no placeholder is on the page, and the headline, the
+  lead chart and the find box end within the first screen. Shoot it at both widths
+  without `--full` (`--viewport 390x844` and `--viewport 1280x800`), so the shot is the first screen.
 - The fonts load: `[...document.fonts].some((f) => f.family === 'Source Serif 4 Variable' && f.status === 'loaded')`
   is true in the page (`document.fonts.check` is true even when the face is missing), and the shots show the serif
   in ledes and descriptions.
 - No label overlaps another or runs off its chart in any shot, at either width.
-- Every card has a finding and a method note, and its working opens with a definition for every query.
-- `reference/palette-check.md` prints `palette ok`.
+- Every card has a finding and a method note, and its info mark's back gives a definition for every query.
+- The app names its theme on `<html>`, and every view reads well with `?mode=dark` too; after any colour override,
+  `reference/palette-check.md` prints `palette ok` in both modes.
 - Every scope control changes every card that should respond; a card that ignores a key says so.
+- The interaction check prints no `FIND` line, or each one is named in the hand-over with its reason:
+  `node "$T/check_interactions.mjs" <package>/index.html`, with `$T` the templates folder from `reference/app-frame.md`.
+  It clicks a mark in every chart, drags across a chart that takes a span, hovers for the tooltip and tries every
+  control, on every view. A guess adds `--views` with its explorer's views, since its deck has no cards.
 - A link opened from low on a view lands at the top of the next view.
 - Search finds an entity by part of its name and opens its page; Back returns to where the reader was.
 - Clearing every chip returns Explore to how it loads.
 
-Add to your hand-over: the views, the scope keys, the entity, the native chart and why, the accent and categories you
-chose and why, any card that ignores a key, each chart's form and the form it beat, and how the app differs from
+Add to your hand-over: the three candidate headlines and the one you picked, the views, the scope keys, the entity, the native chart and why, the theme you chose and why, and
+what each category colour means, any card that ignores a key, each chart's form and the form it beat, and how the app differs from
 the plan.

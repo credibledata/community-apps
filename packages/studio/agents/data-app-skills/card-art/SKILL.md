@@ -11,7 +11,8 @@ site; if it fails the check, the card is drawn from the app's name and colour in
 
 ## What to draw
 
-The card should look like the app a visitor is about to open, at a glance and at half size on a phone.
+The card should look like the app a visitor is about to open, at a glance and at half size on a phone. A guess's
+card shows the history up to the hidden band, never the months it hides.
 
 - **The app's lead view, in miniature.** The chart a visitor sees first, and the one nothing else in the catalogue
   looks like: a hex map of where the fires started, a county map shaded by share, an aspect rose, a chamber's odds
@@ -22,8 +23,8 @@ The card should look like the app a visitor is about to open, at a glance and at
   how the line moves. Round it and drop detail. Computing a measure from the data files the way the model does (a
   share, a rate) is expected; check it against a number the app shows. It is a picture of the app, not a chart of
   live data, so it never needs updating.
-- **The app's palette, nothing else.** Use the colours in `public/styles.css`: its background, its ink, its
-  `--accent`, its colour ramp. Echo the header the page actually shows (its `data-masthead` in `index.html` says which:
+- **The app's palette, nothing else.** Use its theme's light colours, the `:root[data-theme="<theme>"]` block in
+  `public/themes.css` (and any override in `public/styles.css`): its background, its ink, its `--accent`, its ramp. Echo the header the page actually shows (its `data-masthead` in `index.html` says which:
   a stylesheet can define a dark band the page does not use): a dark band becomes a band of that colour across the
   top (about 34 units); a light header with an accent rule becomes a thin accent strip.
 - **Fill the frame.** A background `rect` of 320 x 200 first. Keep the drawing about 16 units in from the edges. No

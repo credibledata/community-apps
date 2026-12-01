@@ -1,6 +1,6 @@
 # The app frame
 
-The shell every high-effort app is built in: a header with the app's name, its views and a search box; a scope bar;
+The shell every app is built in: a header with the app's name, its views and a search box; a scope bar;
 one view at a time, each at its own address; a footer. Copy the page and the module below to `public/index.html`
 and `public/app.js`, keep the frame, and write the views for this app. It uses `scope.js`
 (`reference/scope-module.md`), `charts.js` and `charts.css` (the d3 chart module, `reference/charts.md`),
@@ -22,7 +22,8 @@ mkdir -p public && for f in index.html app.js scope.js styles.css; do [ -e publi
 chmod -R u+w public
 ```
 
-Then the chart module and d3 as `reference/charts.md` says, and `fonts.css` as `reference/fonts.md` says.
+Then the chart module, `themes.css` and d3 as `reference/charts.md` says, and `fonts.css` as `reference/fonts.md`
+says. Those are shared, not the app's own: copy them again whenever the templates change, as a revisit does.
 
 ## What `app.js` holds
 
@@ -33,15 +34,23 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
 - **Compare**: `picked`, `inCompare()`, `toggleCompare()`, `goCompare()`. The header's Compare link carries the
   picks and counts them, "Compare · 2", so the + on a ranked list shows where it went.
 - **`tile()`**: a card that loads as it nears the screen, with loading, empty and error states, a finding, a method
-  note and its working (each query, what it counts, its rows and a CSV of them). When the scope changes on the same
+  note and an info mark (ⓘ) in its corner that turns it over to how it is made: what it shows, what it covers, what it leaves out, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this". When the scope changes on the same
   view, every card is drawn again in place: its chart stays, dimmed, until the rows arrive, then marks move and
   numbers count.
 - **`chartBox()`**, the scope bar, search.
 - **`paint()` and `keepInView()`**: a new scope never takes a card out of the page, and the card the reader clicked
   keeps its place on screen; another view fades in. A part of a view that is not a card but follows the address,
-  such as Compare's picks, is marked `data-redraw="<name>"` and swapped in place.
-- **`selfCheck()`**: open the app at `?check=1#/` and the page says whether every number in its answer and headline
-  card is a value bare views of the model return.
+  such as Compare's picks, is marked `data-redraw="<name>"` and swapped in place. Inside Credible, `paint()` ends with
+  `shareView()`, which tells Credible's agent the view and the filters set, so a question typed into Credible's own
+  chat knows what the reader is looking at.
+- **`selfCheck()`**: open the app at `?check=1#/` in the box and the page says whether every number in its
+  headline, the lines under it, its answer, its lead chart's card and its headline numbers (`cls: 'numbers'`) is a
+  value its own view returns, and whether the headline, the lead chart and the find box fit on the first screen.
+  Each first-screen sentence names its view in `data-query`, which the check reads; a headline number outside the
+  lead card, those sentences and the `numbers` card fails it. Run it in the box at the shot's size: inside Credible the frame is as tall as the app, so nothing is
+  below its first screen.
+- **`wireSearch(input, list)`**: the header's search box, and the Overview's find box, which `overview()` wires
+  the same way.
 
 Below it, `boot()` (its lists and the "Data through" line are marked ADAPT) and the views, a sketch to replace with
 this app's.
