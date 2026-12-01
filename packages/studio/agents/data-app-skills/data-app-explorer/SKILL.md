@@ -14,11 +14,6 @@ designed, like the avalanche explorer in this repository (`packages/avalanche`) 
 with charts. Everything `data-app-page` says about sources, caveats, the hand-off to Credible's agent and
 screenshots still holds.
 
-**The app's type.** The brief's `Type` names it, and in a published app the README's `Type:` line: `explorer`, this skill as it stands and the default; `guess`, where
-the reader commits a number before seeing it (`reference/type-guess.md`); or `case`, where rival explanations for a
-change are each tested against the data (`reference/type-case.md`). For a guess or a case, read its file before
-planning: it sets the first screen and the views, and the explorer below becomes the app's "all the data".
-
 ## The model comes first
 
 An app is only as deep as its model. Before writing the app:
@@ -216,7 +211,7 @@ On top of the checks in `data-app-page`:
 - The interaction check prints no `FIND` line, or each one is named in the hand-over with its reason:
   `node "$T/check_interactions.mjs" <package>/index.html`, with `$T` the templates folder from `reference/app-frame.md`.
   It clicks a mark in every chart, drags across a chart that takes a span, hovers for the tooltip and tries every
-  control, on every view. A guess adds `--views` with its explorer's views, since its deck has no cards.
+  control, on every view.
 - A link opened from low on a view lands at the top of the next view.
 - Search finds an entity by part of its name and opens its page; Back returns to where the reader was.
 - Clearing every chip returns Explore to how it loads.
