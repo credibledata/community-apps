@@ -5,7 +5,7 @@ description: Download the shortlisted public datasets, shape them at record grai
 
 # Data fetch
 
-**Only in a data app's own package** (a root `publisher.json` with no `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
 
 ## Download
 
@@ -97,8 +97,8 @@ Scripts are text, so they save with the package. Raw downloads never do.
 A community app keeps its data in the environment's `community` database, one managed table per shaped file, not
 in the package. A table has no size limit, can be materialized, and leaves the package small enough for scheduled
 runs to work on. A table belongs to the environment and cannot be deleted from here, so create one only when the
-person asked for it: `build-next-topic`'s brief does; in a chat, ask once before the first table, as your
-instructions say.
+person asked for it: `build-next-topic`'s brief does; in a chat, ask once before the first table, as the `app-builder`
+skill says.
 
 - Shape at record grain into `/tmp/shaped/` as Parquet, or CSV when a type has to be named. You do not have to cut
   a table to fit; still drop the columns nobody would filter, group or check by, and code long repeated text

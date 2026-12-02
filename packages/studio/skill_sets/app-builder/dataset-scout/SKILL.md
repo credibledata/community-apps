@@ -5,7 +5,7 @@ description: Find the public datasets that answer the brief's questions (a topic
 
 # Dataset scout
 
-**Only in a data app's own package** (a root `publisher.json` with no `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
 
 ## What you are looking for
 

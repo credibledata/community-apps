@@ -1,6 +1,6 @@
 # Topics for the next community apps
 
-Updated 2026-11-24. Run `build-next-topic` with a topic's package name as the note to build it. Reorder, edit, or
+Updated 2026-11-24. To build one, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
 ## 1. An early flu season, in hospital beds

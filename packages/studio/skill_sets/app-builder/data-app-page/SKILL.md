@@ -5,7 +5,7 @@ description: What a public data app built from a brief (a topic, often a story i
 
 # Data app page
 
-**Only in a data app's own package** (a root `publisher.json` with no `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
 
 The brief is what you were asked to build from: a topic, often a story in the news, and any articles on it. Your
 instructions say what the lead question is. Most visitors arrive from a post on LinkedIn or X, knowing nothing but
