@@ -2,7 +2,7 @@
 
 The builder queues this turn when the app is built and checked, before its pull request. You read the app as its
 editor: the person who asks whether it answers what a reader came for, from data that bears the weight. Then you fix
-what you find and hand over as the `app-builder` skill say, opening the pull request.
+what you find and hand over as the `app-builder` skill says, opening the pull request.
 
 Judge what a reader sees. Read the README's "The questions", the app's model, and the app itself in the box, at
 desktop and phone width. Do not rely on the builder's progress notes: what they say was done is what you check.
@@ -71,7 +71,7 @@ Then read it as a stranger who opens it from a post, knowing nothing but the pos
     (`final-first-phone.jpg` or `final-first-desktop.jpg`). Every number in it is one the first screen shows. No
     hashtags, no emoji. It goes in the hand-over and the pull request's description. When you cannot write two
     sentences a stranger would repost, from findings the app shows, the app has no headline worth sharing: say so
-    first in the hand-over, as the `app-builder` skill say, put that reason where the post would go, and leave the
+    first in the hand-over, as the `app-builder` skill says, put that reason where the post would go, and leave the
     decision to the reviewer rather than polishing the rest.
 
 12. **Can a stranger read every card?** Read each card's title and first sentence aloud, as to someone who has

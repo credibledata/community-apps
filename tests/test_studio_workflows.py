@@ -23,14 +23,39 @@ SET_KEYS = {"path", "description", "overrides"}
 # order, and drops the rest with one warning (SKILL_LISTING_BUDGET in ms2data/service agent/sandbox/package_agent.py).
 LISTING_SKILLS = 16
 LISTING_CHARS = 4000
+LISTING_OVERHEAD = 5  # _LISTING_ENTRY_OVERHEAD: the separator the listing spends on each skill
+# The agent computer refuses a skill set, and every workflow that lists it, when a SKILL.md holds text the CLI's
+# preprocessor could run as a command (_INLINE_SHELL and "```!" in package_agent.py).
+INLINE_SHELL = re.compile(r"(?<![A-Za-z0-9_])![`$]")
 
 
 def frontmatter(skill_md: Path, key: str) -> str | None:
+    """A top-level frontmatter value: plain, quoted, or a YAML block scalar (>, |, with - or +)."""
     m = re.match(r"\A---\n(.*?)\n---\n", skill_md.read_text(), re.S)
     if not m:
         return None
-    values = re.findall(rf"^{key}:\s*(.+?)\s*$", m.group(1), re.M)
-    return values[0] if values else None
+    lines = m.group(1).split("\n")
+    for i, line in enumerate(lines):
+        hit = re.match(rf"^{key}:\s*(.*?)\s*$", line)
+        if not hit:
+            continue
+        value = hit.group(1)
+        if value[:1] in (">", "|") and set(value[1:]) <= {"-", "+"}:
+            block = []
+            for nxt in lines[i + 1:]:
+                if nxt.strip() and not nxt[:1].isspace():
+                    break
+                block.append(nxt.strip())
+            return (" " if value[0] == ">" else "\n").join(b for b in block if b)
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        return value
+    return None
+
+
+def known(decl: dict) -> set:
+    # Publisher ignores keys that start with x-, for notes and tool metadata.
+    return {k for k in decl if not k.startswith("x-")}
 
 
 class StudioWorkflows(unittest.TestCase):
@@ -46,7 +71,9 @@ class StudioWorkflows(unittest.TestCase):
         for name, decl in sets.items():
             with self.subTest(set=name):
                 self.assertRegex(name, NAME)
-                self.assertLessEqual(set(decl), SET_KEYS, f"{name}: a key Publisher does not know refuses the set")
+                self.assertLessEqual(known(decl), SET_KEYS, f"{name}: a key Publisher does not know refuses the set")
+                if "description" in decl:
+                    self.assertTrue(str(decl["description"]).strip(), f"{name}: an empty description refuses the set")
                 root = STUDIO / decl["path"]
                 self.assertTrue(root.is_dir(), f"{name}: {decl['path']} is not a folder")
                 skills = sorted(p.parent for p in root.glob("*/SKILL.md"))
@@ -56,7 +83,12 @@ class StudioWorkflows(unittest.TestCase):
                 for skill in skills:
                     self.assertEqual(frontmatter(skill / "SKILL.md", "name"), skill.name,
                                      f"{name}: {skill.name}/SKILL.md frontmatter name must be its folder's")
-                    listing += len(skill.name) + len(frontmatter(skill / "SKILL.md", "description") or "")
+                    description = frontmatter(skill / "SKILL.md", "description") or ""
+                    self.assertTrue(description, f"{name}: {skill.name} has no description, so it is not chosen by one")
+                    listing += len(skill.name) + len(description) + LISTING_OVERHEAD
+                    text = (skill / "SKILL.md").read_text()
+                    self.assertFalse(INLINE_SHELL.search(text) or "```!" in text,
+                                     f"{name}: {skill.name}/SKILL.md has text the agent computer reads as a shell command")
                     inline += sum(f.stat().st_size for f in skill.rglob("*.md")
                                   if "assets" not in f.relative_to(skill).parts)
                 self.assertLessEqual(inline, INLINE_MAX, f"{name}: inline Markdown is {inline} bytes, over {INLINE_MAX}")
@@ -71,7 +103,9 @@ class StudioWorkflows(unittest.TestCase):
         for name, decl in workflows.items():
             with self.subTest(workflow=name):
                 self.assertRegex(name, NAME)
-                self.assertLessEqual(set(decl), WORKFLOW_KEYS, f"{name}: a key Publisher does not know refuses it")
+                self.assertLessEqual(known(decl), WORKFLOW_KEYS, f"{name}: a key Publisher does not know refuses it")
+                if "description" in decl:
+                    self.assertTrue(str(decl["description"]).strip(), f"{name}: an empty description refuses the workflow")
                 path = STUDIO / decl["instructions"]
                 self.assertEqual(path.suffix, ".md")
                 self.assertTrue(path.is_file(), f"{name}: {decl['instructions']} is missing")
@@ -83,12 +117,13 @@ class StudioWorkflows(unittest.TestCase):
 
     def test_texts_name_no_old_paths(self):
         # A staged turn or a skill that names a path from the agents layout reads a file that is gone.
-        texts = [*STUDIO.rglob("*.md"), *(STUDIO / "templates").rglob("*.js")]
+        texts = [*STUDIO.rglob("*.md"), *(STUDIO / "templates").rglob("*.js"), STUDIO / "publisher.json"]
         for f in texts:
             if "vendor" in f.parts:
                 continue
             text = f.read_text()
-            for old in ("agents/app-builder", "agents/data-app-skills", "package_agent", "agent_package"):
+            for old in ("agents/app-builder", "agents/data-app-skills", "package_agent", "agent_package", "as the note",
+                        "pick the workflow"):
                 self.assertNotIn(old, text, f"{f.relative_to(STUDIO)} still names {old}")
 
 

@@ -178,12 +178,18 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.run_main(), 0)
         self.assertEqual(json.loads(self.listed.read_text())["accent"], "#123456")
 
+    def test_an_app_with_its_own_default_skills_is_listed(self):
+        # The default skill set holds a package's own house skills; an app may have one and is still an app.
+        (self.pkg / "publisher.json").write_text(json.dumps({"name": "coffee-prices-2026", "skillSets": {"default": {"path": "skills"}}}))
+        self.assertEqual(self.run_main(), 0)
+        self.assertTrue(self.listed.exists())
+
     def test_refusals_name_their_reason(self):
         cases = [
             ("publisher.json", json.dumps({"name": "other"}), "not the folder's"),
             ("publisher.json", json.dumps({"name": "coffee-prices-2026", "agents": {"a": {}}}), "holds agents"),
             ("publisher.json", json.dumps({"name": "coffee-prices-2026", "workflows": {"w": {}}}), "holds workflows"),
-            ("publisher.json", json.dumps({"name": "coffee-prices-2026", "skillSets": {"s": {}}}), "holds skill sets"),
+            ("publisher.json", json.dumps({"name": "coffee-prices-2026", "skillSets": {"analyst": {}}}), "holds skill sets"),
             ("community-card.json", "{", "cannot be read"),
             ("community-card.json", json.dumps({**CARD, "tag": "News"}), "tag must be one of"),
         ]

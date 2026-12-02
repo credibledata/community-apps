@@ -18,7 +18,7 @@ listing it. Merging that one deploys the site.
 - `skill_sets/app-builder/`: the `app-builder` skill set. Its `app-builder` skill holds what the builder does and
   the rules it keeps, and its editor's read; the other skills say how it finds and fetches data, builds an app, and
   draws its card art.
-- `workflows/`: the three jobs below, one brief each.
+- `workflows/`: the two scheduled jobs below, one brief each.
 - `scripts/card_art.py`: the check a card's art must pass, run by the builder and by the listing workflow.
 - `templates/data-app/`: the page, frame, chart module and styles each app starts from. The agent computer mounts
   this package read-only beside the app, and the skills copy from here.
@@ -26,33 +26,37 @@ listing it. Merging that one deploys the site.
 The skills and the templates live here: change them in this package. Running the builder needs the right to edit
 this package, since its agent computer mounts it.
 
-## Its three workflows
+## What it does, and how each job starts
 
-- **Propose topics** (`propose-topics`) refreshes `topics.md` here: three to five
-  topics people are talking about this week, each with a claim to check or something a reader can look up, and
-  the open data that settles it, ranked, each with the package name it would get. It runs only on
-  a schedule: in Credible, give the workflow a schedule in a workspace, which makes it that workspace's agent. Each run opens a pull request on
-  this package; reorder or edit the list there, add your own with `Added by:`, and merge. While that pull request
-  is open, later runs stop.
-- **Build next topic** (`build-next-topic`) builds one topic from the list. Start a chat, pick the workflow, and
-  name the topic's package in your message. Never schedule it: a scheduled run cannot create a package. Then start
-  the work it staged in that chat. A build takes several turns of up to 10 minutes each;
-  when one ends with a **Progress:** note and nothing queued, send "continue". It ends by opening the app's pull
-  request.
-- **Revisit an app** (`revisit-app`) picks the app the builder made that has gone longest
-  without a change (its README ends with `Built by Credible's app-builder.`), or the one named in a chat that picks it,
-  and stages a revisit in its package: fresh data, the card's info mark, the theme, the first screen, and one more source. It ends with a
-  pull request on the app, like a build. Meant to run monthly, as a workspace agent on a schedule.
+- **Build an app on a topic.** In a chat, pick the `app-builder` skill set and ask for the app.
+- **Build next topic** builds one topic from `topics.md`. In a chat, pick the `app-builder` skill set and ask it to
+  build the topic, naming its package ("Build the next topic: measles-2026"). Then start the work it staged in that
+  chat. A build takes several turns of up to 10 minutes each; when one ends with a **Progress:** note and nothing
+  queued, send "continue". It ends by opening the app's pull request.
+- **Propose topics** (workflow `propose-topics`) refreshes `topics.md` here: three to five topics people are
+  talking about this week, each with a claim to check or something a reader can look up, and the open data that
+  settles it, ranked, each with the package name it would get. It runs on a schedule. Each run opens a pull
+  request on this package; reorder or edit the list there, add your own with `Added by:`, and merge. While that
+  pull request is open, later runs stop.
+- **Revisit an app** (workflow `revisit-app`) picks the app the builder made that has gone longest without a change
+  (its README ends with `Built by Credible's app-builder.`) and stages a revisit in its package: fresh data, the
+  card's info mark, the theme, the first screen, and one more source. It ends with a pull request on the app, like a
+  build. It runs monthly. To revisit one app now, ask for it by name in a chat that picks the `app-builder` skill
+  set.
+
+A chat picks a skill set, never a workflow: a workflow runs only from a workspace agent, by its schedule or by Run
+now on its row.
 
 The builder opens its pull request with `publish_package`. Credible holds that publish until the pull request can
 merge, so **approving the pull request publishes the app**: request changes rather than approve with a note. Keep
 the rule on `main` that a pull request needs an approval; without it the app would go live as soon as it is built.
-Running Build next topic also asks for the app's data in managed tables; in a chat, the builder asks first.
+Build next topic also asks for the app's data in managed tables; for any other app, the builder asks first.
 
 Schedules live in Credible, not in `publisher.json`: a workflow given a schedule in a workspace is that workspace's
 agent, with its own cron and budget, and Run now on its row. The intended rhythm is weekly for proposals (Mondays
 14:00 UTC, `0 14 * * MON`) and monthly for revisits (the 1st, 15:00 UTC, `0 15 1 * *`); nothing runs until someone
-adds one.
+adds one. Create each workspace agent as someone who models the community-apps environment: a run whose creator does not
+model it runs on the host, with no agent computer, and both workflows then stop.
 
 ## Sources that need a key
 

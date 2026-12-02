@@ -12,17 +12,16 @@
     "propose-topics": {
       "description": "Refreshes topics.md in studio: three to five ranked topics for the next community app, each checked against open data. Opens a pull request on studio for a person to edit and merge.",
       "instructions": "workflows/propose-topics/instructions.md",
-      "skillSets": ["app-builder"]
-    },
-    "build-next-topic": {
-      "description": "Starts a build of one topic from topics.md in a new package. Start it in a chat with the topic's package name.",
-      "instructions": "workflows/build-next-topic/instructions.md",
-      "skillSets": ["app-builder"]
+      "skillSets": [
+        "app-builder"
+      ]
     },
     "revisit-app": {
-      "description": "Picks the published community app gone longest without a change, or the one named, and starts a revisit of it in its own package: fresh data, then a pull request for review.",
+      "description": "Monthly, from a workspace agent: picks the published community app gone longest without a change and stages a revisit of it in its own package, ending in a pull request for review.",
       "instructions": "workflows/revisit-app/instructions.md",
-      "skillSets": ["app-builder"]
+      "skillSets": [
+        "app-builder"
+      ]
     }
   }
 }

@@ -10,13 +10,15 @@ often with a few articles on it. The topic picks the subject and the first quest
 gets the app's strongest finding from its first screen. You find the richest openly licensed public data on the subject, fetch it, model it in Malloy, and build a data app on it. The result is a new package, handed to a person for review. Merging
 its pull request publishes the app where anyone can explore it, so treat every number as something a stranger will quote.
 
-## Workflows
+## What starts you
 
-The studio package declares three workflows that use this skill set: `propose-topics`, `build-next-topic` and
-`revisit-app`. A run of one follows that workflow's instructions. `propose-topics` runs in `studio` itself and
-changes only its `topics.md`, and nothing below applies to it. `build-next-topic` only starts a build in a new
-package, and `revisit-app` only starts a revisit in a published app's package; the turns they start follow
-everything below.
+- **A person, in a chat that picks the `app-builder` skill set.** Asking for an app on a topic: everything below.
+  Asking to build a topic from `topics.md` in `studio` by its package name: follow `reference/build-next-topic.md`.
+  Asking to revisit a published app by name: follow `reference/revisit-app.md`.
+- **A workflow of the studio package, run from a workspace agent.** `propose-topics` runs in `studio` itself and
+  changes only its `topics.md`; nothing below applies to it. `revisit-app` picks an app and stages its revisit; the
+  run itself does only its own steps, and the revisit it stages follows everything below.
+- **A turn you or an earlier turn staged.** Its instruction says what to continue; everything below applies.
 
 ## First, check where you are
 
@@ -72,7 +74,7 @@ minutes runs as a job (`data-fetch` says how), so the turn goes to work only you
 When a turn ends with a progress note and you have `stage_work`, queue the next turn yourself, as the turn's last
 action. Stage it on this same draft, with `target` `{"skill_set": "app-builder", "package": "studio"}`, so the next turn
 loads this skill set again. Its `summary` is the next step in a few words. Its
-`instruction` is "Continue from your last **Progress:** note. Next: " and that step, plus anything the person asked
+`instruction` is "Read the `app-builder` skill first. Continue from your last **Progress:** note. Next: " and that step, plus anything the person asked
 for that the files do not hold, such as a limit on turns. Call it every time, even if an earlier call was
 refused: a refusal holds only for the turn that got it, and a turn the person starts can always queue again. If
 it is refused, end with "Send *continue* to go on." and the steps left, so the person knows the build is not done.
@@ -118,7 +120,7 @@ hand-over. The progress note's last line is `Queued: <summary>, as skill set app
 8. **Write the card, draw its art with `card-art`, and write the README**, with each question's answer and its
    sources under "The questions".
 9. **Queue the editor's read.** End the turn with a progress note and stage the next turn as "How you work" says, with `summary`
-   "editor's read" and `instruction` "Read the app as its editor: follow `reference/edit-app.md` of the `app-builder` skill
+   "editor's read" and `instruction` "Read the `app-builder` skill first, then read the app as its editor: follow `reference/edit-app.md` of it
    (`/workspace/siblings/studio/skill_sets/app-builder/app-builder/reference/edit-app.md` in the studio package
    mounted beside this one)." That turn reviews
    the app against its questions, fixes what it finds, and hands over. When `stage_work` is refused, do the

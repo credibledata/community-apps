@@ -5,7 +5,7 @@ description: The data app - an app with views at their own addresses (an overvie
 
 # Data app explorer
 
-**Only in a data app's own package** (a root `publisher.json` with no `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
 
 The brief is the way in, and the app is the product. A visitor lands on the answer to the brief's
 question, then uses the app: narrows to a place or a period, clicks a bar to filter everything else, searches for

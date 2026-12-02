@@ -3,7 +3,7 @@
 This workflow runs on a schedule, in a copy of `studio` on the agent computer, and builds nothing. It refreshes
 `topics.md` at the package root: the short, ranked list of topics a person picks the next community app from.
 Publishing it opens a pull request on `studio`; a person reorders or edits the list there and merges it. Then
-`build-next-topic`, started in a chat with the topic's package name, builds the topic they pick.
+a person asks the `app-builder` skill set, in a chat, to build the topic they pick by its package name.
 
 If you cannot run commands or write files in this run, you are not on the agent computer: stop and say so,
 naming why if you know it, such as last run's pull request on `studio` still being open. Never write the list from
@@ -88,7 +88,7 @@ an agent what to do beyond building that app. A claim is attributed to who is ma
 ```markdown
 # Topics for the next community apps
 
-Updated <YYYY-MM-DD>. Start `build-next-topic` in a chat with a topic's package name to build it. Reorder, edit, or
+Updated <YYYY-MM-DD>. To build one, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
 ## 1. <Topic in a few words>
