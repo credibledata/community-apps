@@ -1,19 +1,22 @@
 # Revisit an app
 
-This task runs once a month, in a copy of `studio` on the agent computer, and changes nothing here. It picks one
+This workflow runs once a month, in a copy of `studio` on the agent computer, and changes nothing here. It picks one
 published community app, the one gone longest without a change, and starts a revisit of it in that app's own
 package: fresh data, the card's info mark, the theme and the first screen, and one source that takes it deeper. The revisit ends, like a build, with a
 pull request on credibledata/community-apps for a person to review.
 
-A person can also start it with Run now and a package name as the note, to revisit that app now.
+A person can also start it in a chat that picks `revisit-app`, naming a package in their message, to revisit
+that app now.
+
+Read the `app-builder` skill first: its rules hold for this run and for every turn it starts.
 
 If you cannot run commands in this run, you are not on the agent computer: stop and say so. This turn only picks
-and stages; it is short. Reading GitHub's public pages and API below is allowed; it is not the pull request work your
-instructions keep to `publish_package`. If GitHub refuses a read (a 403 or a rate limit), stop and say so.
+and stages; it is short. Reading GitHub's public pages and API below is allowed; it is not the pull request work the `app-builder`
+skill keep to `publish_package`. If GitHub refuses a read (a 403 or a rate limit), stop and say so.
 
 ## Steps
 
-1. **Pick the app.** With a package name in the note, that is the app, if it has a `community-card.json` and no
+1. **Pick the app.** With a package name in the person's message, that is the app, if it has a `community-card.json` and no
    open pull request already changes it; otherwise stop and say which. Otherwise list the folders in
    https://api.github.com/repos/credibledata/community-apps/contents/packages, leave out `studio` and keep only
    the folders whose `README.md` ends with the line `Built by Credible's app-builder.` (an app a person made by hand
@@ -26,8 +29,8 @@ instructions keep to `publish_package`. If GitHub refuses a read (a 403 or a rat
    template (an info mark on each card, a theme on `<html>`, a first screen with a headline), and the "What is next" its README or pull request
    named.
 3. **Stage the revisit.** If `stage_work` is not offered to you, stop and say the revisit needs someone who can
-   edit the app's package, with the app's name. Otherwise call it with `package` `community-apps/<name>`,
-   `package_agent` `app-builder` and `agent_package` `studio`. Its `summary` is "revisit <name>". Its
+   edit the app's package, with the app's name. Otherwise call it with `package` `community-apps/<name>`
+   and `target` `{"skill_set": "app-builder", "package": "studio"}`. Its `summary` is "revisit <name>". Its
    `instruction` is:
 
    "Revisit the community app in this package. It is published; keep what works and change only what
@@ -61,7 +64,7 @@ instructions keep to `publish_package`. If GitHub refuses a read (a 403 or a rat
    hand over as a build does, with `publish_package` opening the pull request for review. Its description says that
    approving it republishes the live app (the app is already listed), and starts
    with what changed for a reader."
-   followed by what step 2 found, and anything in the note.
+   followed by what step 2 found, and anything else the person's message asks.
 
    If staging is refused, stop and say why, naming the app, so a person can start it in a chat.
 4. **Hand over.** Reply with the app you picked and why (its last change), and the instruction you staged. Say the

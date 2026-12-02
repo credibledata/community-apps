@@ -42,8 +42,8 @@ package to the community-apps environment. Credible checks each changed package 
 merges. A package over 20 MiB or 500 files cannot publish this way; FeederWatch is one, until its data moves into
 a database.
 
-- **With the agent.** In the community-apps environment in Credible, pick `app-builder` in a chat and ask for an
-  app on a topic. It builds the app in a new package and opens the pull request here. See
+- **With the app builder.** In the community-apps environment in Credible, pick the `app-builder` skill set in a
+  chat and ask for an app on a topic. It builds the app in a new package and opens the pull request here. See
   [`packages/studio`](packages/studio).
 - **By hand.** Add a folder under `packages/` with a `publisher.json` whose `name` is the folder's name, and open
   a pull request. Data files ship in the package, so its README has to credit each source. To run it with the
@@ -61,7 +61,7 @@ An app with a `community-card.json` gets a card on the community site's Apps pag
 card reaches `main`, the [community-card workflow](.github/workflows/community-card.yml) opens a pull request on
 credibledata/community adding the app's own file, `src/content/listed/<name>.json`, so two of them never conflict.
 The card's picture is the package's `card.svg`, a 320 x 200 drawing of
-the app (the app builder draws one; see `packages/studio/agents/data-app-skills/card-art`), checked and rebuilt from
+the app (the app builder draws one; see `packages/studio/skill_sets/app-builder/card-art`), checked and rebuilt from
 its drawing elements alone by `packages/studio/scripts/card_art.py`; without one, or if it fails that check, the card
 is drawn from the name, tag and accent. Merge that one once the app is published and shared publicly: merging it
 deploys the site. `scripts/community_card.py` does the work and

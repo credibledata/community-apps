@@ -182,6 +182,8 @@ class MainTest(unittest.TestCase):
         cases = [
             ("publisher.json", json.dumps({"name": "other"}), "not the folder's"),
             ("publisher.json", json.dumps({"name": "coffee-prices-2026", "agents": {"a": {}}}), "holds agents"),
+            ("publisher.json", json.dumps({"name": "coffee-prices-2026", "workflows": {"w": {}}}), "holds workflows"),
+            ("publisher.json", json.dumps({"name": "coffee-prices-2026", "skillSets": {"s": {}}}), "holds skill sets"),
             ("community-card.json", "{", "cannot be read"),
             ("community-card.json", json.dumps({**CARD, "tag": "News"}), "tag must be one of"),
         ]

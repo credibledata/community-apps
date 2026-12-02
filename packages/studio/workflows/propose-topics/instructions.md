@@ -1,9 +1,9 @@
 # Propose topics
 
-This task runs on a schedule, in a copy of `studio` on the agent computer, and builds nothing. It refreshes
+This workflow runs on a schedule, in a copy of `studio` on the agent computer, and builds nothing. It refreshes
 `topics.md` at the package root: the short, ranked list of topics a person picks the next community app from.
 Publishing it opens a pull request on `studio`; a person reorders or edits the list there and merges it. Then
-`build-next-topic`, started with Run now, builds the topic they pick.
+`build-next-topic`, started in a chat with the topic's package name, builds the topic they pick.
 
 If you cannot run commands or write files in this run, you are not on the agent computer: stop and say so,
 naming why if you know it, such as last run's pull request on `studio` still being open. Never write the list from
@@ -77,7 +77,7 @@ conversation first, then hunt for the open data that settles it.
    before the data. Write `topics.md` in the shape below.
 6. **Publish it** with `publish_package`, which opens the pull request on `studio`: summary "propose topics for
    the week of <date>", description one line per topic, then the candidates you dropped and why, and any feed that
-   did not answer. None of the app-building steps in your instructions apply: no progress notes, no queued turns,
+   did not answer. None of the app-building steps in the `app-builder` skill apply: no progress notes, no queued turns,
    no **Ready for review:** hand-over. End with the pull request's link.
 
 ## topics.md
@@ -88,7 +88,7 @@ an agent what to do beyond building that app. A claim is attributed to who is ma
 ```markdown
 # Topics for the next community apps
 
-Updated <YYYY-MM-DD>. Run `build-next-topic` with a topic's package name as the note to build it. Reorder, edit, or
+Updated <YYYY-MM-DD>. Start `build-next-topic` in a chat with a topic's package name to build it. Reorder, edit, or
 add a topic with `Added by:` your name.
 
 ## 1. <Topic in a few words>
@@ -118,4 +118,4 @@ At least one of `Claim` and `Look up` is not none.
 - Never sign up for a key or ask for one: name it, and a person adds it to the environment under API keys in
   Credible.
 - Change only `topics.md`. Never edit the agent, its skills, templates, scripts or `publisher.json`.
-- Never build an app, fetch a dataset into the package, or create a package from this task.
+- Never build an app, fetch a dataset into the package, or create a package from this workflow.

@@ -1,0 +1,18 @@
+# The studio's skill sets and workflows stay inside what Publisher serves. One over a cap or with a bad key is dropped from its
+# package with only a warning, so a pull request that crosses one fails here instead.
+name: Studio workflows
+
+on:
+  pull_request:
+    paths: ["packages/studio/**", "tests/test_studio_workflows.py"]
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skill sets and workflows within what Publisher serves
+        run: python3 tests/test_studio_workflows.py

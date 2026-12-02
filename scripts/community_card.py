@@ -115,8 +115,9 @@ def read_card(package: Path) -> tuple[str, dict, str | None]:
         raise SystemExit(f"Not listed: {package}/publisher.json cannot be read ({e})")
     if manifest.get("name") != slug:
         raise SystemExit(f"Not listed: publisher.json names {manifest.get('name')!r}, not the folder's {slug!r}")
-    if manifest.get("agents"):
-        raise SystemExit(f"Not listed: {slug} holds agents, not an app")
+    for key, what in (("agents", "agents"), ("workflows", "workflows"), ("skillSets", "skill sets")):
+        if manifest.get(key):
+            raise SystemExit(f"Not listed: {slug} holds {what}, not an app")
     try:
         card = json.loads((package / "community-card.json").read_text())
     except (OSError, ValueError) as e:
