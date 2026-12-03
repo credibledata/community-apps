@@ -27,6 +27,10 @@ description: Download the shortlisted public datasets, shape them at record grai
   minutes (many files, a paged API, one large file), write the script first, then run it with `start_job`. The job
   downloads one dataset and shapes it, writing under its own directory (`/workspace/jobs/<id>/work`), never into the
   checkout. End the turn with a progress note: the job keeps running after the turn ends. One job runs at a time.
+- **Give each job a time limit close to what it needs.** Time the script on a small sample first, then set the
+  job's limit to the expected time plus about half again. A run has 240 job minutes in all, and each job is charged
+  its whole limit when it starts, not the time it uses. A long limit, or a job stopped and started again, spends
+  them fast, and once they are gone the run cannot start another job.
 - **Save progress as you go.** The agent computer can be replaced between turns, and a turn can be cut off; either
   loses everything in `/tmp` and in the job's directory. Only files saved in the draft and tables already loaded
   survive. So:

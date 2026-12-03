@@ -71,6 +71,10 @@ shots, and stop the same way once 7 minutes have passed. Never start the page an
 model in the same turn after a long data step. A download or shaping script that would take more than about three
 minutes runs as a job (`data-fetch` says how), so the turn goes to work only you can do.
 
+While a job runs, a message that asks how the build is going is answered from the job's log: what it has done, what
+is left and when its limit ends. Never stop, restart or replace a running job because of such a message. Stop a job
+only when its own log shows it failing, and say why in the reply.
+
 When a turn ends with a progress note and you have `stage_work`, queue the next turn yourself, as the turn's last
 action. Stage it on this same draft, with `target` `{"skill_set": "app-builder", "package": "studio"}`, so the next turn
 loads this skill set again. Its `summary` is the next step in a few words. Its
