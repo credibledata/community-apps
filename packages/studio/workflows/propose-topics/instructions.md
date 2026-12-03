@@ -41,6 +41,10 @@ conversation first, then hunt for the open data that settles it.
   the core by place or time and answer what it cannot (prices beside incomes, cases beside population, an early
   signal beside the outcome) ranks higher. Name them in `More data`, or say which questions stay open.
 - **Something new for the catalogue.** A subject and a headline no listed app already has.
+- **Like what engaged.** If `engagement.md` is at the package root, read it before ranking: it bands each listed
+  app by how readers opened it, asked the agent about it, activated and came back, and ends with a few lessons.
+  Among topics that pass the tests above, rank higher one like the apps and kinds of app that engaged. Keep at
+  least one topic in three for something the lessons do not favour, so the list keeps trying new ground.
 
 ## Steps
 
