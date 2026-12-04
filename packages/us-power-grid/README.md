@@ -53,3 +53,5 @@ rows, and `run: generation -> { aggregate: row_count }` on the model returns the
 - `public/`: the data app.
 - `pipeline/`: the fetch and shaping scripts.
 - `community-card.json`, `card.svg`: the catalogue card and its art.
+
+Built by Credible's app-builder.
