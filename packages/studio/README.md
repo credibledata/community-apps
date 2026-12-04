@@ -49,7 +49,7 @@ this package, since its agent computer mounts it.
   with them in the chat. In a chat in the community-apps environment, ask for them by app: "Draft posts for
   us-power-grid", naming a date if they go out on another day. Naming it picks the `draft-posts` skill set. Each
   number in a draft comes from a query the chat ran on the app's model, the links go straight to the app, tagged
-  with the post date, and the reply ends with the rows to add to the posts ledger in credibledata/platform's
+  with the post date, and the reply ends with the rows to add to the posts ledger in Credible's
   `community_engagement` package once the posts are out. It writes nothing and posts nothing.
 
 A chat picks a skill set, never a workflow: a workflow runs only from a workspace agent, by its schedule or by Run
@@ -64,7 +64,7 @@ Schedules live in Credible, not in `publisher.json`: a workflow given a schedule
 agent, with its own cron and budget, and Run now on its row. The intended rhythm is weekly for proposals (Mondays
 14:00 UTC, `0 14 * * MON`) and monthly for revisits (the 1st, 15:00 UTC, `0 15 1 * *`); nothing runs until someone
 adds one. Create each workspace agent as someone who models the community-apps environment: a run whose creator does not
-model it runs on the host, with no agent computer, and both workflows then stop.
+model it runs on the host, with no agent computer, and propose-topics and revisit-app then stop.
 
 ## Sources that need a key
 

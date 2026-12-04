@@ -45,7 +45,7 @@ compared with whole years.
 
 ## 2. The voice
 
-Girish writes these, in the first person, as someone at Credible who built or shipped the app: "we built" for the
+The person posting writes these, in the first person, as someone at Credible who built or shipped the app: "we built" for the
 team's work. When the app's README ends `Built by Credible's app-builder.`, never "I built".
 
 - Plain words, short sentences, one idea each. Say what the data shows; let the number carry the weight.
@@ -100,17 +100,19 @@ most 300 characters, LinkedIn's limit.
 
 ## 6. The ledger rows
 
-A person adds a row to the `posts` ledger in credibledata/platform, `packages/community_engagement/apps.malloy`,
-after posting, one per channel. Give both rows filled in except the post's URL and the counts, which stay `null`,
+A person adds a row to the `posts` ledger in Credible's `community_engagement` package after posting, one per
+channel. Give both rows filled in except the post's URL and the counts, which stay `null`,
 in the ledger's own column order:
 
 ```sql
 -- campaign, app, channel, account, posted_at, url, impressions, platform_clicks, numbers_read_on
-('<pkg>-<mmdd>', '<pkg>', 'linkedin / social', 'Girish', timestamp '<YYYY-MM-DD> 17:00:00', null, null, null, null),
-('<pkg>-<mmdd>', '<pkg>', 'x / social', 'Girish', timestamp '<YYYY-MM-DD> 17:00:00', null, null, null, null)
+, ('<pkg>-<mmdd>', '<pkg>', 'linkedin / social', '<account>', timestamp '<YYYY-MM-DD> 17:00:00', null, null, null, null)
+, ('<pkg>-<mmdd>', '<pkg>', 'x / social', '<account>', timestamp '<YYYY-MM-DD> 17:00:00', null, null, null, null)
 ```
 
-`posted_at` is the post date at 17:00 UTC; the person corrects the time and fills `url` when they add the row.
+Each row starts with a comma so it pastes after the ledger's last row. `account` is the account that posts, as
+the person names it, else leave `<account>`. `posted_at` is the post date at 17:00 UTC; the person corrects the time
+and fills `url` when they add the row.
 
 ## 7. The reply
 
@@ -136,6 +138,6 @@ Stop rather than guess, and start the reply with `**Stopped:**` and what blocked
 - **A query fails.** Read the error. A compile error: fix the query once from the model's own field names and
   views. An error from the server or the database: run it once more. If it still fails, drop that fact, and say
   which query failed, with its error, at the top of the reply: the app's own view may be failing for readers too.
-  If no query returns the data-through date and a hook, stop.
+  If every query fails, so there is no data-through date to draft from, stop and say so.
 - **Nothing is surprising.** Do not dress a plain number up. Lead with what a reader can look up about their own
   place or thing, say so in the first line of the reply (`No surprising finding:` and why), and draft on that.
