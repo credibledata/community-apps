@@ -27,6 +27,9 @@ LISTING_OVERHEAD = 5  # _LISTING_ENTRY_OVERHEAD: the separator the listing spend
 # The agent computer refuses a skill set, and every workflow that lists it, when a SKILL.md holds text the CLI's
 # preprocessor could run as a command (_INLINE_SHELL and "```!" in package_agent.py).
 INLINE_SHELL = re.compile(r"(?<![A-Za-z0-9_])![`$]")
+# get_skill answers in at most 35,000 characters of JSON, so a skill file whose JSON-escaped text is about 33,600 or more
+# may not come back whole (malloy-define-workflow, "The budgets").
+SKILL_FILE_JSON_MAX = 33600
 
 
 def frontmatter(skill_md: Path, key: str) -> str | None:
@@ -114,6 +117,19 @@ class StudioWorkflows(unittest.TestCase):
                 listed = decl.get("skillSets", [])
                 self.assertLessEqual(set(listed), sets, f"{name}: lists a set the package does not declare")
                 self.assertEqual(len(listed), len(set(listed)), f"{name}: lists a set twice")
+
+    def test_every_skill_file_comes_back_whole(self):
+        for name, decl in self.manifest.get("skillSets", {}).items():
+            for f in sorted((STUDIO / decl["path"]).rglob("*.md")):
+                with self.subTest(set=name, file=str(f.relative_to(STUDIO))):
+                    size = len(json.dumps(f.read_text()))
+                    self.assertLess(size, SKILL_FILE_JSON_MAX, f"{f.name} is {size} characters as JSON; get_skill may cut it")
+
+    def test_readme_names_every_workflow(self):
+        # The README is where a person learns how each job starts, so a workflow it leaves out is one nobody runs.
+        named = set(re.findall(r"\(workflow `([a-z0-9-]+)`\)", (STUDIO / "README.md").read_text()))
+        self.assertEqual(named, set(self.manifest.get("workflows", {})),
+                         "studio's README names each declared workflow as (workflow `name`), and no other")
 
     def test_texts_name_no_old_paths(self):
         # A staged turn or a skill that names a path from the agents layout reads a file that is gone.
