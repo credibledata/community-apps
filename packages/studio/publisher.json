@@ -1,11 +1,15 @@
 {
   "name": "studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The skills and workflows that build community apps. Holds no app of its own: each app it builds is a new package, opened as a pull request on credibledata/community-apps.",
   "skillSets": {
     "app-builder": {
       "path": "skill_sets/app-builder",
       "description": "Turns a topic, and any articles on it, into a public data app: finds openly licensed data, models it in Malloy, builds the app, and opens a pull request for a person to review. Merging publishes the app and lists it on community.credibledata.com."
+    },
+    "draft-posts": {
+      "path": "skill_sets/draft-posts",
+      "description": "Drafts the LinkedIn and X posts that share a published community app, from queries on its model, with a tagged link to the app and the rows for the posts ledger. Posts nothing."
     }
   },
   "workflows": {
@@ -21,6 +25,13 @@
       "instructions": "workflows/revisit-app/instructions.md",
       "skillSets": [
         "app-builder"
+      ]
+    },
+    "draft-posts": {
+      "description": "Drafts the posts that share one published community app on LinkedIn and X, and replies with them in the chat: each number from a query it ran, a tagged link to the app, the image to attach and the posts-ledger rows. Writes and posts nothing.",
+      "instructions": "workflows/draft-posts/instructions.md",
+      "skillSets": [
+        "draft-posts"
       ]
     }
   }

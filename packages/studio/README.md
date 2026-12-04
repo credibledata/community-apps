@@ -18,7 +18,9 @@ listing it. Merging that one deploys the site.
 - `skill_sets/app-builder/`: the `app-builder` skill set. Its `app-builder` skill holds what the builder does and
   the rules it keeps, and its editor's read; the other skills say how it finds and fetches data, builds an app, and
   draws its card art.
-- `workflows/`: the two scheduled jobs below, one brief each.
+- `skill_sets/draft-posts/`: the `draft-posts` skill set. Its `social-posts` skill says how to draft the posts that
+  share a published app.
+- `workflows/`: the jobs below, one brief each.
 - `scripts/card_art.py`: the check a card's art must pass, run by the builder and by the listing workflow.
 - `templates/data-app/`: the page, frame, chart module and styles each app starts from. The agent computer mounts
   this package read-only beside the app, and the skills copy from here.
@@ -43,6 +45,12 @@ this package, since its agent computer mounts it.
   card's info mark, the theme, the first screen, and one more source. It ends with a pull request on the app, like a
   build. It runs monthly. To revisit one app now, ask for it by name in a chat that picks the `app-builder` skill
   set.
+- **Draft posts** (workflow `draft-posts`) drafts the LinkedIn and X posts that share a published app, and replies
+  with them in the chat. In a chat in the community-apps environment, ask for them by app: "Draft posts for
+  us-power-grid", naming a date if they go out on another day. Naming it picks the `draft-posts` skill set. Each
+  number in a draft comes from a query the chat ran on the app's model, the links go straight to the app, tagged
+  with the post date, and the reply ends with the rows to add to the posts ledger in Credible's
+  `community_engagement` package once the posts are out. It writes nothing and posts nothing.
 
 A chat picks a skill set, never a workflow: a workflow runs only from a workspace agent, by its schedule or by Run
 now on its row.
@@ -56,7 +64,7 @@ Schedules live in Credible, not in `publisher.json`: a workflow given a schedule
 agent, with its own cron and budget, and Run now on its row. The intended rhythm is weekly for proposals (Mondays
 14:00 UTC, `0 14 * * MON`) and monthly for revisits (the 1st, 15:00 UTC, `0 15 1 * *`); nothing runs until someone
 adds one. Create each workspace agent as someone who models the community-apps environment: a run whose creator does not
-model it runs on the host, with no agent computer, and both workflows then stop.
+model it runs on the host, with no agent computer, and propose-topics and revisit-app then stop.
 
 ## Sources that need a key
 
