@@ -307,7 +307,7 @@ function Visits({ q, status }: { q: Row[]; status: string }) {
 /** How each area's snow is read, in a word or two (us_area_facts.snow_source). */
 const SOURCE_SHORT: Record<string, (r: Row) => string> = {
   station: (r) => (r.below_lifts ? "station below the lifts" : "station"), ua: () => "UA model", ua_swe: () => "UA model",
-  mountain_model: () => "snow model", era5_checked: () => "weather model", era5: () => "weather model", relative_only: () => "own normal only",
+  mountain_model: () => "snow model", era5_checked: () => "weather model, checked", relative_only: () => "own normal only",
 };
 const COLS: [string, string, (r: Row) => string, boolean][] = [
   ["name", "Area", (r) => r.name, false], ["state", "State", (r) => r.state ?? "", false],

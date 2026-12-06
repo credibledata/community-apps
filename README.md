@@ -19,7 +19,9 @@ Each app is a folder under `packages/`, and everything in it publishes: `publish
 README crediting its data sources.
 `packages/publisher.config.json` names them for a local Publisher. The midterms app also keeps its own tooling
 in its folder: `pnpm` scripts and the container image it is deployed as. Its `.credignore` keeps that tooling
-out of the published package, and [its README](packages/midterms2026/README.md) describes it.
+out of the published package, and [its README](packages/midterms2026/README.md) describes it. Snowline reads its
+data from Credible's `community` database instead, so its `.credignore` keeps `pipeline/` and its local tooling out;
+[its README](packages/snow-and-skiing/README.md) says how the tables are built and loaded.
 
 ## Run the apps in `packages/`
 
@@ -75,6 +77,7 @@ The code is [MIT](LICENSE). The data keeps its sources' licences:
 - Midterms: the data in `packages/midterms2026/data/` and `packages/midterms2026/pipeline/data/curated/`
   is derived from third-party sources (Wikipedia-derived tables are CC BY-SA 4.0, FiveThirtyEight pollster
   ratings are CC BY 4.0); see [`packages/midterms2026/README.md`](packages/midterms2026/README.md).
-- Each app under `packages/`: the Sources section of its README. The libraries and fonts an app ships in
+- Each app under `packages/`: the Sources section of its README (Snowline lists its sources and licences on its
+  About page, from its credits table). The libraries and fonts an app ships in
   `public/` keep theirs (d3 and topojson-client are ISC, Chart.js is MIT, the fonts SIL OFL 1.1), listed in
   its `public/vendor/README.md` or in the licence files beside them.

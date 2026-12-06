@@ -27,6 +27,13 @@ const ROUTES = {
   "area-perisher": "#/area/562a20a601646b66731b356f79d1bcdd26a6e280",
   "area-are": "#/area/5ea6683e3bed42670ca7fc03e9820599aee891a6",
   "area-kasprowy": "#/area/a12b471bc19ea23fb51bbf32dcc1c37acda7231d",
+  // the checked weather model (Mont-Sainte-Anne, Quebec), the model in the Jura (Les Rousses), a lost area, a station
+  // area with no reading for two weeks (Saalbach), a SNOWGRID model point (Damüls)
+  "area-quebec": "#/area/3785c88c5ad57290cf36584e82109a458c554a54",
+  "area-jura": "#/area/2f49ef262294472419cb8c3af34f11a5160091f4",
+  "area-lost": "#/area/b2694790f4fde6c43ea6b1b0c5af73fcace57e11",
+  "area-silent": "#/area/180faeea32aba7b22fbe1438b0a3a82f6a2a4ad8",
+  "area-snowgrid": "#/area/4f8cc7c822ff08fe15a457cfd10dacbe603a16cf",
   "area-ua": "#/area/162525ff9a2a65810a602b74f338303d1bb9ea38",
   "season-site": "#/season?site=snotel%3A766%3AUT%3ASNTL&region=Western%20Alps",
   season: "#/season",
@@ -48,8 +55,9 @@ const routes = Object.entries(ROUTES).filter(([k]) => !want.length || want.inclu
 const widths = opt("widths", "390,1440").split(",").map(Number);
 const themes = opt("themes", "light,dark").split(",");
 const unitSets = opt("units", "us").split(",");
-// a number followed by a unit of the other system; kg/m³ (snow density) and °C in a citation are allowed in both
-const WRONG = { us: /\d\s?(cm|mm|km|m|km²)(?![\w³])/g, metric: /\d\s?(ft|mi|sq mi)\b/g };
+// a number followed by a unit of the other system; kg/m³ (snow density) and °C in a citation are allowed in both. Under
+// metric, "in" counts as inches unless a number or a prose word follows ("8 in 10 winters", "118 in their top quarter")
+const WRONG = { us: /\d\s?(cm|mm|km|m|km²)(?![\w³])/g, metric: /\d\s?(ft|mi|sq mi)\b|\d\s?in\b(?!\s*\d)(?!\s+(?:their|the|this|these|those|its|a|an|each|every|all|which)\b)/g };
 // names and citations from the data that are quoted as written: a station's name, a dataset's title, the credits
 const VERBATIM = /SNOWGRID 1 km|Daily 4 km Gridded|daily 4 km snow water|at 1 km, 4 km, and 24 km|since 1950 on a 9 km grid/g;
 const shots = !args.includes("--no-shots");
@@ -86,7 +94,42 @@ for (const [name, hash] of routes) {
       const tag = `${name} ${width} ${theme}${units === "us" ? "" : ` ${units}`}`;
       if (!ok) problems.push(`${tag}: never settled`);
       errs.forEach((e) => problems.push(`${tag}: console: ${e.slice(0, 200)}`));
-      const r = await page.evaluate(([wrong, verbatim]) => {
+      // tooltips exist only while the pointer is on a mark: once per route and unit system (desktop, light), hover the
+      // first two marks of each chart and its middle (line charts and maps), and keep what each tip says
+      const tips = [];
+      if (width === Math.max(...widths) && theme === themes[0]) {
+        for (const ch of (await page.$$("[data-chart]")).slice(0, 16)) {
+          try {
+            for (const m of (await ch.$$('svg [role="img"][aria-label], svg [role="link"]')).slice(0, 2)) {
+              await m.hover({ timeout: 800, force: true });
+              const t = await ch.$eval(".tip", (e) => e.textContent).catch(() => null);
+              if (t) tips.push(t);
+            }
+            const box = await ch.boundingBox();
+            if (box && box.width > 0) {
+              await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
+              const t = await ch.$eval(".tip", (e) => e.textContent).catch(() => null);
+              if (t) tips.push(t);
+            }
+          } catch { /* a mark that moved away: skip it */ }
+        }
+        await page.mouse.move(0, 0);
+      }
+      // the planner opens on the week holding the data's newest reading, marked "(this week)"
+      if (name.startsWith("plan") && !/[?&]wk=/.test(hash)) {
+        const wk = await page.evaluate(() => {
+          const asOf = window.__snow?.rows?.snow_meta?.rows?.[0]?.as_of;
+          const sel = document.querySelector("#plan-week");
+          if (!asOf || !sel) return { ok: false, why: "no snow_meta or no week picker" };
+          const d = new Date(String(asOf).slice(0, 10) + "T00:00:00Z");
+          const start = Date.UTC(d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1, 7, 1);
+          const want = Math.floor(Math.round((d.getTime() - start) / 86400000) / 7);
+          const opt = sel.options[sel.selectedIndex];
+          return { ok: Number(sel.value) === want && /\(this week\)$/.test(opt?.textContent ?? ""), why: `picker ${sel.value} "${opt?.textContent}", data week ${want} (newest reading ${String(asOf).slice(0, 10)})` };
+        });
+        if (!wk.ok) problems.push(`${tag}: planner's this week: ${wk.why}`);
+      }
+      const r = await page.evaluate(([wrong, verbatim, tips]) => {
         const out = { hscroll: document.documentElement.scrollWidth > window.innerWidth + 1, overlaps: [], empty: [], words: [], soon: [], timings: window.__snow?.timings ?? [], errors: [] };
         for (const ch of document.querySelectorAll("[data-chart]")) {
           const has = ch.querySelector("svg *, canvas");
@@ -100,14 +143,16 @@ for (const [name, hash] of routes) {
           const box = ch.getBoundingClientRect();
           for (const t of texts) if (t.b.right > box.right + 40 || t.b.left < box.left - 40) out.overlaps.push(`${ch.getAttribute("data-chart")}: "${t.t}" runs outside the chart`);
         }
-        const body = document.body.innerText;
+        // the page's text, plus what only a hover, a title or a screen reader shows
+        const attrs = [...document.querySelectorAll("[title], [aria-label]")].flatMap((e) => [e.getAttribute("title"), e.getAttribute("aria-label")]).filter(Boolean).join("\n");
+        const body = document.body.innerText + "\n" + attrs + "\n" + tips.join("\n");
         for (const w of ["undefined", "NaN", "null", "—", "[object Object]", "Infinity"]) if (body.includes(w)) out.words.push(w);
         const svgText = [...document.querySelectorAll("svg text")].map((t) => t.textContent).join("\n");
         out.units = [...new Set([...(body + "\n" + svgText).replace(new RegExp(verbatim, "g"), "").matchAll(new RegExp(wrong, "g"))].map((m) => m[0]))].slice(0, 8);
         for (const s of document.querySelectorAll(".soon")) out.soon.push(s.textContent.replace(/^Coming soon\.\s*/, "").slice(0, 90));
         for (const s of document.querySelectorAll(".error")) out.errors.push(s.textContent.slice(0, 200));
         return out;
-      }, [WRONG[units].source, VERBATIM.source]);
+      }, [WRONG[units].source, VERBATIM.source, tips]);
       if (r.hscroll) problems.push(`${tag}: horizontal scroll`);
       r.empty.forEach((c) => problems.push(`${tag}: empty chart ${c}`));
       [...new Set(r.overlaps)].slice(0, 6).forEach((o) => problems.push(`${tag}: overlap ${o}`));

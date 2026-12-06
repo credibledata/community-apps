@@ -32,7 +32,7 @@ COPY (
   SELECT d.station_id, d.season::INT AS season, d.dos::INT AS dos, CASE sm.measure WHEN 'swe' THEN d.swe_mm ELSE d.depth_cm END::DOUBLE AS value
   FROM read_parquet('data-local/tables/station_daily/*.parquet', union_by_name=true) d
   JOIN sm USING (station_id) JOIN shown USING (station_id)
-  WHERE d.season >= 2025 AND CASE sm.measure WHEN 'swe' THEN d.swe_mm ELSE d.depth_cm END IS NOT NULL
+  WHERE d.season >= year(current_date) - (month(current_date) < 8)::INT - 1 AND CASE sm.measure WHEN 'swe' THEN d.swe_mm ELSE d.depth_cm END IS NOT NULL
   ORDER BY 1, 2, 3
 ) TO 'data-local/tables/station_curve.parquet' (FORMAT parquet, ROW_GROUP_SIZE 50000);
 -- station_card: what a page says about a station (name, height, network, its measure, today's value against normal)

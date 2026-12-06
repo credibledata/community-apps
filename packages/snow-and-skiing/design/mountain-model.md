@@ -77,17 +77,39 @@ Climate class: Koppen's C/D line at the target height (coldest month's 1991-2020
 
 ## The gate (`gate_apply.py`, rule in `pipeline/mountain/gate_rule.json`, rerun on its own in about a second)
 
-Version 2 (Girish, 2026-12-04). In a gate region with 3 or more held-out check stations, use whichever of the mountain
-model and the raw ERA5-Land cell has the lower held-out p_base error, provided its |median peak bias| is 35 cm or less
-and its p_base error 15 points or less. Otherwise, and in every region with no check station, an area with a tier 4
-station with a 1991-2020 normal (below the base, or under 100 m above it) uses that station, marked "measured below the
-lifts"; else the area is relative only. An area whose model never melts out (snow on the first day of most 1991-2020
-seasons) cannot take the model. Version 1 (the model where it beat the raw cell on peak, base days and p_base with rank
-within 0.05, unchecked regions on the global and climate-class verdicts) is kept in the file for the record; it let
-Perisher through with a 25 cm median peak.
+Version 3 (Girish, 2026-12-06). In order:
+1. A source (the mountain model or the raw ERA5-Land cell) passes in a gate region when its |median peak bias| is 35 cm
+   or less and its p_base error 15 points or less, on the region's held-out stations.
+2. A region with 3 or more held-out check stations takes the passing source with the lower p_base error, unless its
+   rank (the Spearman of today against normal) is more than 0.05 below the other passing source's; then it takes the
+   other. This is the score report's own "beats" tolerance on rank.
+3. The verdict reaches an area only where 3 or more of the region's held-out stations lie within 200 km of it.
+4. Otherwise (no verdict, or too few check stations near the area), an area with a tier 4 station with a 1991-2020
+   normal (below the base, or under 100 m above it) uses that station, marked "measured below the lifts"; else it is
+   relative only.
+An area whose model never melts out (snow on the first day of most 1991-2020 seasons) cannot take the model. The rule
+and the headline scores are written onto every row of `gate_regions.parquet` (the app's `mountain_gate`), and each
+area's count of nearby check stations onto `area_gate.check_stations` and `area_driver.check_stations`, so the app
+reads them from data.
 
-Paths (`area_gate.snow_path`): `mountain_model`, `era5_checked` (the raw cell, checked; no region picks it on the
-2026-12-04 scores), `station_below_lifts` (snow_source stays `station`, below_lifts true), `relative_only`.
+Why v3: under v2 a region's verdict reached every area in it. "Other Europe" had 36 held-out stations, all in France
+(Jura, Massif Central, 805 to 1,405 m) and Switzerland (the Plateau), and they certified the model at 1,257 areas in
+about 30 countries (Czechia 281, Poland 221, Germany 199, Slovakia 129, Romania 71); 112 of them ran the model above
+the highest check station. And Quebec took the model although it ranks today against normal worse (0.65 against 0.74).
+
+Result on the 2026-12-06 scores: mountain_model 311 (Eastern Alps 127, other Europe 95: southern Germany 71, France
+14, Switzerland 9, Italy 1; BC and Alberta 33, Western Alps 27, Pyrenees 25, other North America 4), era5_checked 101
+(Quebec and Eastern Canada), station_below_lifts 111 (Honshu 59, Hokkaido 38, Quebec 7, BC 4, other North America 3),
+relative_only 2,682 (other Europe 1,162, other Asia 542, Scandinavia 440, Honshu 296, Hokkaido 78, Andes 57, Quebec 27,
+NZ 22, BC 17, other North America 13, Australia 11, the rest 17). Most of central and eastern Europe is relative only
+until stations there join the check.
+
+Version 2 (2026-12-04, no rank test, no distance test) and version 1 (the model where it beat the raw cell on peak,
+base days and p_base with rank within 0.05, unchecked regions on the global and climate-class verdicts; it let Perisher
+through with a 25 cm median peak) are kept in the file for the record.
+
+Paths (`area_gate.snow_path`): `mountain_model`, `era5_checked` (the raw cell, checked: Quebec and Eastern Canada),
+`station_below_lifts` (snow_source stays `station`, below_lifts true), `relative_only`.
 
 ## What the app tables become (candidates in data-local/work/mountain/candidate/)
 
@@ -131,8 +153,12 @@ within 5 cm; the 75 cm base flips on 0.9% of area-days.
 One command brings every source up to date incrementally, rebuilds the derived and app tables (and the mountain model
 with its gap fill and gate) into a copy-on-write staging copy of the tables (`data-local/work/refresh/tables`, through
 `SNOWLINE_TABLES` and `SNOWLINE_WORK_APP`, which the builders' common.py files and pipeline/app/build.sh honour), then
-writes data-local/tables file by file and restages. `--no-write` stops before the write; `--with-mountain` lays the
-gated area_* tables over the app's in the write. Timings per step: `data-local/work/refresh/timings.tsv`.
+writes data-local/tables file by file and restages. The gate runs by default: right after the mountain step the gated
+area_* tables and mountain_gate are laid over the staging copy and the app tables that read them are rebuilt; the write
+refuses while any area_* table holds `era5` or mountain_gate is older than area_driver. `--no-write` stops before the
+write; `--no-mountain` leaves the gate out and never writes. Step 0 rebuilds the plain drivers in the staging copy,
+because the model and its gap fill find their areas as `era5` rows. Timings per step:
+`data-local/work/refresh/timings.tsv`.
 
 Measured 2026-12-04 (`--no-write`): 14 min in all. Fetches side by side 11 min, of which SNOWGRID is 11 min (GeoSphere
 allows one request every 16 s; with SNOWLINE_SINCE it fetches only the last 21 days, it took 44 min refetching from
@@ -148,8 +174,8 @@ Relative-only areas stay on ERA5-Land's last day (the gap fill drives the model,
   Perisher cell gets about 60 mm a month in winter and is about 2 C warmer than the valley in July, so the model
   gives Perisher a 25 cm median peak. Japan's sea-effect snow is about half (Kutchan: modelled peak 79 cm against
   179 measured), so Hokkaido and Honshu fail their gate.
-- Regions with no check station are relative only under gate v2 (Australia, New Zealand, the Andes, Scandinavia,
-  other Asia): the model may well be right there, but nothing shows it.
+- Areas with no check station within 200 km are relative only under gate v3 (Australia, New Zealand, the Andes,
+  Scandinavia, other Asia, most of central and eastern Europe): the model may well be right there, but nothing shows it.
 - The precipitation cap is poorly pinned by the stations (2.99 and 1.10 in the two folds); it matters only for areas
   whose mid height is far above their cell.
 - The gate's numbers come from tune.py's held-out scores; rerun tune.py (about 10 minutes) after a change to the model

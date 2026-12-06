@@ -4,11 +4,10 @@
 import { useMemo } from "preact/hooks";
 import { useQuery, type Row } from "../api";
 import { AspectRose, BaseSummit, FanChart, Profile, ShareBar, SnowStripes, WeekCalendar, Legend, pctileColor, realNormal, rankWords, type Pt } from "../charts";
-import { fmt, ok, dosLabel, todayDos, th, num, toU, unit } from "../format";
+import { fmt, ok, dosLabel, todayDos, th, num, toU, unit, today } from "../format";
 import { href, setParams } from "../route";
 import { AreaSearch, Chapter, Load, Sources, Stat } from "../ui";
 import { LIFTS, LIFT_COLOR, local, runParts, shape, placeLine, DIFF_NAME, CONV_NAME, conv, netName } from "../ski";
-import { TODAY } from "./today";
 
 const DIRS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 const DIR_WORD = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
@@ -167,30 +166,36 @@ function Runs({ a }: { a: Row }) {
 // Each area reads its snow one of five ways (area_now.snow_source): a station near the lifts, or below them
 // (below_lifts); the University of Arizona's 4 km snow model (US); Snowline's mountain snow model, run at the area's
 // mid height and kept only where it beat the raw weather model on stations it was not tuned on (mountain_model); the
-// raw ERA5-Land cell where that checked better (era5_checked); or, where nothing checked out, only where this season
-// sits against the area's own past winters (relative_only: no depths, no base odds).
+// raw ERA5-Land cell's own snow where that checked better (era5_checked); or, where nothing checked out, only where
+// this season sits against the area's own past winters (relative_only: no depths, no base odds). A check counts for an
+// area only with 3 or more of its region's held-out stations within 200 km (check_stations).
 const isModel = (n?: Row) => n?.snow_source === "mountain_model";
 const isRelative = (n?: Row) => n?.snow_source === "relative_only";
-/** How the model was checked: "checked against 167 stations in the Western Alps it was not tuned on". */
-const checkedLine = (n: Row) => (ok(n.gate_n) && n.gate_region ? `checked against ${fmt.int(n.gate_n)} measuring stations in ${regionName(n.gate_region)} that it was not tuned on` : "checked against measuring stations in its region that it was not tuned on");
+/** GeoSphere Austria's SNOWGRID points are a snow model, not a measurement. */
+export const isSnowgrid = (n?: Row) => n?.snow_source === "station" && n?.station_source === "snowgrid";
+/** How a model was checked: "checked against 12 measuring stations within 120 mi that it was not tuned on". */
+const checkedLine = (n: Row) => (ok(n.check_stations) ? `checked against ${fmt.int(n.check_stations)} measuring stations within ${th("dist", 200)} that it was not tuned on` : "checked against measuring stations nearby that it was not tuned on");
 const regionName = (g: string) => (g.startsWith("other ") ? `the rest of ${g.slice(6)}` : g.startsWith("Western") || g.startsWith("Eastern") ? `the ${g}` : g);
-/** Why an area shows no depths: one plain line. */
+/** Why an area shows no depths: one plain line. Only where the check ran and failed is the model said to be off. */
 function relativeWhy(n: Row) {
   if (n.gate_basis === "region_failed" && ok(n.gate_n))
-    return `The weather model behind this page reads too low or too warm in these mountains: against ${fmt.int(n.gate_n)} measuring stations in ${regionName(n.gate_region)} neither it nor Snowline's mountain snow model came close enough, and no station near the area has a long enough record. So this page shows only where this season sits against the area's own past winters.`;
-  return "The weather model behind this page reads too low or too warm in these mountains, and no measuring station nearby checks it. So this page shows only where this season sits against the area's own past winters.";
+    return `Checked against ${fmt.int(n.gate_n)} measuring stations in ${regionName(n.gate_region)}, neither the weather model nor Snowline's mountain snow model came close enough on depth, and no station near the area has a long enough record. So this page shows only where this season sits against the area's own past winters.`;
+  return "No measuring station near this area checks the snow models, so their depths here could be right or badly wrong. This page shows only where this season sits against the area's own past winters.";
 }
 function sourceName(n: Row) {
+  if (isSnowgrid(n)) return `${n.station_name}, GeoSphere Austria's SNOWGRID snow model`;
   if (n.snow_source === "station") return `${n.station_name}, ${netName(n.station_source)}`;
   if (n.snow_source === "ua_swe") return `University of Arizona daily ${th("dist", 4)} snow (UA SWE)`;
   if (isModel(n)) return "Snowline's mountain snow model, on ERA5 and ERA5-Land weather (Copernicus Climate Change Service), via Open-Meteo";
   return "ERA5-Land (Copernicus Climate Change Service), via Open-Meteo";
 }
 function sourceLine(n: Row) {
+  if (isSnowgrid(n)) return <>from GeoSphere Austria's SNOWGRID snow model at its point {n.station_name}, at {fmt.elev(n.station_elev_m)} (a model run from Austria's station network, not a measurement)</>;
   if (n.snow_source === "station") return <>from {n.station_name}, a {netName(n.station_source)} {fmt.dist(n.distance_km, 0)} away, {n.below_lifts ? "below the lifts " : ""}at {fmt.elev(n.station_elev_m)}</>;
   if (n.snow_source === "ua_swe") return <>from the University of Arizona's snow model for the {th("dist", 4)} square around the area (no measuring station with a long enough record sits close enough)</>;
   if (isModel(n)) return <>from a snow model run at mid-mountain, {fmt.elev(n.model_height_m ?? n.station_elev_m)}, on the weather of the {th("dist", 9)} ERA5-Land cell around the area, {checkedLine(n)}</>;
-  return <>from ERA5-Land's {th("dist", 9)} cell around the area, at about {fmt.elev(n.station_elev_m)}, {checkedLine(n)}</>;
+  if (n.snow_source === "era5_checked") return <>from the {th("dist", 9)} weather model's own snow (ERA5-Land's cell around the area, at about {fmt.elev(n.station_elev_m)}), {checkedLine(n)}</>;
+  return <>from a source Snowline could not name</>;
 }
 const PROVISIONAL = "provisional, from ECMWF's forecast model; replaced when the reanalysis arrives";
 
@@ -207,7 +212,10 @@ function SnowNow({ a }: { a: Row }) {
   const hasBase = n && ok(n.value) && (n.unit === "mm" ? n.value >= 100 : n.value >= 30);
   const satLine = sat && sat.snow_today != null
     ? <>Satellites (NOAA's daily snow map, {th("dist", 4)} squares) {sat.snow_today ? "see snow" : "see no snow"} on the square at the area's map point on {fmt.day(sat.as_of)}{ok(sat.days_seen) && sat.days_seen > 0 ? `, and saw snow on ${fmt.int(sat.days_snow)} of ${fmt.int(sat.days_seen)} days since 1 October` : ""}.{!sat.snow_today && hasBase ? " That square is often the base village, which in a deep valley stays bare longer than the slopes above it." : ""}</> : null;
-  if (!n && !satLine) return null;
+  const drv = useQuery("area_driver_one", { AREA: String(a.area_id) }).rows[0];
+  // a station area whose station has not reported for two weeks has no row in area_now: say so rather than say nothing
+  const silent = !n && q.status === "ok" && drv && drv.snow_source === "station" ? <>No reading from {drv.station_name} in the last two weeks. The normals and odds below rest on its past seasons.</> : null;
+  if (!n && !satLine && !silent) return null;
   const relative = isRelative(n);
   const rank = n && ok(n.percentile) && (n.n_seasons ?? 0) >= 10 ? rankWords(n.percentile, n.n_seasons) : "";
   const amount = n && ok(n.value) ? `${n.unit === "mm" ? fmt.water(n.value) : fmt.depth(n.value)} ${n.unit === "mm" ? "of snow water" : "of snow"}` : "";
@@ -225,7 +233,8 @@ function SnowNow({ a }: { a: Row }) {
       </div> : null}
       {n ? <p class="small" style={{ margin: "6px 0 0" }}>{relative
         ? <>{relativeWhy(n)} The ranking reads ERA5-Land's {th("dist", 9)} cell around the area against its own 1991-2020 winters.</>
-        : <>{n.snow_source === "station" ? "Measured" : "Read"} {sourceLine(n)}.{n.provisional ? ` The reading for ${fmt.day(n.as_of)} is ${PROVISIONAL}.` : ""}{ok(n.last_season_value) ? ` On the same date last season: ${n.unit === "mm" ? fmt.water(n.last_season_value) : fmt.depth(n.last_season_value)}.` : ""}{n.unit === "mm" ? ` Snow water is how much water the snowpack holds; about ${th("depth", 10)} of settled snow holds ${fmt.water(30)}.` : ""}</>}</p> : null}
+        : <>{n.snow_source === "station" && !isSnowgrid(n) ? "Measured" : "Read"} {sourceLine(n)}.{n.provisional ? ` The reading for ${fmt.day(n.as_of)} is ${PROVISIONAL}.` : ""}{ok(n.last_season_value) ? ` On the same date last season: ${n.unit === "mm" ? fmt.water(n.last_season_value) : fmt.depth(n.last_season_value)}.` : ""}{n.unit === "mm" ? ` Snow water is how much water the snowpack holds; about ${th("depth", 10)} of settled snow holds ${fmt.water(30)}.` : ""}</>}</p> : null}
+      {silent ? <p style={{ fontFamily: "var(--cond)", fontSize: "18px", margin: 0 }}>{silent}</p> : null}
       {satLine ? <p class="small" style={{ margin: "4px 0 0" }}>{satLine}</p> : null}
     </div>
   );
@@ -240,9 +249,10 @@ function SnowHistory({ a }: { a: Row }) {
   const stripes = useQuery("area_stripes", g);
   const analogs = useQuery("area_analogs", g);
   const stations = useQuery("area_stations", g);
+  const drv = useQuery("area_driver_one", g).rows[0];
   const n = nowQ.rows[0];
   const hemi = a.hemisphere === "south" ? "south" : "north";
-  const td = todayDos(TODAY, hemi);
+  const td = todayDos(today(), hemi);
   const unit = (clim.rows[0]?.measure ?? n?.measure) === "swe" ? "mm" : "cm";
   const curNow: Pt[] = curve.rows.filter((r) => r.season === td.season).map((r) => ({ dos: r.dos, v: r.value }));
   const curLast: Pt[] = curve.rows.filter((r) => r.season === td.season - 1).map((r) => ({ dos: r.dos, v: r.value }));
@@ -255,13 +265,12 @@ function SnowHistory({ a }: { a: Row }) {
           <p class="small" style={{ maxWidth: "62ch" }}>Without a check, a depth or a chance of a good base here could be badly wrong, so the page leaves them out. The stations below are the ones near the area; none has a long enough record to stand in.</p>
         </Chapter>
         {odds.rows.some((r) => ok(r.p_powder)) ? <PowderOnly rows={odds.rows} hemi={hemi} from={from} to={to} td={td} /> : null}
-        <Stations n={n} q={stations} />
+        <Stations n={n ?? drv} q={stations} />
       </>
     );
   if (clim.status === "ok" && !clim.rows.length && stations.status !== "loading")
     return (
-      <Chapter kicker="The snow" title="No snow record here yet" dek="No measuring station with a long enough record sits close to this area and inside its elevation range.">
-        <div class="soon"><b>Coming soon.</b> The snow pages for every ski area, from ERA5-Land, a weather model's reconstruction of snow since 1950 on a {th("dist", 9)} grid, are still being added.</div>
+      <Chapter kicker="The snow" title="No snow record for this area" dek={a.is_lost ? "This ski area has closed. Snowline keeps snow records for operating areas only." : "No measuring station with a long enough record sits close to this area, and no snow model covers it."}>
         {stations.rows.length ? <p class="small" style={{ marginTop: "10px" }}>Nearby stations without a 1991-2020 normal: {stations.rows.map((r) => r.name).join(", ")}.</p> : null}
       </Chapter>
     );
@@ -295,7 +304,7 @@ function SnowHistory({ a }: { a: Row }) {
             return <>
               <WeekCalendar weeks={weeks} hemi={hemi} todayWeek={Math.floor(td.dos / 7)} label="Weekly odds of a good base and a powder day"
                 rows={[{ name: "A skiable base", values: base, edges: [0.1, 0.3, 0.5, 0.7, 0.9] }, ...(rows.some((r) => ok(r.p_powder)) ? [{ name: `At least one powder day (${th("depth", 15)} or more)`, values: pow, edges: [0.1, 0.2, 0.35, 0.5, 0.7] }] : [])]} />
-              <p class="tiny">Numbers are percent. The base row rests on {fmt.int(Math.max(...rows.map((r) => r.n_seasons ?? 0)))} past seasons{unit === "mm" ? ` of snow water (${th("water", 200)} is about a ${th("depth", 75)} base)` : ""}. {(() => { const p = rows.find((r) => r.powder_source); if (!p) return n?.snow_source === "era5" ? "Powder odds need a nearby station; the snow model misses heavy snowfall." : "No nearby record measures new snow, so there are no powder odds."; return p.powder_source === "station" ? `Powder odds come from ${p.powder_station}, which measures new snow (${fmt.int(Math.max(...rows.map((r) => r.n_seasons_powder ?? 0)))} seasons).` : `Powder odds come from NOAA's daily snowfall analysis at the area since 2008 (${fmt.int(Math.max(...rows.map((r) => r.n_seasons_powder ?? 0)))} seasons), an estimate from stations and radar.`; })()} The outlined week is this week.</p>
+              <p class="tiny">Numbers are percent. The base row rests on {fmt.int(Math.max(...rows.map((r) => r.n_seasons ?? 0)))} past seasons{unit === "mm" ? ` of snow water (${th("water", 200)} is about a ${th("depth", 75)} base)` : ""}. {(() => { const p = rows.find((r) => r.powder_source); if (!p) return n?.snow_source === "mountain_model" || n?.snow_source === "era5_checked" ? "Powder odds need a nearby station; the snow models miss heavy snowfall." : "No nearby record measures new snow, so there are no powder odds."; return p.powder_source === "station" ? `Powder odds come from ${p.powder_station}, which measures new snow (${fmt.int(Math.max(...rows.map((r) => r.n_seasons_powder ?? 0)))} seasons).` : `Powder odds come from NOAA's daily snowfall analysis at the area since 2008 (${fmt.int(Math.max(...rows.map((r) => r.n_seasons_powder ?? 0)))} seasons), an estimate from stations and radar.`; })()} The outlined week is this week.</p>
             </>;
           }}
         </Load>
@@ -316,7 +325,7 @@ function SnowHistory({ a }: { a: Row }) {
         </Load>
       </Chapter>
 
-      <Stations n={n} q={stations} />
+      <Stations n={n ?? drv} q={stations} />
     </>
   );
 }
@@ -324,12 +333,12 @@ function SnowHistory({ a }: { a: Row }) {
 function Stations({ n, q }: { n?: Row; q: ReturnType<typeof useQuery> }) {
   const modelWord = n?.snow_source === "ua_swe" ? `the University of Arizona's ${th("dist", 4)} snow model` : isModel(n) ? "Snowline's mountain snow model" : isRelative(n) ? "only a ranking against its own past winters" : `ERA5-Land's ${th("dist", 9)} cell`;
   return (
-      <Chapter kicker="Weather stations" title="The stations nearby" dek={`Measuring stations within ${th("dist", 30)} (${th("dist", 50)} in flat country) and inside the area's elevation range, plus or minus ${th("elev", 300)}. ${n?.snow_source === "station" ? "The first one listed drives this page." : `None has a long enough record to set a normal, so this page reads ${modelWord} instead.`}`}>
+      <Chapter kicker="Weather stations" title="The stations nearby" dek={`Measuring stations within ${th("dist", 30)} (${th("dist", 50)} in flat country) and inside the area's elevation range, plus or minus ${th("elev", 300)}. ${n?.snow_source === "station" ? "The one marked drives this page." : `None has a long enough record to set a normal, so this page reads ${modelWord} instead.`}`}>
         <Load q={q} h={120} soon="The stations near this area, with distance and elevation difference." empty={`No measuring station is close enough; this page uses ${modelWord}.`}>
           {(rows) => (
             <table class="table">
               <thead><tr><th>Station</th><th>Network</th><th class="r">Distance</th><th class="r">Elevation</th><th class="r">Against the base</th></tr></thead>
-              <tbody>{rows.map((r) => <tr><td>{r.name}</td><td>{netName(r.station_source)}</td><td class="r">{fmt.dist(r.distance_km, 0)}</td><td class="r">{fmt.elev(r.elev_m)}</td><td class="r">{ok(r.delta_elev_m) ? fmt.elevSigned(r.delta_elev_m) : "on the area"}</td></tr>)}</tbody>
+              <tbody>{rows.map((r) => <tr><td>{r.name}{n && String(r.station_id) === String(n.station_id) ? <b> (this page)</b> : null}</td><td>{netName(r.station_source)}</td><td class="r">{fmt.dist(r.distance_km, 0)}</td><td class="r">{fmt.elev(r.elev_m)}</td><td class="r">{ok(r.delta_elev_m) ? fmt.elevSigned(r.delta_elev_m) : "on the area"}</td></tr>)}</tbody>
             </table>
           )}
         </Load>

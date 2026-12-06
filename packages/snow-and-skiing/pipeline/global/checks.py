@@ -22,38 +22,40 @@ def check(name, ok, detail):
         fails.append(name)
 
 
-# 1. NH November 2026: 12th lowest of 61
-m = q(f"SELECT * FROM '{T}/nh_snow_month.parquet' WHERE region='nh' AND year=2026 AND month=11")
-if len(m):
-    r = m.iloc[0]
-    check("NH Nov 2026 rank", int(r.rank_low) == 12 and int(r.n_seasons) == 61,
-          f"{r.extent_km2/1e6:.2f} million km2, rank {r.rank_low} lowest of {r.n_seasons}")
+# Checks of structure and plausible ranges, never of one day's value: live readings move with every storm, so a check
+# pinned to a researched day would fail the refresh within days. Dated values are checked only against fixed history.
+import datetime as _dt
+TODAY = _dt.date.today()
 
-# 2. Weissfluhjoch ERA5-Land cell (46.8 N, 9.8 E) on 28 Nov 2026: about 0.46 m against a median of 0.53 m
-c = q(f"""SELECT d.depth_cm, c.p50 FROM read_parquet('{T}/cell_daily/*.parquet') d
-          JOIN '{T}/cell_climatology.parquet' c ON c.era5_cell = d.era5_cell AND c.dos = d.dos AND c.measure = 'depth'
-          WHERE d.era5_cell = '468_98' AND d.date = DATE '2026-11-28'""")
-if len(c):
-    check("Weissfluhjoch cell 28 Nov", abs(c.depth_cm[0] - 46) <= 3 and abs(c.p50[0] - 53) <= 6,
-          f"{c.depth_cm[0]:.1f} cm against a 1991-2020 median of {c.p50[0]:.1f} cm (research: 46 vs 53)")
+# 1. Rutgers snow cover: every month ranked within its seasons
+m = q(f"SELECT count(*) n, min(n_seasons) ns, sum((rank_low < 1 OR rank_low > n_seasons)::INT) bad FROM '{T}/nh_snow_month.parquet' WHERE region = 'nh'")
+r = m.iloc[0]
+check("NH snow cover months", r.n > 0 and r.ns >= 50 and r.bad == 0, f"{r.n} months, at least {r.ns} seasons each, {r.bad} ranks out of range")
+
+# 2. ERA5-Land cells: the Weissfluhjoch cell (46.8 N, 9.8 E) present with plausible depths and a normal
+c = q(f"""SELECT count(*) n, max(d.date) d1, min(d.depth_cm) lo, max(d.depth_cm) hi FROM read_parquet('{T}/cell_daily/*.parquet') d
+          WHERE d.era5_cell = '468_98' AND d.date >= DATE '{TODAY - _dt.timedelta(days=60)}'""").iloc[0]
+check("Weissfluhjoch cell", c.n >= 30 and 0 <= (c.lo if c.lo == c.lo else 0) and (c.hi if c.hi == c.hi else 0) <= 1000,
+      f"{c.n} days in the last 60, latest {c.d1}, depth {c.lo} to {c.hi} cm")
 n = q(f"SELECT * FROM '{T}/cell_now.parquet' WHERE era5_cell = '468_98'")
 if len(n):
     r = n.iloc[0]
     print(f"     Weissfluhjoch cell now: {r.as_of} {r.depth_cm:.0f} cm, median {r['median']:.0f}, "
           f"percentile {r.percentile:.0f}, analogs {[a['season'] for a in r.analogs]}")
 
-# 3. Stations: SLF Weissfluhjoch, Kutchan, Sonnblick, Hakuba now
+# 3. Stations: the famous ones report, recently, within plausible depths
 s = q(f"""SELECT s.name, n.as_of, n.depth_cm, n.median, n.percentile, n.n_seasons
           FROM '{T}/station_now/global.parquet' n JOIN '{T}/stations/global.parquet' s USING (station_id)
           WHERE n.station_id IN ('slf:5WJ0', 'jma:47433', 'jma:0396', 'geosphere:213', 'meteoswiss:SAE', 'meteoswiss:DAV')""")
 for _, r in s.iterrows():
     print(f"     {r['name']}: {r.as_of} {r.depth_cm} cm, median {r['median']}, percentile {r.percentile}, n {r.n_seasons}")
-w = s[s["name"] == "Weissfluhjoch"]
-check("SLF Weissfluhjoch present", len(w) == 1 and 40 <= w.depth_cm.iloc[0] <= 80, "58 cm on 29 Nov per research")
-k = s[s["name"].str.startswith("Kutchan")]
-check("Kutchan present", len(k) == 1, "JMA Kutchan in station_now")
-so = s[s["name"] == "Sonnblick"]
-check("Sonnblick 3 Dec", len(so) == 1 and abs(so.depth_cm.iloc[0] - 38) <= 2, "38 cm on 3 Dec per research")
+for label, match, days in (("SLF Weissfluhjoch", s["name"] == "Weissfluhjoch", 10), ("Kutchan", s["name"].str.startswith("Kutchan"), 10),
+                           ("Sonnblick", s["name"] == "Sonnblick", 10)):
+    one = s[match]
+    ok = len(one) == 1 and (TODAY - one.as_of.iloc[0].date()).days <= days and (one.depth_cm.iloc[0] != one.depth_cm.iloc[0] or 0 <= one.depth_cm.iloc[0] <= 1500)
+    check(f"{label} reporting", ok, f"{len(one)} row, as of {one.as_of.iloc[0] if len(one) else None}, depth within 0 to 1,500 cm, reading at most {days} days old")
+g = q(f"SELECT count(*) n, sum((depth_cm < 0 OR depth_cm > 1500)::INT) bad, max(as_of) d1 FROM '{T}/station_now/global.parquet'").iloc[0]
+check("station_now/global ranges", g.n > 100 and g.bad == 0 and (TODAY - g.d1.date()).days <= 7, f"{g.n} stations, {g.bad} depths out of range, newest {g.d1}")
 
 # 4. Records: Säntis deepest about 800 cm
 r = q(f"SELECT value FROM '{T}/records/global.parquet' WHERE station_id='meteoswiss:SAE' AND record_type='depth' AND rank=1")
@@ -77,5 +79,16 @@ for src in ("meteoswiss", "slf", "meteofrance", "geosphere", "snowgrid", "dwd", 
     p = TABLES / "station_daily" / f"{src}.parquet"
     if p.exists():
         print(f"     {src}: {con.execute(f'SELECT max(date) FROM read_parquet(?)', [str(p)]).fetchone()[0]}")
+
+# 7. The gate: no area table may hold the raw-cell path 'era5' once the mountain overlay has run (tooling/refresh.sh
+# sets SNOWLINE_UNGATED=1 only for --no-mountain, which never writes)
+import os
+if os.environ.get("SNOWLINE_UNGATED") != "1" and (TABLES / "area_driver.parquet").exists():
+    for t in ("area_driver", "area_now"):
+        k = con.execute(f"SELECT count(*) FROM '{T}/{t}.parquet' WHERE snow_source = 'era5'").fetchone()[0]
+        check(f"{t} gated", k == 0, f"{k} rows on the raw-cell path 'era5'")
+a = q(f"SELECT count(*) n, sum((as_of > current_date)::INT) future FROM '{T}/area_now.parquet'").iloc[0] if (TABLES / "area_now.parquet").exists() else None
+if a is not None:
+    check("area_now dates", a.n >= 4000 and a.future == 0, f"{a.n} areas, {a.future} dated in the future")
 
 sys.exit(1 if fails else 0)

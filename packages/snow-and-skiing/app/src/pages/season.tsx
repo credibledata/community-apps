@@ -4,10 +4,9 @@ import { useMemo } from "preact/hooks";
 import { useQuery, type Row } from "../api";
 import { DotMap, FanChart, FanLegend, Ramp, Scatter, RankedDots, pctileColor, PCTILE_STEPS, realNormal, rankWords, type Dot, type Pt } from "../charts";
 import { netName } from "../ski";
-import { fmt, ok, todayDos, th, num, toU, unit, unit as unitOf, units } from "../format";
+import { fmt, ok, todayDos, th, num, toU, unit, unit as unitOf, units, today } from "../format";
 import { setParams } from "../route";
 import { Chapter, Load, Sources, Seg } from "../ui";
-import { TODAY } from "./today";
 
 export function SeasonPage({ params }: { params: Record<string, string> }) {
   const sites = useQuery("snowpack_now");
@@ -62,7 +61,7 @@ function SiteFan({ id }: { id: string }) {
   const curve = useQuery("station_curve", { STATION: id });
   const st = one.rows[0];
   const hemi = st?.hemisphere === "south" ? "south" : "north";
-  const td = todayDos(TODAY, hemi);
+  const td = todayDos(today(), hemi);
   const unit = clim.rows[0]?.measure === "swe" ? "mm" : "cm";
   const now: Pt[] = curve.rows.filter((r) => r.season === td.season).map((r) => ({ dos: r.dos, v: r.value }));
   const last: Pt[] = curve.rows.filter((r) => r.season === td.season - 1).map((r) => ({ dos: r.dos, v: r.value }));
@@ -129,7 +128,7 @@ function HowHigh({ region }: { region: string }) {
 
 function Heroes() {
   const list = useQuery("hero_stations");
-  const td = todayDos(TODAY, "north");
+  const td = todayDos(today(), "north");
   return (
     <Load q={list} h={300} soon="Fan charts for the hero long-record stations.">
       {(rows) => <>
@@ -144,7 +143,7 @@ function HeroFan({ s }: { s: Row }) {
   const clim = useQuery("station_clim", { STATION: id });
   const curve = useQuery("station_curve", { STATION: id });
   const hemi = s.lat < 0 ? "south" : "north";
-  const td = todayDos(TODAY, hemi);
+  const td = todayDos(today(), hemi);
   const unit = clim.rows[0]?.measure === "swe" ? "mm" : "cm";
   return (
     <div>

@@ -243,9 +243,12 @@ query: snow_paths is area_now_t -> {
   order_by: areas desc
 }
 
-#(doc) The mountain snow model's gate, per gate region: held-out check stations (n), the weekly base-chance error (0-1) and median peak bias (cm) of the model and of the raw ERA5-Land cell, and the source the region uses (model, raw, or none: those areas read a station below the lifts or only against their own normal).
+#(doc) The mountain snow model's gate, per gate region: held-out check stations (n), the weekly base-chance error (0-1), median peak bias (cm) and rank (Spearman of today against normal) of the model and of the raw ERA5-Land cell, the source the region picks (model, raw, or none), and how many areas take it (only areas with min_nearby_stations of the region's check stations within max_station_distance_km). Every row also carries the rule (rule_version and its thresholds), the scores over all check stations (all_n, all_p_base_model, all_p_base_raw), two tuned parameters (lapse_c_per_km, tsnow_c) and the ERA5 and gap-fill end dates.
 query: mountain_gate is mountain_gate_t -> {
-  select: gate_region, n, n_depth, checked, model_ok, raw_ok, choice, p_base_model, p_base_raw, peak_bias_model, peak_bias_raw
+  select: gate_region, n, n_depth, checked, model_ok, raw_ok, choice, p_base_model, p_base_raw, peak_bias_model, peak_bias_raw,
+    rank_model, rank_raw, areas_model, areas_checked_raw, rule_version, min_held_out_stations, max_abs_median_peak_bias_cm,
+    max_p_base_error, rank_tolerance, max_station_distance_km, min_nearby_stations, all_n, all_p_base_model, all_p_base_raw,
+    lapse_c_per_km, tsnow_c, era5_end, gap_end
   order_by: n desc
 }
 
@@ -258,7 +261,7 @@ query: globe_now is area_now_t -> {
 #(doc) Best starts: areas with a base of 30 cm or more and a real normal for the date, ranked by where today sits among the area's own 1991-2020 winters on this date (percentile; lift-linked members left out).
 query: best_starts is snow_now -> {
   where: has_real_normal and has_base and a.part_of_area_id is null and a.run_km >= 10 and n_seasons >= 10
-  select: area_id, name is a.name, ski_region is a.ski_region, country is a.country, a.run_km, measure, unit, value, depth_cm, median, pct_of_median, percentile, n_seasons, snow_source, below_lifts, station_id, station_name
+  select: area_id, name is a.name, ski_region is a.ski_region, country is a.country, a.run_km, measure, unit, value, depth_cm, median, pct_of_median, percentile, n_seasons, snow_source, below_lifts, station_id, station_name, station_source
   order_by: percentile desc, pct_of_median desc
   limit: 200
 }
@@ -266,7 +269,7 @@ query: best_starts is snow_now -> {
 #(doc) Still waiting: big areas (20 km of runs or more) with a real normal for the date, lowest against their own 1991-2020 winters on this date (percentile).
 query: still_waiting is snow_now -> {
   where: has_real_normal and a.part_of_area_id is null and a.run_km >= 20 and n_seasons >= 10
-  select: area_id, name is a.name, ski_region is a.ski_region, country is a.country, a.run_km, measure, unit, value, depth_cm, median, pct_of_median, percentile, n_seasons, snow_source, below_lifts, station_id, station_name
+  select: area_id, name is a.name, ski_region is a.ski_region, country is a.country, a.run_km, measure, unit, value, depth_cm, median, pct_of_median, percentile, n_seasons, snow_source, below_lifts, station_id, station_name, station_source
   order_by: percentile asc, pct_of_median asc
   limit: 200
 }
@@ -281,7 +284,13 @@ query: area_now_one is area_now_t -> {
     join_one: g is mountain_gate_t on d.gate_region = g.gate_region
   }
   where: area_id = $AREA
-  select: *, gate_region is d.gate_region, gate_basis is d.gate_basis, gate_n is g.n
+  select: *, gate_region is d.gate_region, gate_basis is d.gate_basis, gate_n is g.n, check_stations is d.check_stations
+}
+
+#(doc) The area's driver: which series its snow pages read (snow_source, the station or model point and its height), with its gate region, how the gate decided (gate_basis) and how many of the region's held-out stations lie within 200 km (check_stations). Present for every operating area, also when area_now has no recent reading.
+query: area_driver_one is area_driver_t -> {
+  where: area_id = $AREA
+  select: area_id, snow_source, station_id, station_name, station_source, station_elev_m, distance_km, measure, below_lifts, model_height_m, gate_region, gate_basis, check_stations
 }
 
 #(doc) This season's and last season's daily values for the area's series; provisional days (mountain model, after ERA5-Land's last day) are marked.
@@ -459,7 +468,7 @@ query: snowline is snowline_decade_t -> {
 // ---------------------------------------------------------------------------------------------------------------
 // US resorts (one table, filtered in the browser)
 
-#(doc) Every US ski area, operating and lost: terrain, lifts, snow normals from its own series (station, UA SWE or ERA5-Land), this season's percentile, the melt-out trend (stations with 30+ seasons) and its NSAA region.
+#(doc) Every US ski area, operating and lost: terrain, lifts, snow normals from its own series (snow_source after the gate: station, ua, mountain_model, era5_checked, relative_only), this season's percentile, the melt-out trend (stations with 30+ seasons) and its NSAA region.
 query: us_area_facts is us_area_facts_t -> {
   select: *
   order_by: vertical_m desc
@@ -475,22 +484,21 @@ query: us_region_season is us_region_season_t -> {
 // ---------------------------------------------------------------------------------------------------------------
 // Where to go (the planner: one week for every area, filtered in the browser)
 
-#(doc) The planner's ski areas: one row per area with weekly odds, holding what does not change from week to week (where it is, its size, where its snow comes from and how many seasons stand behind its base odds). Loaded once and joined in the browser to plan_week on area_id. Kept small on purpose: only areas with PLAN_MIN_KM of runs or more (the planner asks for 5, which covers every size choice but "Any size", and 0 for that one), rounded coordinates and sizes, the station named only where a station is the source, the powder station only where it differs. The snow source comes from area_now (station, ua_swe, mountain_model, era5_checked, relative_only); an area missing there reads a station with no recent reading. relative_only areas have no base chance.
+#(doc) The planner's ski areas: one row per area with weekly odds, holding what does not change from week to week (where it is, its size, where its snow comes from and how many seasons stand behind its base odds). Loaded once and joined in the browser to plan_week on area_id. Kept small on purpose: only areas with PLAN_MIN_KM of runs or more (the planner asks for 5, which covers every size choice but "Any size", and 0 for that one), rounded coordinates and sizes, the station named only where a station is the source, the powder station only where it differs. The snow source is the area's driver (area_driver: station, with station_source snowgrid for GeoSphere's model points; ua_swe, mountain_model, era5_checked, relative_only). relative_only areas have no base chance.
 query: plan_areas is area_weekly_odds_t -> {
   extend: {
     join_one: a is area_card_t on area_id = a.area_id
-    join_one: n is area_now_t on area_id = n.area_id
-    dimension: src is coalesce(n.snow_source, 'station')
+    join_one: d is area_driver_t on area_id = d.area_id
   }
   where: $PLAN_MIN_KM = 0 or a.run_km >= $PLAN_MIN_KM
   group_by: area_id, name is a.name, country is a.country, admin_region is a.admin_region, part_of_name is a.part_of_name,
     south is a.hemisphere = 'south', lat is round(a.lat, 3), lon is round(a.lon, 3), run_km is round(a.run_km, 1),
-    vertical_m is round(a.vertical_m), snow_source is src, station_name is pick n.station_name when src = 'station' else null,
-    below_lifts is n.below_lifts = true
+    vertical_m is round(a.vertical_m), snow_source is d.snow_source, station_name is pick d.station_name when d.snow_source = 'station' else null,
+    station_source is pick d.station_source when d.snow_source = 'station' else null, below_lifts is d.below_lifts = true
   // NOAA's snowfall analysis has no powder odds in summer weeks, so its source is read from any week that has one
   aggregate: n_seasons is max(n_seasons), swe is max(pick 1 when base_measure ~ 'swe%' else 0) = 1,
     powder_source is max(powder_source),
-    powder_station is max(pick powder_station when powder_station != coalesce(n.station_name, '') else null)
+    powder_station is max(pick powder_station when powder_station != coalesce(d.station_name, '') else null)
   limit: 6000
 }
 

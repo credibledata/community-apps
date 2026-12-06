@@ -4,7 +4,8 @@ import { render } from "preact";
 import { useEffect } from "preact/hooks";
 import "./styles.css";
 import { useRoute } from "./route";
-import { useUnits } from "./format";
+import { useUnits, setToday, toDate, today } from "./format";
+import { query } from "./api";
 import { Masthead, Footer, type Page } from "./ui";
 import { TodayPage } from "./pages/today";
 import { AreaPage } from "./pages/area";
@@ -51,4 +52,9 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById("app")!);
+// "today" is the newest reading in the data: one small query before the first render (the clock's date if it fails)
+query("snow_meta").then((rows) => { if (rows[0]?.as_of) setToday(toDate(rows[0].as_of)); }, () => {}).finally(() => {
+  // for the checks: the date the app took as today
+  (window.__snow as any).today = today().toISOString().slice(0, 10);
+  render(<App />, document.getElementById("app")!);
+});

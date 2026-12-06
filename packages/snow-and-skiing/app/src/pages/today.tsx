@@ -4,12 +4,11 @@
 import { useMemo } from "preact/hooks";
 import { useQuery, type Row } from "../api";
 import { Globe, YearClock, Ramp, pctileColor, PCTILE_STEPS, realNormal, rankWords, type Dot } from "../charts";
-import { fmt, ok, toDate, th, toU, unit, units } from "../format";
+import { fmt, ok, toDate, th, toU, unit, units, today } from "../format";
 import { href } from "../route";
 import { AreaSearch, Load, Sources, Stat, Chapter } from "../ui";
 import { countryName } from "./mountains";
 
-const TODAY = new Date(Date.UTC(2026, 11, 3));
 
 /** A snow reading: depth, or snow water where that is what the record measures. */
 export function snowValue(r: Row) {
@@ -117,7 +116,7 @@ function BestAndWaiting() {
       {spread(rows, 8).map((r) => (
         <li>
           <span class="sw" style={{ background: pctileColor(r.percentile) }} />
-          <span><a href={href(["area", String(r.area_id)])}>{r.name}</a><span class="sub">{r.ski_region === "other" ? countryName(r.country) : r.ski_region}, {r.snow_source === "mountain_model" ? "snow model, " : r.below_lifts ? "below the lifts, " : ""}{r.unit === "mm" ? `${fmt.water(r.value)} snow water` : `${fmt.depth(r.value)} deep`}, {fmt.pct0(r.pct_of_median)} of normal</span></span>
+          <span><a href={href(["area", String(r.area_id)])}>{r.name}</a><span class="sub">{r.ski_region === "other" ? countryName(r.country) : r.ski_region}, {r.snow_source === "mountain_model" ? "snow model, " : r.snow_source === "era5_checked" ? "weather model, checked, " : r.station_source === "snowgrid" ? "SNOWGRID model, " : r.below_lifts ? "below the lifts, " : ""}{r.unit === "mm" ? `${fmt.water(r.value)} snow water` : `${fmt.depth(r.value)} deep`}, {fmt.pct0(r.pct_of_median)} of normal</span></span>
           <span class="val">{rankShort(r.percentile, r.n_seasons)}<span class="sub">{kind === "best" ? "past winters had less" : "past winters had more"}</span></span>
         </li>
       ))}
@@ -169,12 +168,14 @@ function NhWeek() {
 function YearClockBlock() {
   const q = useQuery("year_clock");
   return (
-    <Load q={q} h={360} soon="The two-hemisphere year clock, from how often each ski region has a skiable base on each day of the year.">
+    <Load q={q} h={360} soon="The year clock, from how often each ski area has a skiable base on each day of the year.">
       {(rows) => {
-        const rings = ["north", "south"].map((h) => ({
+        // a hemisphere with no checked area (the south, today) has no ring
+        const rings = ["north", "south"].filter((h) => rows.some((r) => r.hemisphere === h)).map((h) => ({
           name: h === "north" ? "North" : "South",
           values: rows.filter((r) => r.hemisphere === h).map((r) => ({ doy: Number(r.doy), v: r.share_ge_30 })),
         }));
+        const TODAY = today();
         const doy = Math.floor((TODAY.getTime() - Date.UTC(TODAY.getUTCFullYear(), 0, 1)) / 86400000);
         const north = rows.filter((r) => r.hemisphere === "north");
         const usual = north.find((r) => Number(r.doy) === doy);
@@ -184,12 +185,12 @@ function YearClockBlock() {
         const day = (d: number) => fmt.day(new Date(Date.UTC(2001, 0, 1 + d)));
         return (
           <div class="split even" style={{ alignItems: "center" }}>
-            <YearClock rings={rings} today={TODAY} label={`The year clock: share of ski areas with ${th("depth", 30)} or more, by day of the year, north and south`} />
+            <YearClock rings={rings} today={TODAY} label={`The year clock: share of ski areas with ${th("depth", 30)} or more, by day of the year`} />
             <div>
-              <p class="lede">The northern ring fills from November and peaks around {day(Number(best("north").doy))}, when {fmt.pct(best("north").share_ge_30)} of northern ski areas usually have {th("depth", 30)} or more. The southern ring, from the Andes, the Australian Alps and New Zealand, peaks around {day(Number(best("south").doy))}.</p>
+              {north.length ? <p class="lede">The northern ring fills from November and peaks around {day(Number(best("north").doy))}, when {fmt.pct(best("north").share_ge_30)} of northern ski areas usually have {th("depth", 30)} or more.{rows.some((r) => r.hemisphere === "south") ? ` The southern ring peaks around ${day(Number(best("south").doy))}.` : " There is no southern ring yet: no ski area in the Andes, the Australian Alps or New Zealand has a snow record that a station checks, so their pages read only against their own normal."}</p> : null}
               {usual ? <p class="small">On {fmt.day(TODAY)} a typical year has {fmt.pct(usual.share_ge_30)} of northern areas at {th("depth", 30)} or more.{latest ? ` This season, on ${day(Number(latest.doy))}, it was ${fmt.pct(latest.this_share_ge_30)}.` : ""}</p> : null}
-              <Ramp title={`Share of areas with ${th("depth", 30)} or more:`} steps={[["var(--seq-1)", "under 2%"], ["var(--seq-2)", "2-10%"], ["var(--seq-3)", "10-25%"], ["var(--seq-4)", "25-45%"], ["var(--seq-5)", "45-65%"]]} lo="none" hi="most" />
-              <p class="tiny">From ERA5-Land, a {th("dist", 9)} snow model, which smooths mountains: each operating area counts once, through its model cell's 1991-2020 normal.</p>
+              <Ramp title={`Share of areas with ${th("depth", 30)} or more:`} steps={[["var(--seq-1)", "under 2%"], ["var(--seq-2)", "2-10%"], ["var(--seq-3)", "10-25%"], ["var(--seq-4)", "25-45%"], ["var(--seq-5)", "45-65%"], ["var(--seq-6)", "over 65%"]]} lo="none" hi="most" />
+              <p class="tiny">Each operating area counts once, through the 1991-2020 median of its own snow record for the day: a station, the University of Arizona's snow model, Snowline's mountain snow model or the checked weather model ({fmt.int(Math.max(...north.map((r) => r.n_areas ?? 0)))} northern areas). Areas read only against their own normal have no depth, so they are left out.</p>
             </div>
           </div>
         );
@@ -198,4 +199,4 @@ function YearClockBlock() {
   );
 }
 
-export { TODAY, toDate };
+export { toDate };

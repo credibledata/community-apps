@@ -227,7 +227,9 @@ import sys  # noqa: E402
 sys.path.insert(0, str(PKG / "pipeline"))
 from shared import seasons as S  # noqa: E402
 
-FIRST_SEASON, LAST_SEASON = 1991, 2025
+# seasons 1991 to the last complete one (seasons are labelled by their start year; the current one began on 1 Aug)
+_t = __import__("datetime").date.today()
+FIRST_SEASON, LAST_SEASON = 1991, (_t.year - (_t.month < 8)) - 1
 WEEKS = np.arange(13, 44)  # 31 Oct to 4 Jun (north); 1 May to 3 Dec (south): the ski season and its edges
 PCT_DOS = np.arange(122, 270, 7)  # 1 Dec to 27 Apr (north), 1 Jun to 27 Oct (south), weekly
 

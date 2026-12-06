@@ -1,11 +1,18 @@
 {
-  "version": 2,
-  "decided": "Girish, 2026-12-04 (gate v2)",
+  "version": 3,
+  "decided": "Girish, 2026-12-06 (gate v3: v2 plus rank and distance)",
   "min_held_out_stations": 3,
   "max_abs_median_peak_bias_cm": 35,
   "max_p_base_error": 0.15,
+  "rank_tolerance": 0.05,
+  "max_station_distance_km": 200,
+  "min_nearby_stations": 3,
   "unchecked_regions": "relative_only",
   "tier4_station_fallback": true,
+  "v2": {
+    "decided": "Girish, 2026-12-04",
+    "rule": "as v3 without rank_tolerance and without the distance test: a region's verdict reached every area in it, so 36 Swiss and French stations certified 1,257 areas in about 30 countries ('other Europe'), and Quebec took the model although it ranks today against normal worse (0.65 against 0.74)"
+  },
   "v1": {
     "rule": "model used where it beats the raw cell (smaller peak, base-day and p_base errors, rank within 0.05) in a checked region; unchecked regions use the global and climate-class verdicts",
     "rank_tolerance": 0.05

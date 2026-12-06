@@ -8,7 +8,9 @@ public/, a local Publisher to serve). Research behind every choice:
 (na-snow.md, ski-areas.md, global-snow.md; samples and working scripts beside them; reuse those scripts).
 
 Audience: skiers and snowboarders who check conditions before a trip, and anyone curious how winters are changing.
-The app a skier bookmarks, and a pleasure to browse. Today is 2026-12-03, early in the 2026-27 season.
+The app a skier bookmarks, and a pleasure to browse. Begun 2026-12-03, early in the 2026-27 season. The app's "today"
+is the date of the newest reading in the data (snow_meta), so the planner's "this week", the outlined week, "This day
+in history" and "this season" move with each refresh; the pipeline computes the current season the same way.
 
 ## Rules for everyone
 
@@ -59,7 +61,8 @@ blue/red/black; Japan green/red/black) with the normalised name beside it.
 1. **Today** (home). A 3D globe (d3-geo orthographic, drag to spin, like GDELT's) of every operating ski area,
    coloured by today's snow against its own normal, sized by vertical. Beside it: "Best starts right now" and
    "Still waiting" lists by region; this week's Northern Hemisphere snow cover and its rank of 61; "When each
-   hemisphere has snow": the two-hemisphere year clock with a "you are here" hand. Search box: any ski area.
+   hemisphere has snow": the year clock with a "you are here" hand, one ring per hemisphere from each area's own gated
+   normal (relative-only areas left out, so no southern ring until a southern area is checked). Search box: any ski area.
    Zoom: + and - buttons, a pinch, or Ctrl or Cmd with the scroll wheel (plain scrolling scrolls the page and shows a
    hint), up to 40 times, about 0.6 km a pixel on a 560 px globe; Reset returns the start view. The kicker gives the
    latest reading behind any area and says each area shows its own date (areas run from ERA5-Land's last day to
@@ -106,7 +109,7 @@ blue/red/black; Japan green/red/black) with the normalised name beside it.
 5. **Sixty winters** (the climate story). The heat strip of Northern Hemisphere snow cover for every week since
    1966 with this winter on top (toggle Eurasia / North America); "seasons end earlier": melt-out and snow-on
    trends per site (arrows map plus snow stripes); "the snow line climbs": the elevation where a season reaches 100
-   days of 30 cm, by decade (Swiss stations, ERA5-Land by region); a century of April 1 (snow courses); rain or
+   days of 30 cm, by decade (Swiss stations; ERA5-Land only in gate regions where its own snow passed the check); a century of April 1 (snow courses); rain or
    snow by elevation band over decades; where ski areas died and at what height (lost against living);
    "US skier visits, season by season" (NSAA visits by region, 1978-79 to 2025-26) against snow. Cite IPCC, Matiu 2021, François
    2023 beside our own numbers.

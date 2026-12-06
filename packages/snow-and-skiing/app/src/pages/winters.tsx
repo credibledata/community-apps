@@ -120,8 +120,11 @@ function MeltTrends() {
 
 function Snowline() {
   const q = useQuery("snowline");
+  // the weather model's snow line is shown only for gate regions where its own snow passed the check (era5_checked)
+  const gate = useQuery("mountain_gate");
+  const checkedRaw = new Set(gate.rows.filter((r) => r.choice === "raw").map((r) => String(r.gate_region)));
   return (
-    <Load q={q} h={300} soon="The snow line by decade, from Alpine stations and ERA5-Land by region.">
+    <Load q={q} h={300} soon="The snow line by decade, from Alpine stations.">
       {(rows) => {
         const palette = ["var(--accent-2)", "var(--less-2)", "var(--green)", "var(--red)", "var(--ink-2)", "var(--more-3)"];
         // only decades the fit marked ok; a series needs 3 or more of them to be drawn
@@ -130,8 +133,9 @@ function Snowline() {
         const all = [...new Set(rows.map((r) => String(r.region)))];
         const countries = ["Switzerland", "Austria", "France"];
         const st = countries.map((c) => [`${c} (same stations since the 1970s)`, `${c} (stations)`].find((g) => nOk(g) >= 3)).filter(Boolean) as string[];
-        const model = [...new Set(rows.filter((r) => r.region_type === "era5_land").map((r) => String(r.region)))].filter((g) => nOk(g) >= 3);
-        const dropped = all.filter((g) => nOk(g) < 3 && !countries.some((c) => g.startsWith(c) && st.some((x) => x.startsWith(c))));
+        const modelAll = [...new Set(rows.filter((r) => r.region_type === "era5_land").map((r) => String(r.region)))];
+        const model = modelAll.filter((g) => nOk(g) >= 3 && checkedRaw.has(g));
+        const dropped = all.filter((g) => !modelAll.includes(g) && nOk(g) < 3 && !countries.some((c) => g.startsWith(c) && st.some((x) => x.startsWith(c))));
         const series = (names: string[], from: number) => names.map((g, i) => ({ key: g, name: g.replace(" (same stations since the 1970s)", ", same stations since the 1970s").replace(" (stations)", ", all stations"), color: palette[i % palette.length],
           pts: okRows.filter((r) => r.region === g && r.decade >= from).map((r) => ({ x: Number(r.decade), y: toU("elev", r.elevation_m) })) }));
         const ch = okRows.filter((r) => r.region === "Switzerland (same stations since the 1970s)").sort((a, b) => a.decade - b.decade);
@@ -139,9 +143,11 @@ function Snowline() {
           {ch.length >= 2 ? <p class="lede">At the same {fmt.int(ch[0].n)} Swiss stations, a typical season reached 100 days of {th("depth", 30)} at about <b>{fmt.elev(ch[0].elevation_m)}</b> in the {ch[0].decade}s and at about <b>{fmt.elev(ch[ch.length - 1].elevation_m)}</b> in the {ch[ch.length - 1].decade}s so far.</p> : null}
           <h4 style={{ marginTop: "14px" }}>Measured at stations</h4>
           <Lines label="Snow line by decade at Alpine stations" yfmt={(v) => fmt.int(v)} yLabel={unit("elev")} from0={false} xfmt={(v) => `${v}s`} series={series(st, 1930)} />
-          <h4 style={{ marginTop: "22px" }}>From a {th("dist", 9)} snow model, by ski region</h4>
-          <Lines label="Snow line by decade from ERA5-Land" yfmt={(v) => fmt.int(v)} yLabel={`model ${unit("elev")}`} from0={false} xfmt={(v) => `${v}s`} series={series(model, 1950)} />
-          <p class="tiny">The elevation where a typical season (the decade's median) reaches 100 days with {th("depth", 30)} or more on the ground, from a fit across the sites. The 2020s hold only the seasons so far. The model smooths mountains, so its heights are the model's own and only comparable within a region over time; a decade counts only when the fit is sound.</p>
+          {model.length ? <>
+            <h4 style={{ marginTop: "22px" }}>From the {th("dist", 9)} weather model's own snow, where stations checked it</h4>
+            <Lines label="Snow line by decade from ERA5-Land" yfmt={(v) => fmt.int(v)} yLabel={`model ${unit("elev")}`} from0={false} xfmt={(v) => `${v}s`} series={series(model, 1950)} />
+          </> : null}
+          <p class="tiny">The elevation where a typical season (the decade's median) reaches 100 days with {th("depth", 30)} or more on the ground, from a fit across the sites. The 2020s hold only the seasons so far; a decade counts only when the fit is sound. {model.length ? "The weather model smooths mountains, so its heights are its own and only comparable within a region over time. " : ""}The weather model's snow line is shown only where its snow passed the check against stations in that region{model.length ? ` (${model.join(", ")})` : ""}; elsewhere it failed or nothing checked it, so it is left out.</p>
           {dropped.length ? <p class="tiny">Left out, with fewer than 3 decades where the fit is sound: {dropped.map((g) => g.replace(" (same stations since the 1970s)", ", same stations since the 1970s").replace(" (stations)", ", all stations")).join("; ")}.</p> : null}
         </>;
       }}

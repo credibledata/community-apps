@@ -1,6 +1,8 @@
 -- needs: area_driver area_station station_now station_climatology station_season station_weekly_odds station_daily ua_swe_area_daily ua_swe_area_points nohrsc_area_daily cell_now cell_climatology cell_season cell_weekly_odds cell_daily
 -- ERA5-Land cells (station_id 'era5:<cell>') read like stations: their tables share the station columns.
 -- The area snow page tables, each from the area's driver (area_driver): a station's own tables, or the UA SWE cell.
+-- the current (northern) season, by its start year: 2026 from 1 Aug 2026 to 31 Jul 2027; the last complete one is cur_season() - 1
+CREATE OR REPLACE TEMP MACRO cur_season() AS (year(current_date) - (month(current_date) < 8)::INT);
 CREATE TEMP TABLE drv AS SELECT * FROM 'data-local/tables/area_driver.parquet';
 CREATE TEMP TABLE sm AS SELECT * FROM 'data-local/work/app/station_main.parquet';
 CREATE TEMP TABLE now_all AS SELECT * FROM read_parquet(['data-local/tables/station_now/*.parquet', 'data-local/tables/cell_now.parquet'], union_by_name=true);
@@ -19,7 +21,7 @@ WITH norm AS (
   FROM ua WHERE season BETWEEN 1991 AND 2020 GROUP BY ALL
 ), ext AS (
   SELECT area_id, dos, min(v) AS min, arg_min(season, v) AS min_season, max(v) AS max, arg_max(season, v) AS max_season, count(*) AS n_seasons_all
-  FROM ua WHERE season BETWEEN 1981 AND 2025 GROUP BY ALL
+  FROM ua WHERE season BETWEEN 1981 AND cur_season() - 1 GROUP BY ALL
 )
 SELECT * FROM norm JOIN ext USING (area_id, dos);
 
@@ -57,17 +59,17 @@ COPY (
 CREATE TEMP TABLE daily AS
 SELECT station_id, season::INT AS season, dos::INT AS dos, swe_mm::DOUBLE AS swe_mm, depth_cm::DOUBLE AS depth_cm
 FROM read_parquet('data-local/tables/station_daily/*.parquet', union_by_name=true)
-WHERE season >= 2025
+WHERE season >= cur_season() - 1
 UNION ALL
 SELECT 'era5:' || era5_cell, season::INT, dos::INT, NULL, depth_cm::DOUBLE
 FROM 'data-local/tables/cell_daily/2020s.parquet'
-WHERE season >= 2025 AND 'era5:' || era5_cell IN (SELECT station_id FROM drv WHERE snow_source = 'era5');
+WHERE season >= cur_season() - 1 AND 'era5:' || era5_cell IN (SELECT station_id FROM drv WHERE snow_source = 'era5');
 COPY (
   SELECT d.area_id, x.season, x.dos, CASE d.measure WHEN 'swe' THEN x.swe_mm ELSE x.depth_cm END AS value
   FROM drv d JOIN daily x USING (station_id) WHERE d.snow_source IN ('station', 'era5')
     AND CASE d.measure WHEN 'swe' THEN x.swe_mm ELSE x.depth_cm END IS NOT NULL
   UNION ALL
-  SELECT area_id, season, dos, v FROM ua WHERE season >= 2025
+  SELECT area_id, season, dos, v FROM ua WHERE season >= cur_season() - 1
   ORDER BY 1, 2, 3
 ) TO 'data-local/tables/area_curve.parquet' (FORMAT parquet);
 
@@ -75,7 +77,7 @@ COPY (
 -- snow-on is the first day of the first run of 30 or more days with 5 mm of snow water or more; melt-out is the first
 -- day after the season's peak under 5 mm.
 CREATE TEMP TABLE ua_runs AS
-WITH c AS (SELECT area_id, season, dos, v, v >= 5 AS cov FROM ua WHERE season BETWEEN 1981 AND 2025),
+WITH c AS (SELECT area_id, season, dos, v, v >= 5 AS cov FROM ua WHERE season BETWEEN 1981 AND cur_season() - 1),
 g AS (SELECT *, dos - row_number() OVER (PARTITION BY area_id, season, cov ORDER BY dos) AS grp FROM c)
 SELECT area_id, season, min(dos) AS start_dos, count(*) AS len FROM g WHERE cov GROUP BY area_id, season, grp;
 -- base_days: the season's days with a skiable base: 30 cm of depth, or 100 mm of snow water where the series is
@@ -97,7 +99,7 @@ COPY (
   UNION ALL
   SELECT p.area_id, p.season, true, r.on_dos, (SELECT min(dos) FROM ua x WHERE x.area_id = p.area_id AND x.season = p.season AND x.dos > p.peak_dos AND x.v < 5),
     p.peak, p.peak_date, NULL, NULL, p.base_days
-  FROM (SELECT area_id, season, max(v) AS peak, arg_max(dos, v) AS peak_dos, arg_max(date, v) AS peak_date, count(*) FILTER (WHERE v >= 100) AS base_days FROM ua WHERE season BETWEEN 1981 AND 2025 GROUP BY ALL) p
+  FROM (SELECT area_id, season, max(v) AS peak, arg_max(dos, v) AS peak_dos, arg_max(date, v) AS peak_date, count(*) FILTER (WHERE v >= 100) AS base_days FROM ua WHERE season BETWEEN 1981 AND cur_season() - 1 GROUP BY ALL) p
   LEFT JOIN (SELECT area_id, season, min(start_dos) AS on_dos FROM ua_runs WHERE len >= 30 GROUP BY ALL) r USING (area_id, season)
   ORDER BY 1, 2
 ) TO 'data-local/tables/area_season.parquet' (FORMAT parquet);
@@ -111,10 +113,10 @@ COPY (
   SELECT * FROM (
     SELECT t.area_id, row_number() OVER (PARTITION BY t.area_id ORDER BY sqrt(avg(pow(t.v - h.v, 2)))) AS rank, h.season,
       sqrt(avg(pow(t.v - h.v, 2))) AS rmse, any_value(s.peak), any_value(s.peak_date), any_value(dosx.melt)
-    FROM ua t JOIN ua h ON h.area_id = t.area_id AND h.dos = t.dos AND h.season BETWEEN 1981 AND 2025
+    FROM ua t JOIN ua h ON h.area_id = t.area_id AND h.dos = t.dos AND h.season BETWEEN 1981 AND cur_season() - 1
     JOIN (SELECT area_id, season, max(v) AS peak, arg_max(date, v) AS peak_date FROM ua GROUP BY ALL) s ON s.area_id = h.area_id AND s.season = h.season
     LEFT JOIN (SELECT area_id, season, min(date) AS melt FROM ua x WHERE v < 5 AND dos > 200 GROUP BY ALL) dosx ON dosx.area_id = h.area_id AND dosx.season = h.season
-    WHERE t.season = 2026 AND t.dos >= 61
+    WHERE t.season = cur_season() AND t.dos >= 61
     GROUP BY t.area_id, h.season
   ) WHERE rank <= 5
 ) TO 'data-local/tables/area_analogs.parquet' (FORMAT parquet);
@@ -129,7 +131,7 @@ FROM drv d JOIN odds_all o USING (station_id)
 WHERE d.snow_source IN ('station', 'era5')
 UNION ALL
 SELECT area_id, dos // 7, avg((v >= 200)::INT), count(DISTINCT season), 'swe_mm>=200'
-FROM ua WHERE season BETWEEN 1991 AND 2025 GROUP BY ALL;
+FROM ua WHERE season BETWEEN 1991 AND cur_season() - 1 GROUP BY ALL;
 CREATE TEMP TABLE pow_station AS
 SELECT p.area_id, arg_min(p.station_id, p.rank) AS station_id
 FROM 'data-local/tables/area_station.parquet' p
@@ -143,7 +145,7 @@ SELECT area_id, week, avg(any_powder::INT), count(*), 'nohrsc', NULL FROM (
   SELECT n.area_id, n.season, n.dos // 7 AS week, bool_or(n.snowfall_cm BETWEEN 15 AND 75) AS any_powder, count(n.snowfall_cm) AS days
   FROM 'data-local/tables/nohrsc_area_daily.parquet' n
   JOIN (SELECT area_id, arg_min(point, CASE point WHEN 'mid' THEN 0 WHEN 'base' THEN 1 ELSE 2 END) AS point FROM 'data-local/tables/ua_swe_area_points.parquet' GROUP BY 1) pt USING (area_id, point)
-  WHERE n.season BETWEEN 2008 AND 2025 AND n.area_id NOT IN (SELECT area_id FROM pow_station)
+  WHERE n.season BETWEEN 2008 AND cur_season() - 1 AND n.area_id NOT IN (SELECT area_id FROM pow_station)
   GROUP BY ALL HAVING count(n.snowfall_cm) >= 5
 ) GROUP BY area_id, week;
 -- ERA5 snowfall (0.25 degree) badly understates heavy-snow places, so the model never gives powder odds

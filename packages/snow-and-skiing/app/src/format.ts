@@ -68,7 +68,7 @@ const ROUND_US: Record<Kind, Record<string, number>> = {
   elev: { 100: 330, 150: 500, 300: 1000, 500: 1600, 600: 2000, 900: 3000, 1000: 3300, 1200: 4000, 1500: 5000, 2500: 8000 },
   depth: { 2.5: 1, 5: 2, 10: 4, 15: 6, 20: 8, 30: 12, 75: 30, 150: 60 },
   water: { 50: 2, 100: 4, 200: 8, 300: 12 },
-  dist: { 4: 2.5, 5: 3, 9: 6, 20: 12, 25: 16, 30: 20, 50: 30, 100: 60 },
+  dist: { 4: 2.5, 5: 3, 9: 6, 20: 12, 25: 16, 30: 20, 50: 30, 100: 60, 200: 120 },
   area: {},
 };
 /** A threshold's number in the reader's units, rounded to the figure that system would use. */
@@ -126,6 +126,14 @@ export function monthTicks(fromDos: number, toDos: number, hemi: "north" | "sout
   }
   return out;
 }
+// ---- today -------------------------------------------------------------------------------------------------------
+// The app's "today" is the date of the newest reading in the data (snow_meta), set once before the first render, so the
+// planner's "this week", the outlined week, "This day in history" and "this season" move with each refresh. Until it
+// is known (or if the query fails) it is the clock's date.
+let todayDate = (() => { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate())); })();
+export const today = () => todayDate;
+export function setToday(d: Date) { if (!Number.isNaN(d.getTime())) todayDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
+
 /** Today's day of season. */
 export function todayDos(today: Date, hemi: "north" | "south" = "north"): { season: number; dos: number } {
   const y = today.getUTCFullYear();

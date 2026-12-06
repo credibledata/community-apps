@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Bring every source up to date, rebuild the derived and app tables, then write data-local/tables and restage.
 #
-#   tooling/refresh.sh                  everything, then write data-local/tables and restage the running Publisher
-#   tooling/refresh.sh --no-write       everything into the staging copy; stop before data-local/tables and the restage
-#   tooling/refresh.sh --with-mountain  also lay the gated mountain-model tables (area_*, mountain_gate) over the
-#                                       app's in the staging copy, then rebuild the app tables that read them (us.sql)
+#   tooling/refresh.sh                everything, the mountain model's gate included, then write data-local/tables
+#                                     and restage the running Publisher
+#   tooling/refresh.sh --no-write     everything into the staging copy; stop before data-local/tables and the restage
+#   tooling/refresh.sh --no-mountain  leave the gate out (the raw ERA5-Land cells on every model area): staging only,
+#                                     it implies --no-write, since the app must never show those
+#
+# The gate is laid over the staging copy right after the mountain step: the gated area_* tables and mountain_gate,
+# then the app tables that read them are rebuilt (pipeline/app/us.sql and global.sql). The write refuses when any
+# area_* table still holds snow_source 'era5' or when mountain_gate is older than area_driver.
 #
 # How: the live tables are cloned (APFS copy-on-write, no extra disk) into data-local/work/refresh/tables, and every
 # builder writes there (SNOWLINE_TABLES, SNOWLINE_WORK_APP); data-local/tables changes only in the last step, file by
@@ -19,11 +24,12 @@ cd "$(dirname "$0")/.."
 PKG="$(pwd)"
 export PATH="/opt/homebrew/bin:$PATH"
 WRITE=1
-MOUNTAIN=0
+MOUNTAIN=1
 for a in "$@"; do
   case "$a" in
     --no-write) WRITE=0 ;;
-    --with-mountain) MOUNTAIN=1 ;;
+    --no-mountain) MOUNTAIN=0; WRITE=0; export SNOWLINE_UNGATED=1 ;;
+    --with-mountain) MOUNTAIN=1 ;;   # the default now; kept so older notes still run
     *) echo "unknown option $a" >&2; exit 2 ;;
   esac
 done
@@ -92,9 +98,9 @@ step app_tables     bash pipeline/app/build.sh
 step mountain       $PY pipeline/mountain/build.py
 if [ "$MOUNTAIN" = 1 ]; then
   # lay the gated area_* tables (and the gate's scores by region) over the clone, then rebuild what reads them:
-  # pipeline/app/us.sql (us_area_facts, us_region_season) is the only app table built from area_driver, area_now,
-  # area_season or area_climatology
-  step mountain_overlay bash -c "cp data-local/work/mountain/candidate/area_*.parquet '$SNOWLINE_TABLES/' && cp data-local/work/mountain/gate_regions.parquet '$SNOWLINE_TABLES/mountain_gate.parquet' && bash pipeline/app/build.sh us"
+  # pipeline/app/us.sql (us_area_facts, us_region_season) and global.sql (year_clock) are the app tables built from
+  # area_driver, area_now, area_season, area_climatology or area_curve
+  step mountain_overlay bash -c "cp data-local/work/mountain/candidate/area_*.parquet '$SNOWLINE_TABLES/' && cp data-local/work/mountain/gate_regions.parquet '$SNOWLINE_TABLES/mountain_gate.parquet' && bash pipeline/app/build.sh global us credits"
 fi
 step checks         bash -c "$PY pipeline/global/checks.py && $PY pipeline/na/sanity.py"
 
@@ -113,6 +119,17 @@ if [ "$WRITE" = 0 ]; then
 fi
 
 echo "== 3. write data-local/tables and restage"
+# never write ungated area tables: no area_* table may hold snow_source 'era5', and the gate's scores must be as new as
+# the drivers they describe
+for f in "$SNOWLINE_TABLES"/area_*.parquet; do
+  has=$(duckdb -noheader -list -c "SELECT count(*) FROM (DESCRIBE SELECT * FROM '$f') WHERE column_name = 'snow_source'")
+  if [ "$has" = 1 ] && [ "$(duckdb -noheader -list -c "SELECT count(*) FROM '$f' WHERE snow_source = 'era5'")" != 0 ]; then
+    echo "refusing to write: $(basename "$f") holds snow_source 'era5' (the gate did not run over it)" >&2; exit 1
+  fi
+done
+if [ ! -f "$SNOWLINE_TABLES/mountain_gate.parquet" ] || [ "$SNOWLINE_TABLES/mountain_gate.parquet" -ot "$SNOWLINE_TABLES/area_driver.parquet" ]; then
+  echo "refusing to write: mountain_gate is missing or older than area_driver" >&2; exit 1
+fi
 rsync -a "$SNOWLINE_TABLES/" data-local/tables/
 rsync -a "$SNOWLINE_WORK_APP/" data-local/work/app/
 unset SNOWLINE_TABLES SNOWLINE_WORK_APP

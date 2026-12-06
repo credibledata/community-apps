@@ -1,13 +1,15 @@
 """The gate: which snow each model area shows, and the candidate app tables. Re-runnable on its own.
 
-The rule lives in gate_rule.json (version 2, Girish 2026-12-04):
-  In a gate region with min_held_out_stations or more held-out check stations, use whichever of the mountain model
-  and the raw ERA5-Land cell has the lower held-out p_base error, provided its |median peak bias| is at most
-  max_abs_median_peak_bias_cm and its p_base error at most max_p_base_error. Otherwise (or in a region with no
-  check stations), an area with a tier 4 station with a 1991-2020 normal (below the base, or under 100 m above it)
-  uses that station, marked "measured below the lifts"; else the area is relative only (its percentile against its
-  own normal from the raw cell, no depths and no base odds). An area whose model never melts out cannot take the
-  model.
+The rule lives in gate_rule.json (version 3, Girish 2026-12-06; version 2 of 2026-12-04 kept in the file):
+  A source passes in a gate region when its |median peak bias| is at most max_abs_median_peak_bias_cm and its p_base
+  error at most max_p_base_error. In a region with min_held_out_stations or more held-out check stations, the region
+  takes the passing source with the lower held-out p_base error, unless its rank (the Spearman of today against
+  normal) is more than rank_tolerance below the other passing source's, in which case it takes the other. The
+  region's verdict applies to an area only where min_nearby_stations or more of the region's held-out stations lie
+  within max_station_distance_km of it. Otherwise (no verdict, or too few check stations near the area), an area with
+  a tier 4 station with a 1991-2020 normal (below the base, or under 100 m above it) uses that station, marked
+  "measured below the lifts"; else the area is relative only (its percentile against its own normal from the raw
+  cell, no depths and no base odds). An area whose model never melts out cannot take the model.
 Paths (area_gate.snow_path): mountain_model, era5_checked, station_below_lifts, relative_only.
 
 Inputs: station_scores.parquet (tune.py), area_class.parquet and mtn_*.parquet (build.py), the base tables
@@ -58,14 +60,38 @@ def region_choices(tab: pd.DataFrame, rule: dict) -> pd.DataFrame:
                          and perr <= rule["max_p_base_error"])
         choice = None
         if checked:
-            cands = [t for t in ("model", "raw") if ok[t]]
+            cands = sorted([t for t in ("model", "raw") if ok[t]], key=lambda t: r[f"p_base_{t}"])
             if cands:
-                choice = min(cands, key=lambda t: r[f"p_base_{t}"])
+                choice = cands[0]
+                tol = rule.get("rank_tolerance")
+                # the lower base-odds error wins unless it ranks today against normal clearly worse than the other
+                if tol is not None and len(cands) == 2 and r[f"rho_{cands[0]}"] < r[f"rho_{cands[1]}"] - tol:
+                    choice = cands[1]
         out.append({"gate_region": r["key"], "n": int(r["n"]), "n_depth": int(r["n_depth"]), "checked": checked,
                     "model_ok": ok["model"], "raw_ok": ok["raw"], "choice": choice,
                     "p_base_model": r["p_base_model"], "p_base_raw": r["p_base_raw"],
-                    "peak_bias_model": r["peak_bias_model"], "peak_bias_raw": r["peak_bias_raw"]})
+                    "peak_bias_model": r["peak_bias_model"], "peak_bias_raw": r["peak_bias_raw"],
+                    "rank_model": r["rho_model"], "rank_raw": r["rho_raw"]})
     return pd.DataFrame(out)
+
+
+def nearby_counts(M: pd.DataFrame, scores: pd.DataFrame, T: Path, radius_km: float) -> pd.Series:
+    """For each area, how many of its own gate region's held-out check stations lie within radius_km."""
+    import duckdb
+
+    st = duckdb.sql(f"SELECT station_id, lat, lon FROM read_parquet('{T}/stations/*.parquet', union_by_name=true)").df()
+    s = scores[["station_id", "gate_region"]].merge(st, on="station_id", how="left").dropna(subset=["lat", "lon"])
+    out = pd.Series(0, index=M.index, dtype=int)
+    for reg, grp in s.groupby("gate_region"):
+        idx = M.index[M["gate_region"] == reg]
+        if not len(idx):
+            continue
+        la1, lo1 = np.radians(M.loc[idx, "lat"].to_numpy())[:, None], np.radians(M.loc[idx, "lon"].to_numpy())[:, None]
+        la2, lo2 = np.radians(grp["lat"].to_numpy())[None, :], np.radians(grp["lon"].to_numpy())[None, :]
+        h = np.sin((la2 - la1) / 2) ** 2 + np.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2) ** 2
+        d = 2 * 6371.0 * np.arcsin(np.sqrt(h))
+        out.loc[idx] = (d <= radius_km).sum(axis=1)
+    return out
 
 
 def tier4(con, T: Path) -> pd.DataFrame:
@@ -76,13 +102,17 @@ def tier4(con, T: Path) -> pd.DataFrame:
 
 
 def decide_v2(M: pd.DataFrame, choices: pd.DataFrame, t4: pd.DataFrame, rule: dict) -> pd.DataFrame:
+    """M carries check_stations (the region's held-out stations near the area) when the rule sets a radius."""
     ch = choices.set_index("gate_region")
     a = M.merge(t4, on="area_id", how="left")
+    need = rule.get("min_nearby_stations")
     paths, basis, notes = [], [], []
     for _, r in a.iterrows():
         reg = r["gate_region"]
-        choice = ch.at[reg, "choice"] if reg in ch.index and ch.at[reg, "checked"] else None
-        checked = reg in ch.index and bool(ch.at[reg, "checked"])
+        # a region's verdict reaches only the areas with enough of its check stations nearby
+        near = need is None or r.get("check_stations", 0) >= need
+        checked = reg in ch.index and bool(ch.at[reg, "checked"]) and near
+        choice = ch.at[reg, "choice"] if checked else None
         if choice == "model" and r["perennial"]:
             choice = "raw" if ch.at[reg, "raw_ok"] else None
         if choice == "model":
@@ -135,7 +165,7 @@ COPY (
       CASE WHEN g.snow_path = 'mountain_model' THEN 'mountain_model' ELSE d.station_source END AS station_source,
       CASE WHEN g.snow_path = 'mountain_model' THEN round(g.model_height_m) ELSE d.station_elev_m END AS station_elev_m),
     CASE WHEN g.snow_path = 'mountain_model' THEN g.model_height_m END AS model_height_m,
-    g.cell_elev_m, g.climate_class, g.gate_region, g.gate_basis, g.checked_note
+    g.cell_elev_m, g.climate_class, g.gate_region, g.gate_basis, g.checked_note, g.check_stations
   FROM '{P}/area_driver.parquet' d LEFT JOIN g USING (area_id)
 ) TO '{C}/area_driver.parquet' (FORMAT parquet);
 CREATE TEMP TABLE drv AS SELECT * FROM '{C}/area_driver.parquet';
@@ -174,7 +204,7 @@ COPY (
   UNION ALL BY NAME
   SELECT x.area_id, x.season::INT AS season, x.dos::INT AS dos, x.depth_cm::DOUBLE AS value, x.date > DATE '{ERA5_END}' AS provisional
   FROM read_parquet('{W}/area_daily/*.parquet') x JOIN drv d USING (area_id)
-  WHERE d.snow_source = 'mountain_model' AND x.season >= 2025
+  WHERE d.snow_source = 'mountain_model' AND x.season >= year(current_date) - (month(current_date) < 8)::INT - 1
   ORDER BY 1, 2, 3
 ) TO '{C}/area_curve.parquet' (FORMAT parquet);
 
@@ -304,17 +334,34 @@ def main():
     import duckdb
 
     con = duckdb.connect()
-    if rule["version"] == 2:
+    scores = pd.read_parquet(W / "station_scores.parquet")
+    if rule["version"] >= 2:
         choices = region_choices(tab, rule)
+        if rule.get("max_station_distance_km"):
+            M = M.reset_index(drop=True)
+            M["check_stations"] = nearby_counts(M, scores, B, rule["max_station_distance_km"])
+        else:
+            M["check_stations"] = np.nan
         dec = decide_v2(M, choices, tier4(con, B), rule)
     else:
         choices = None
         dec = decide_v1(M, tab)
     dec["model_height_m"] = dec["target_m"]
     out = dec[["area_id", "name", "country", "ski_region", "gate_region", "climate_class", "perennial", "snow_path", "gate_basis",
-               "checked_note", "t4_station_id", "model_height_m", "cell_elev_m", "base_m", "summit_m", "era5_cell"]]
+               "checked_note", "t4_station_id", "model_height_m", "cell_elev_m", "base_m", "summit_m", "era5_cell", "check_stations"]]
     out.to_parquet(W / "area_gate.parquet", index=False)
     if choices is not None:
+        # the rule and the headline scores ride along on every row, so the app's About page reads them from data
+        allr = tab[tab["key"] == "all"].iloc[0]
+        choices = choices.assign(
+            rule_version=rule["version"], min_held_out_stations=rule["min_held_out_stations"],
+            max_abs_median_peak_bias_cm=rule["max_abs_median_peak_bias_cm"], max_p_base_error=rule["max_p_base_error"],
+            rank_tolerance=rule.get("rank_tolerance"), max_station_distance_km=rule.get("max_station_distance_km"),
+            min_nearby_stations=rule.get("min_nearby_stations"), all_n=int(allr["n"]), all_p_base_model=allr["p_base_model"],
+            all_p_base_raw=allr["p_base_raw"], lapse_c_per_km=js["params"]["lapse_c_per_km"], tsnow_c=js["params"]["tsnow_c"],
+            era5_end=pd.to_datetime(era5_end), gap_end=pd.to_datetime(status.get("gap_end")),
+            areas_model=choices["gate_region"].map(out[out["snow_path"] == "mountain_model"]["gate_region"].value_counts()).fillna(0).astype(int),
+            areas_checked_raw=choices["gate_region"].map(out[out["snow_path"] == "era5_checked"]["gate_region"].value_counts()).fillna(0).astype(int))
         choices.to_parquet(W / "gate_regions.parquet", index=False)
     build_candidates(B, era5_end)
     paths = ["mountain_model", "era5_checked", "station_below_lifts", "relative_only"]

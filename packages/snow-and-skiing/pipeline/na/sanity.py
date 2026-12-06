@@ -1,6 +1,8 @@
-"""Sanity checks for the na tables: row counts, date ranges, and famous stations against expectations."""
+"""Sanity checks for the na tables: row counts, date ranges, and famous stations. Prints, and exits non-zero on a failed
+check (an empty or missing table, a stale feed, a famous station gone)."""
 from __future__ import annotations
 
+import datetime as dt
 import os
 import sys
 
@@ -18,9 +20,19 @@ CHECK = {
 }
 
 
+FAILS = []
+
+
+def check(name, ok, detail):
+    print(("ok   " if ok else "FAIL ") + name + ": " + detail)
+    if not ok:
+        FAILS.append(name)
+
+
 def main():
     con = duck()
     t = TABLES
+    today = dt.date.today()
     print("== tables")
     for name, sql in [
         ("stations/na", f"SELECT count(*), min(first_date), max(last_date) FROM '{t}/stations/na.parquet'"),
@@ -38,9 +50,17 @@ def main():
         ("nohrsc_area_daily", f"SELECT count(*), min(date), max(date) FROM '{t}/nohrsc_area_daily.parquet'"),
     ]:
         try:
-            print(f"{name:28s}", con.execute(sql).fetchone())
-        except Exception as e:  # a table not built yet
-            print(f"{name:28s} MISSING ({str(e)[:60]})")
+            row = con.execute(sql).fetchone()
+            check(name, row[0] > 0, f"{row}")
+        except Exception as e:  # a table missing
+            check(name, False, f"missing ({str(e)[:60]})")
+    # the daily feeds are fresh: SNOTEL publishes the next morning, GHCN-Daily within about a week
+    for name, sql, days in (("SNOTEL now", f"SELECT max(as_of) FROM '{t}/station_now/na.parquet' WHERE station_id LIKE 'snotel:%'", 4),
+                            ("GHCN-Daily", f"SELECT max(date) FROM '{t}/station_daily/ghcnd.parquet'", 14)):
+        d = con.execute(sql).fetchone()[0]
+        check(f"{name} fresh", d is not None and (today - (d.date() if hasattr(d, "date") else d)).days <= days, f"newest {d}, at most {days} days old")
+    snow = con.execute(f"SELECT count(*) FROM '{t}/station_now/na.parquet' WHERE station_id = 'snotel:766:UT:SNTL'").fetchone()[0]
+    check("Snowbird reporting", snow == 1, f"{snow} row in station_now")
     print("== famous stations")
     for label, sid in CHECK.items():
         now = con.execute(f"""SELECT as_of, measure, swe_mm, depth_cm, median, pct_of_median, percentile, n_seasons, last_season_value,
@@ -60,3 +80,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    sys.exit(1 if FAILS else 0)

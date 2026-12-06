@@ -2,11 +2,10 @@
 // day in history at the long-record stations; white Christmas odds.
 import { useQuery, type Row } from "../api";
 import { Lines, RankedDots } from "../charts";
-import { fmt, ok, todayDos, th, num, toU, unit, units } from "../format";
+import { fmt, ok, todayDos, th, num, toU, unit, units, today } from "../format";
 import { netName } from "../ski";
 import { countryName } from "./mountains";
 import { Chapter, Load, Sources } from "../ui";
-import { TODAY } from "./today";
 
 /** A stack of snow beside a person 1.8 m (6 ft) tall: the depth reads at human scale. */
 const personTall = () => (units() === "us" ? "6 ft" : "1.8 m");
@@ -27,7 +26,7 @@ function Silhouette({ cm, label }: { cm: number; label: string }) {
 
 export function RecordsPage({ params: _ }: { params: Record<string, string> }) {
   const storms = useQuery("storms_of_record");
-  const day = useQuery("this_day", { DOS: String(todayDos(TODAY).dos) });
+  const day = useQuery("this_day", { DOS: String(todayDos(today()).dos) });
   const xmas = useQuery("white_christmas");
   return (
     <>
@@ -55,7 +54,7 @@ export function RecordsPage({ params: _ }: { params: Record<string, string> }) {
         </Load>
       </Chapter>
 
-      <Chapter kicker="This day in history" title={`${fmt.day(TODAY)}, every year`} dek="Snow on the ground on today's date at the long-record stations, every year they measured it.">
+      <Chapter kicker="This day in history" title={`${fmt.day(today())}, every year`} dek="Snow on the ground on today's date at the long-record stations, every year they measured it.">
         <Load q={day} h={260} soon="Today's date in every year at the long-record stations.">
           {(rows) => {
             const by = new Map<string, Row[]>();
@@ -65,7 +64,7 @@ export function RecordsPage({ params: _ }: { params: Record<string, string> }) {
             return <>
               <Lines label="Snow depth on today's date by year" yLabel={unit("depth")} yfmt={(v) => num("depth", v)} gap={1} series={pick.map((n, i) => ({ key: n, name: n, color: palette[i], width: 1.6, pts: by.get(n)!.map((r) => ({ x: Number(r.year), y: toU("depth", r.depth_cm) })) }))} />
               <div class="cols-3" style={{ marginTop: "16px" }}>{pick.slice(0, 3).map((n) => {
-                const v = by.get(n)!, now = v.find((r) => Number(r.year) === TODAY.getUTCFullYear()), deep = [...v].sort((a, b) => b.depth_cm - a.depth_cm)[0];
+                const v = by.get(n)!, now = v.find((r) => Number(r.year) === today().getUTCFullYear()), deep = [...v].sort((a, b) => b.depth_cm - a.depth_cm)[0];
                 const bare = v.filter((r) => r.depth_cm < 1).length;
                 return <p class="small"><b>{n}</b>: {now ? `${fmt.depth(now.depth_cm)} this year. ` : ""}Deepest on this date {fmt.depth(deep.depth_cm)} in {deep.year}; bare in {bare} of {v.length} years.</p>;
               })}</div>

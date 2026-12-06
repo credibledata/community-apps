@@ -29,20 +29,26 @@ global builder's files join in on the next build. Units as the contract: cm dept
   station with a normal (station, below_lifts = true; the page says "measured below the lifts"). Columns:
   station_id, station_name, station_source, station_elev_m, distance_km, measure (swe or depth), ua_point,
   below_lifts.
-- Since round F (gate v2, design/mountain-model.md) the gated `area_driver` from pipeline/mountain is laid over this
-  one by `tooling/refresh.sh --with-mountain` in its staging copy, right after the mountain step; the refresh then
-  rebuilds pipeline/app/us.sql (us_area_facts, us_region_season), the only app tables built from area_driver,
-  area_now, area_season or area_climatology, so they read the gated paths. snow_source takes five values: `station` (below_lifts true for
-  the 97 areas the gate sends to a tier 4 station, checked_note "measured below the lifts"), `ua_swe`,
+- Since round F (gate v3, design/mountain-model.md) `tooling/refresh.sh` lays the gated `area_driver` (and the other
+  area_* tables) from pipeline/mountain over this one in its staging copy by default, right after the mountain step,
+  then rebuilds the app tables that read them: pipeline/app/global.sql (year_clock), us.sql (us_area_facts,
+  us_region_season) and credits. Its write step refuses while any area_* table holds `era5`. snow_source takes five
+  values: `station` (below_lifts true where the gate sends an area to a tier 4 station, checked_note "measured below
+  the lifts"; station_source `snowgrid` marks GeoSphere's model points, which the app treats as a model), `ua_swe`,
   `mountain_model` (station_id `mtn:<area_id>`, station_elev_m = model_height_m, the area's mid height),
-  `era5_checked` (the raw cell where it checked better; none today) and `relative_only` (the raw cell, read only
-  against its own normal; checked_note "no station nearby to check it" in unchecked regions). `era5` no longer
-  appears. New columns: model_height_m, cell_elev_m, climate_class, gate_region, gate_basis (region,
-  region_failed, unchecked), checked_note.
-- `mountain_gate` (copied from data-local/work/mountain/gate_regions.parquet by the refresh's write step): one row
-  per gate region: n held-out check stations, n_depth, checked, model_ok, raw_ok, choice (model, raw or null),
-  p_base_model, p_base_raw (0-1), peak_bias_model, peak_bias_raw (cm). The About page's score table and each model
-  area's "checked against N stations" read it.
+  `era5_checked` (the raw cell's own snow, where it checked better: Quebec and Eastern Canada) and `relative_only`
+  (the raw cell, read only against its own normal; checked_note "no station nearby to check it" where unchecked).
+  New columns: model_height_m, cell_elev_m, climate_class, gate_region, gate_basis (region, region_failed,
+  unchecked), checked_note, check_stations (the region's held-out stations within 200 km of the area).
+- `mountain_gate` (data-local/work/mountain/gate_regions.parquet, laid over with the area tables): one row per gate
+  region: n held-out check stations, n_depth, checked, model_ok, raw_ok, choice (model, raw or null), p_base_model,
+  p_base_raw (0-1), peak_bias_model, peak_bias_raw (cm), rank_model, rank_raw, areas_model, areas_checked_raw; and on
+  every row the rule (rule_version, min_held_out_stations, max_abs_median_peak_bias_cm, max_p_base_error,
+  rank_tolerance, max_station_distance_km, min_nearby_stations), the scores over all stations (all_n,
+  all_p_base_model, all_p_base_raw), lapse_c_per_km, tsnow_c, era5_end and gap_end. The About page reads all of it.
+- `year_clock` (global.sql, after the overlay): per hemisphere and calendar day, the share of operating areas whose
+  own gated normal is 30 cm or more (100 mm of snow water), and this season's share; relative-only areas are left
+  out, so a hemisphere with no checked area (the south, today) has no rows.
 - Work file `data-local/work/app/station_main.parquet`: each station's main measure (station_now's, else the one
   with the longest normal, SWE first) and n_norm.
 

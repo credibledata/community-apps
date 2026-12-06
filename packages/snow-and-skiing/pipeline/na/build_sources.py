@@ -62,7 +62,7 @@ def snotel():
     log("snotel daily", len(df), df["station_id"].nunique(), df["date"].min(), df["date"].max())
     med = con.execute("""
         SELECT 'snotel:' || triplet station_id, date, swe_med_in * 25.4 swe_median_mm, depth_med_in * 2.54 depth_median_mm
-        FROM r WHERE date >= DATE '2024-08-01' AND (swe_med_in IS NOT NULL OR depth_med_in IS NOT NULL)""").df()
+        FROM r WHERE date >= make_date(year(current_date) - (month(current_date) < 8)::INT - 2, 8, 1) AND (swe_med_in IS NOT NULL OR depth_med_in IS NOT NULL)""").df()
     med = add_season(med)
     med = med.groupby(["station_id", "dos"], as_index=False)[["swe_median_mm", "depth_median_mm"]].median()
     med.to_parquet(NAWORK / "snotel_nrcs_median.parquet", index=False)

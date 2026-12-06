@@ -6,15 +6,15 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { useQuery, type Row } from "../api";
 import { DotMap, Ramp, type Dot } from "../charts";
-import { fmt, ok, dosLabel, dosToDate, todayDos, MONTHS_LONG, th, units } from "../format";
+import { fmt, ok, dosLabel, dosToDate, todayDos, MONTHS_LONG, th, units, today } from "../format";
 import { href, setParams } from "../route";
 import { Load, Sources, Seg } from "../ui";
 import { countryName } from "./mountains";
-import { TODAY } from "./today";
 
 /** Weeks 0-51 of the northern season (week 0 = 1-7 Aug); week 52 holds only 31 Jul and is left out. */
 const WEEKS = Array.from({ length: 52 }, (_, w) => w);
-const THIS_WEEK = Math.floor(todayDos(TODAY, "north").dos / 7);
+/** The northern week holding the data's newest reading. */
+const thisWeek = () => Math.floor(todayDos(today(), "north").dos / 7);
 export const weekLabel = (w: number) => `week of ${dosLabel(w * 7, "north")}`;
 /** The southern week holding the same days: a southern season starts on 1 Feb, 184 days after 1 Aug. */
 export const southWeek = (w: number) => Math.floor(((7 * w + 3 + 184) % 365) / 7);
@@ -54,8 +54,9 @@ const SORT_FN: Record<string, (a: Row, b: Row) => number> = {
 
 function sourceText(r: Row) {
   if (r.snow_source === "mountain_model") return <span class="pill model" title="Snowline's mountain snow model, run at mid-mountain and checked against stations in its region">Snow model</span>;
-  if (r.snow_source === "era5_checked") return <span class="pill model" title={`ERA5-Land's ${th("dist", 9)} weather model cell, checked against stations in its region`}>Weather model</span>;
-  if (r.snow_source === "relative_only") return <span class="pill model" title="The weather model reads too low or too warm here and no station checks it">No checked record</span>;
+  if (r.snow_source === "era5_checked") return <span class="pill model" title={`The ${th("dist", 9)} weather model's own snow, checked against measuring stations nearby`}>Weather model, checked</span>;
+  if (r.snow_source === "relative_only") return <span class="pill model" title="No measuring station nearby checks the snow models here, or the check found them too far off">No checked record</span>;
+  if (r.station_source === "snowgrid") return <span class="pill model" title="GeoSphere Austria's SNOWGRID snow model, at its point on the area">SNOWGRID model{r.station_name ? `: ${r.station_name}` : ""}</span>;
   if (r.snow_source === "ua_swe") return <span class="pill model" title={`Read from the University of Arizona's ${th("dist", 4)} snow model`}>US snow model, {th("dist", 4)}</span>;
   return <>Station{r.station_name ? `: ${r.station_name}` : " nearby"}{r.below_lifts ? ", below the lifts" : ""}</>;
 }
@@ -67,7 +68,7 @@ function powderFrom(r: Row) {
 }
 
 export function PlanPage({ params }: { params: Record<string, string> }) {
-  const wk = WEEKS.includes(Number(params.wk)) && params.wk !== "" ? Number(params.wk) : THIS_WEEK;
+  const wk = WEEKS.includes(Number(params.wk)) && params.wk !== "" ? Number(params.wk) : thisWeek();
   const country = params.c ?? "";
   const region = params.r ?? "";
   const min = SIZE_KM.includes(Number(params.min)) && params.min !== "" && params.min != null ? Number(params.min) : DEFAULT_MIN;
@@ -99,7 +100,7 @@ export function PlanPage({ params }: { params: Record<string, string> }) {
   }, [inCountry]);
   const inPlace = useMemo(() => (region ? inCountry.filter((r) => r.admin_region === region) : inCountry), [inCountry, region]);
   const rows = useMemo(() => inPlace
-    .filter((r) => (min === 0 || (ok(r.run_km) && r.run_km >= min)) && (!measured || r.snow_source === "station"))
+    .filter((r) => (min === 0 || (ok(r.run_km) && r.run_km >= min)) && (!measured || (r.snow_source === "station" && r.station_source !== "snowgrid")))
     .sort(SORT_FN[sort]), [inPlace, min, measured, sort]);
   const [shown, setShown] = useState(PAGE);
   useEffect(() => setShown(PAGE), [wk, country, region, min, measured, sort]);
@@ -119,7 +120,7 @@ export function PlanPage({ params }: { params: Record<string, string> }) {
 
       <div class="card plan-note">
         <p>These are chances from past seasons, not a forecast. They show how often each week had snow, not what this winter will bring.</p>
-        <p>Areas marked <span class="pill model">Snow model</span> are read from Snowline's mountain snow model, run at mid-mountain and checked against measuring stations in their region. Areas marked <span class="pill model">No checked record</span> have no chance of a good base: the weather model reads too low or too warm there and no station checks it, so they sit in a last group, unranked.</p>
+        <p>Areas marked <span class="pill model">Snow model</span> are read from Snowline's mountain snow model, run at mid-mountain and checked against measuring stations in their region. Areas marked <span class="pill model">No checked record</span> have no chance of a good base: no measuring station nearby checks the snow models there (or the check found them too far off), so they sit in a last group, unranked.</p>
       </div>
 
       <div class="filters card plan-controls">
@@ -128,7 +129,7 @@ export function PlanPage({ params }: { params: Record<string, string> }) {
           <span class="row">
             <button type="button" class="btn" aria-label="One week earlier" disabled={wk === 0} onClick={() => set({ wk: String(wk - 1) })}>‹</button>
             <select id="plan-week" value={String(wk)} onChange={(e) => set({ wk: (e.target as HTMLSelectElement).value })}>
-              {MONTHS_ORDER.map((m) => <optgroup label={MONTHS_LONG[m]}>{WEEKS.filter((w) => dosToDate(2001, w * 7).getUTCMonth() === m).map((w) => <option value={String(w)}>{weekLabel(w)}{w === THIS_WEEK ? " (this week)" : ""}</option>)}</optgroup>)}
+              {MONTHS_ORDER.map((m) => <optgroup label={MONTHS_LONG[m]}>{WEEKS.filter((w) => dosToDate(2001, w * 7).getUTCMonth() === m).map((w) => <option value={String(w)}>{weekLabel(w)}{w === thisWeek() ? " (this week)" : ""}</option>)}</optgroup>)}
             </select>
             <button type="button" class="btn" aria-label="One week later" disabled={wk === WEEKS.length - 1} onClick={() => set({ wk: String(wk + 1) })}>›</button>
           </span>
@@ -156,7 +157,7 @@ export function PlanPage({ params }: { params: Record<string, string> }) {
           <span class="small">Sort by</span>
           <Seg label="Sort by" value={sort} options={sortOptions()} onChange={(v) => set({ sort: v === "base" ? null : v })} />
         </div>
-        <label class="small ctl-check"><input type="checkbox" checked={measured} onChange={(e) => set({ measured: (e.target as HTMLInputElement).checked ? "1" : null })} /> Measured snow only (hide areas read from a model)</label>
+        <label class="small ctl-check"><input type="checkbox" checked={measured} onChange={(e) => set({ measured: (e.target as HTMLInputElement).checked ? "1" : null })} /> Measured snow only (hide areas read from a model, SNOWGRID's included)</label>
       </div>
 
       <Load q={q} h={600} soon="">
@@ -177,7 +178,7 @@ export function PlanPage({ params }: { params: Record<string, string> }) {
                     const head = sort === "base" && (i === 0 || bandOf(rows[i - 1].base_pct) !== b);
                     const band = b >= 0
                       ? <li class="band" aria-hidden="true"><span class="sw" style={{ background: BANDS[b].color }} />{BANDS[b].name}<span class="sub">a good base in {BANDS[b].range} of past seasons</span></li>
-                      : <li class="band" aria-hidden="true"><span class="sw" style={{ background: "var(--ghost)" }} />No odds for this area<span class="sub">no chance of a good base on record for this week, mostly where the weather model reads too low or too warm and no station checks it ("No checked record"); listed by powder chance, then size</span></li>;
+                      : <li class="band" aria-hidden="true"><span class="sw" style={{ background: "var(--ghost)" }} />No odds for this area<span class="sub">no chance of a good base on record for this week, mostly where no station checks the snow models ("No checked record"); listed by powder chance, then size</span></li>;
                     return <>{head ? band : null}<PlanRow r={r} i={i} ranked={sort !== "base" || b >= 0} /></>;
                   })}
                 </ol>
@@ -264,7 +265,7 @@ function Notes({ rows, wk, country, known, cName, region, min, measured }: { row
     );
   const rated = rows.filter((r) => ok(r.base_pct));
   if (!rated.length && rows.every((r) => r.snow_source === "relative_only"))
-    return <p class="small plan-summer">No area here has a chance of a good base to rank: the weather model reads too low or too warm in these mountains and no station checks it. Each area's page shows where this season sits against its own past winters.</p>;
+    return <p class="small plan-summer">No area here has a chance of a good base to rank: no measuring station checks the snow models in these mountains. Each area's page shows where this season sits against its own past winters.</p>;
   const best = rated.length ? Math.max(...rated.map((r) => r.base_pct)) : 0;
   if (best >= 5) return null;
   const south = rows.every((r) => r.south), north = rows.every((r) => !r.south);
