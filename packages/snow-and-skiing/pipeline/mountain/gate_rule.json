@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "decided": "Girish, 2026-12-04 (gate v2)",
+  "min_held_out_stations": 3,
+  "max_abs_median_peak_bias_cm": 35,
+  "max_p_base_error": 0.15,
+  "unchecked_regions": "relative_only",
+  "tier4_station_fallback": true,
+  "v1": {
+    "rule": "model used where it beats the raw cell (smaller peak, base-day and p_base errors, rank within 0.05) in a checked region; unchecked regions use the global and climate-class verdicts",
+    "rank_tolerance": 0.05
+  }
+}

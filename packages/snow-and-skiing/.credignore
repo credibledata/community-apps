@@ -1,0 +1,17 @@
+# Tooling, sources, design notes and local data stay out of the published package. Publisher serves the model
+# (index.malloy and tables.malloy) and the built app in public/.
+/data-local/
+/pipeline/
+/tooling/
+/app/
+/design/
+/package.json
+/package-lock.json
+/vite.config.ts
+/tsconfig.json
+/tables.local.malloy
+node_modules/
+.venv/
+__pycache__/
+.gitignore
+.DS_Store

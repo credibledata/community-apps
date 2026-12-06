@@ -1,0 +1,30 @@
+{
+  "name": "snow-and-skiing-tooling",
+  "private": true,
+  "type": "module",
+  "description": "Dev tooling for the snow-and-skiing package: the app build, the local Malloy runtime and the checks. Kept out of the published package by .credignore.",
+  "scripts": {
+    "build": "vite build && (test -d data-local/work/serve/snow-and-skiing && rsync -a --delete public/ data-local/work/serve/snow-and-skiing/public/ || true)",
+    "dev": "vite build --watch",
+    "serve": "bash tooling/serve.sh",
+    "queries": "node tooling/run_queries.mjs",
+    "check": "node tooling/app_checks.mjs"
+  },
+  "devDependencies": {
+    "@malloydata/db-duckdb": "0.0.438",
+    "@malloydata/malloy": "0.0.438",
+    "@types/d3-array": "^3.2.1",
+    "@types/d3-geo": "^3.1.0",
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-shape": "^3.1.7",
+    "@types/topojson-client": "^3.1.5",
+    "d3": "^7.9.0",
+    "playwright-core": "1.64.1",
+    "preact": "^10.26.9",
+    "topojson-client": "^3.1.0",
+    "topojson-server": "^3.0.1",
+    "topojson-simplify": "^3.0.3",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
