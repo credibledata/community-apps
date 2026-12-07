@@ -21,7 +21,9 @@ source: station_region is station_region_ranked -> { where: rn = 1; select: stat
 source: area_station_ids is area_station_t -> { group_by: station_id }
 source: shown_station is station_main extend {
   join_one: ast is area_station_ids on station_id = ast.station_id
+} -> {
   where: (has_now and (`source` = 'snotel' or `source` = 'bc_pillow')) or is_hero or ast.station_id is not null
+  select: *
 }
 
 #(materialize)

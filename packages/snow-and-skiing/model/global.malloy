@@ -13,8 +13,8 @@ import "snow_pages.malloy"
 source: clock_areas is area_driver_t extend {
   join_one: a is area_card_t on area_id = a.area_id
   join_cross: rd is run_day
-  where: not a.is_lost and snow_source != 'relative_only'
 } -> {
+  where: not a.is_lost and snow_source != 'relative_only'
   select:
     area_id, measure
     hemisphere is a.hemisphere

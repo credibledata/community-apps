@@ -27,12 +27,14 @@ missing=""
 versions() {
   local t=$1 key=$2 cols=$3 on="" by="" k
   for k in ${key//,/ }; do on="$on\`$k\` = newest.\`$k\` and "; by="$by, \`$k\`"; done
-  printf '%s\n' "source: ${t}_newest is ${t}_versions extend {
-  join_one: newest is ${t}_versions -> { group_by: ${by#, }; aggregate: built_at is max(built_at) }
-    on ${on}built_at = newest.built_at
-  where: newest.built_at is not null
-}
-source: ${t}_t is ${t}_newest -> { where: not removed; select: $cols }"
+  # each filter sits in a query stage, not in an extend: Publisher checks a where: a source inherits as a row filter
+  printf '%s\n' "source: ${t}_latest is ${t}_versions -> { group_by: ${by#, }; aggregate: built_at is max(built_at) }
+source: ${t}_newest is ${t}_versions extend {
+  join_one: newest is ${t}_latest on ${on}built_at = newest.built_at
+} -> { where: newest.built_at is not null; select: * }
+source: ${t}_t is ${t}_versions extend {
+  join_one: newest is ${t}_latest on ${on}built_at = newest.built_at
+} -> { where: newest.built_at is not null and not removed; select: $cols }"
 }
 T=${SNOWLINE_TABLES:-data-local/tables}
 while read -r t key; do

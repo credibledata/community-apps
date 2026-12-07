@@ -68,7 +68,7 @@ source: ua_clim is ua_norm extend {
     `min` is e.lo, min_season is es.min_season, `max` is e.hi, max_season is es.max_season
 }
 
-source: mtn_depth_climatology is mtn_climatology_t extend { where: measure = 'depth' }
+source: mtn_depth_climatology is mtn_climatology_t -> { where: measure = 'depth'; select: * }
 
 // ---------------------------------------------------------------------------------------------------------------
 // area_climatology: the history fan for each area's driver series (none for an area read only against its normal)
@@ -176,14 +176,16 @@ source: area_now_rows is area_driver_t extend {
 }
 // round(x, 1) as Python rounds a float: to the nearest tenth of x's exact value, half to even on an exact tie. With
 // k = floor(10x), 10x - (k + 0.5) has the sign of (8x - (k + 0.5)) + 2x, and 8x - (k + 0.5) is exact near a tie.
-source: area_now_halves is area_now_rows -> {
-  select: *
-    m_k is floor(raw_median * 10), m_d is raw_median * 8 - (floor(raw_median * 10) + 0.5)
-    p_k is floor(raw_pct * 10), p_d is raw_pct * 8 - (floor(raw_pct * 10) + 0.5)
-    r_k is floor(raw_percentile * 10), r_d is raw_percentile * 8 - (floor(raw_percentile * 10) + 0.5)
-}
 #(materialize)
-source: area_now_t is area_now_halves -> {
+source: area_now_t is area_now_rows extend {
+  dimension:
+    m_k is floor(raw_median * 10)
+    m_d is raw_median * 8 - (floor(raw_median * 10) + 0.5)
+    p_k is floor(raw_pct * 10)
+    p_d is raw_pct * 8 - (floor(raw_pct * 10) + 0.5)
+    r_k is floor(raw_percentile * 10)
+    r_d is raw_percentile * 8 - (floor(raw_percentile * 10) + 0.5)
+} -> {
   select:
     area_id, snow_source, below_lifts, station_id, station_name, station_source, station_elev_m, distance_km, measure,
     unit, as_of, dos, value, swe_mm, depth_cm
@@ -198,16 +200,16 @@ source: area_now_t is area_now_halves -> {
 // February shares 28 February's and stays only when 28 February has no value). The mountain model's days after its
 // last ERA5 day are provisional.
 
-source: recent_station_daily is station_daily_t extend { join_cross: rd is run_day; where: season >= rd.cur_n - 1 }
-source: recent_cell_daily is cell_daily_recent_t extend {
-  join_cross: rd is run_day
-  dimension: station_id is concat('era5:', era5_cell)
+source: recent_station_daily is station_daily_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
+source: recent_cell_daily is cell_daily_recent_t extend { join_cross: rd is run_day } -> {
   where: season >= rd.cur_n - 1
+  select: era5_cell, `date`, season, dos, depth_cm, station_id is concat('era5:', era5_cell)
 }
-source: recent_ua is ua extend { join_cross: rd is run_day; where: season >= rd.cur_n - 1 }
-source: recent_mtn_daily is mtn_daily_t extend { join_cross: rd is run_day; where: season >= rd.cur_n - 1 }
+source: recent_ua is ua extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
+source: recent_mtn_daily is mtn_daily_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
 
-source: area_curve_rows is area_driver_t extend {
+#(materialize)
+source: area_curve_t is area_driver_t extend {
   join_cross: rd is run_day
   // join keys: each series joins only where the driver reads it (a key, not a condition, so each join hashes)
   dimension:
@@ -239,9 +241,7 @@ source: area_curve_rows is area_driver_t extend {
     no_value is d_value is null
     feb29 is month(d_date) = 2 and day(d_date) = 29
   calculate: rn is row_number() { partition_by: area_id, season, dos; order_by: no_value, feb29 }
-}
-#(materialize)
-source: area_curve_t is area_curve_rows -> {
+} -> {
   where: rn = 1
   select: area_id, season, dos, value, provisional
 }
@@ -265,32 +265,27 @@ source: ua_runs is ua extend { join_cross: rd is run_day } -> {
   group_by: area_id, season
   aggregate: on_dos is min(start_dos)
 }
-source: ua_peak is ua extend { join_cross: rd is run_day } -> {
+// each season's peak, its first day (the season's dos and date), the first day after it under 5 mm, and the days
+// with 100 mm or more, in one query: the peak and its first day as window values on every day of the season
+source: ua_peaks is ua extend { join_cross: rd is run_day } -> {
   where: season >= 1981 and season <= rd.cur_n - 1
-  group_by: area_id, season
-  aggregate: peak is max(v), base_days is count() { where: v >= 100 }
-}
-// the peak's first day, and the first day after it under 5 mm
-source: ua_peak_day is ua extend {
-  join_one: p is ua_peak on area_id = p.area_id and season = p.season
+  group_by: area_id, season, `date`, dos, v
+  calculate: peak is max_window(v) { partition_by: area_id, season }
 } -> {
-  where: p.area_id is not null
-  group_by: area_id, season
-  aggregate: peak_dos is min(dos) { where: v = p.peak }, peak_date is min(`date`) { where: v = p.peak }
-}
-source: ua_melt is ua extend {
-  join_one: pd is ua_peak_day on area_id = pd.area_id and season = pd.season
+  group_by: area_id, season, `date`, dos, v, peak, peak_day is pick dos when v = peak else null
+  calculate: peak_dos is min_window(peak_day) { partition_by: area_id, season }
 } -> {
-  where: pd.area_id is not null and dos > pd.peak_dos and v < 5
   group_by: area_id, season
-  aggregate: off_dos is min(dos)
+  aggregate:
+    peak is max(peak)
+    peak_date is min(`date`) { where: v = peak }
+    off_dos is min(dos) { where: dos > peak_dos and v < 5 }
+    base_days is count() { where: v >= 100 }
 }
-source: ua_season is ua_peak extend {
-  join_one: pd is ua_peak_day on area_id = pd.area_id and season = pd.season
-  join_one: m is ua_melt on area_id = m.area_id and season = m.season
+source: ua_season is ua_peaks extend {
   join_one: r is ua_runs on area_id = r.area_id and season = r.season
 } -> {
-  select: area_id, season, on_dos is r.on_dos, off_dos is m.off_dos, peak, peak_date is pd.peak_date, base_days
+  select: area_id, season, on_dos is r.on_dos, off_dos, peak, peak_date, base_days
 }
 // days with 100 mm of snow water or more at each station that measures it, per season
 source: swe_days is station_daily_t -> {
@@ -301,11 +296,13 @@ source: swe_days is station_daily_t -> {
 
 source: complete_station_season is station_season_t extend {
   join_one: sd is swe_days on station_id = sd.station_id and season = sd.season
-  dimension: swe_base_days is sd.base_days
+} -> {
   where: complete
+  select: station_id, season, snow_on_dos, melt_out_dos, peak_swe_mm, peak_swe_date, peak_depth_cm, peak_depth_date,
+    total_snowfall_cm, powder_days, days_depth_ge_30, swe_base_days is sd.base_days
 }
-source: complete_cell_season is cell_season_t extend { where: complete }
-source: complete_mtn_season is mtn_season_t extend { where: complete }
+source: complete_cell_season is cell_season_t -> { where: complete; select: * }
+source: complete_mtn_season is mtn_season_t -> { where: complete; select: * }
 
 #(materialize)
 source: area_season_t is area_driver_t extend {
@@ -363,7 +360,7 @@ source: ua_season_melt is ua -> {
   group_by: area_id, season
   aggregate: melt is min(`date`)
 }
-source: ua_history is ua extend { join_cross: rd is run_day; where: season >= 1981 and season <= rd.cur_n - 1 }
+source: ua_history is ua extend { join_cross: rd is run_day } -> { where: season >= 1981 and season <= rd.cur_n - 1; select: * }
 source: ua_analogs is ua extend {
   join_cross: rd is run_day
   join_many: h is ua_history on area_id = h.area_id and dos = h.dos

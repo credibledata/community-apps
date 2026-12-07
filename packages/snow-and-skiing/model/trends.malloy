@@ -13,8 +13,8 @@ source: melt_trends_t is station_season_t extend {
   join_one: m is station_main on station_id = m.station_id
   join_one: r is station_region on station_id = r.station_id
   dimension: x is season - 1990
-  where: complete and season >= 1960 and melt_out_dos is not null and snow_on_dos is not null and m.station_id is not null
 } -> {
+  where: complete and season >= 1960 and melt_out_dos is not null and snow_on_dos is not null and m.station_id is not null
   group_by: station_id, name is m.name, `source` is m.`source`, lat is m.lat, lon is m.lon, elev_m is m.elev_m, country is m.country, ski_region is r.ski_region
   aggregate:
     n_seasons is count()
@@ -29,9 +29,12 @@ source: melt_trends_t is station_season_t extend {
 // region_january: typical snow depth on 15 January (the 1991-2020 median) by ski region, one number per ski area:
 // the depth normal at the area's best-ranked station at mid-mountain or higher (area_station); the region figure is
 // the median over its areas. Regions with fewer than 5 such areas are left out.
+source: jan_normal is station_climatology_t -> { where: measure = 'depth' and dos = 167; select: * }
 source: jan_station is area_station_t extend {
-  join_one: c is station_climatology_t on station_id = c.station_id and c.measure = 'depth' and c.dos = 167
+  join_one: c is jan_normal on station_id = c.station_id
+} -> {
   where: (band = 'mid' or band = 'summit') and c.n_seasons >= 10
+  select: area_id, station_id, `rank`, p50 is c.p50
 }
 source: jan_best is jan_station -> { group_by: area_id; aggregate: best is min(`rank`) }
 source: jan_area is jan_station extend {
@@ -39,10 +42,10 @@ source: jan_area is jan_station extend {
   join_one: a is area_card_t on area_id = a.area_id
 } -> {
   where: `rank` = b.best and a.ski_region !~ 'other%'
-  group_by: ski_region is a.ski_region, area_id, v is c.p50
+  group_by: ski_region is a.ski_region, area_id, v is p50
   calculate:
     rn is row_number() { partition_by: ski_region; order_by: v }
-    n_values is sum_window(source.sum(pick 1 when c.p50 is not null else 0)) { partition_by: ski_region }
+    n_values is sum_window(source.sum(pick 1 when p50 is not null else 0)) { partition_by: ski_region }
     n is sum_window(count()) { partition_by: ski_region }
 }
 #(materialize)
@@ -59,11 +62,9 @@ source: region_january_t is jan_area extend { dimension: pos is 0.5 * (n_values 
 // with 5 cm or more of new snow, a high at or below 2 C and some precipitation, density = 100 x precipitation (mm) /
 // snowfall (cm), kg per cubic metre. Stations need 100 such days and must not log precipitation as a tenth of
 // snowfall. The region figure is the median over its areas; regions need 5 areas.
-source: density_area_stations is area_station_t -> { group_by: station_id }
-source: density_station is station_daily_t extend {
-  join_one: a is density_area_stations on station_id = a.station_id
-} -> {
-  where: a.station_id is not null and snowfall_cm >= 5 and precip_mm > 0 and tmax_c <= 2
+// (every station's, so the area stations join it once)
+source: density_station is station_daily_t -> {
+  where: snowfall_cm >= 5 and precip_mm > 0 and tmax_c <= 2
     and (month(`date`) = 11 or month(`date`) = 12 or month(`date`) = 1 or month(`date`) = 2 or month(`date`) = 3)
   group_by: station_id
   aggregate:

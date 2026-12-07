@@ -2,15 +2,12 @@
 import "../tables.malloy"
 
 // The run's day: the newest day in snow_run (a full refresh and every daily run add one), since a materialized
-// source may not read the clock, with that run's dates: era5_end, the mountain model's last ERA5 day (later days
-// are the IFS gap fill, provisional); era5_land_through and gap_end for the credits. cur_n is the northern season
-// in progress by its start year (from 1 August), cur_s the southern one (from 1 February).
-source: newest_run is snow_run_t -> { aggregate: d is max(`day`) }
-source: run_day is snow_run_t extend {
-  join_cross: m is newest_run
-} -> {
-  where: `day` = m.d
-  select: today is `day`, era5_end, era5_land_through, gap_end
+// source may not read the clock, with the newest of the run dates (each only moves forward): era5_end, the mountain
+// model's last ERA5 day (later days are the IFS gap fill, provisional); era5_land_through and gap_end for the
+// credits. Read from every stored version, one query deep, as Publisher checks a page's sources only so deep.
+// cur_n is the northern season in progress by its start year (from 1 August), cur_s the southern one (from 1 February).
+source: run_day is snow_run_versions -> {
+  aggregate: today is max(`day`), era5_end is max(era5_end), era5_land_through is max(era5_land_through), gap_end is max(gap_end)
 } extend {
   dimension:
     cur_n is year(today) - (pick 1 when month(today) < 8 else 0)

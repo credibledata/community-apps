@@ -6,38 +6,34 @@ import "area.malloy"
 // station_main: one row per station with daily data: its main measure (the one today's reading has a normal for,
 // else the measure with the longest 1991-2020 record, snow water first on a tie) and how many complete 1991-2020
 // seasons stand behind its normal.
+// (each station's longest normal per measure, swe and depth, side by side)
 source: clim_n is station_climatology_t -> {
-  group_by: station_id, measure
-  aggregate: n_norm is max(n_seasons), n_all is max(n_seasons_all)
+  group_by: station_id
+  aggregate:
+    n_swe is max(n_seasons) { where: measure = 'swe' }, all_swe is max(n_seasons_all) { where: measure = 'swe' }
+    n_depth is max(n_seasons) { where: measure = 'depth' }, all_depth is max(n_seasons_all) { where: measure = 'depth' }
 }
-source: best_clim is clim_n -> {
-  where: n_norm >= 10
-  group_by: station_id, measure, score is n_norm * 10 + (pick 1 when measure = 'swe' else 0)
-  calculate: rn is row_number() { partition_by: station_id; order_by: score desc }
-} -> { where: rn = 1; select: station_id, measure }
 
-source: station_measure is stations_t extend {
+source: station_main is stations_t extend {
   join_one: n is series_now_t on station_id = n.station_id
-  join_one: b is best_clim on station_id = b.station_id
+  join_one: c is clim_n on station_id = c.station_id
   join_cross: rd is run_day
-  where: `source` != 'course'
+  dimension:
+    // the measure with the longest normal of 10 or more seasons, snow water first on a tie
+    best_measure is pick 'swe' when c.n_swe >= 10 and (c.n_depth is null or c.n_depth < 10 or c.n_swe >= c.n_depth)
+      pick 'depth' when c.n_depth >= 10 else null
+    main_measure is coalesce(pick n.measure when n.median is not null else null, best_measure, n.measure)
 } -> {
+  where: `source` != 'course'
   select:
     station_id, `source`, name, lat, lon, elev_m, country
     is_hero is pick true when is_hero else false
     credit, first_date, last_date
     hemisphere is pick 'south' when lat < 0 else 'north'
-    measure is coalesce(pick n.measure when n.median is not null else null, b.measure, n.measure)
+    measure is main_measure
+    n_norm is pick c.n_swe when main_measure = 'swe' pick c.n_depth when main_measure = 'depth' else null
+    n_all is pick c.all_swe when main_measure = 'swe' pick c.all_depth when main_measure = 'depth' else null
     has_now is n.as_of is not null and n.as_of >= rd.today - 15 days
-}
-source: station_main is station_measure extend {
-  join_one: c is clim_n on station_id = c.station_id and measure = c.measure
-} -> {
-  select:
-    station_id, `source`, name, lat, lon, elev_m, country, is_hero, credit, first_date, last_date, hemisphere, measure
-    n_norm is c.n_norm
-    n_all is c.n_all
-    has_now
 }
 
 // area_station: each operating area's stations within 30 km (50 km where the terrain is flat: under 300 m of
@@ -52,7 +48,6 @@ source: station_main is station_measure extend {
 // Within a tier: reporting now with a 1991-2020 normal first, then with a normal, then nearest in distance and
 // height (50 m of height counts as 1 km).
 source: station_pairs is area_card_t extend {
-  where: not is_lost and base_m is not null and lat is not null
   join_many: s is station_main on abs(s.lat - lat) < 0.5 and abs(s.lon - lon) < 0.5 / greatest(cos(lat * (pi() / 180)), 0.2)
   dimension:
     a_mid is coalesce(mid_m, (base_m + summit_m) / 2)
@@ -63,8 +58,10 @@ source: station_pairs is area_card_t extend {
       or (s.`source` != 'snowgrid' and s.elev_m >= base_m - 300 and s.elev_m <= summit_m + 300
         and distance_km <= (pick 50 when vertical_m < 300 or ski_region = 'Midwest US' else 30))
 }
-source: area_station_ranked is station_pairs -> {
-  where: within
+// (each source is one query of several stages where it can be: Publisher checks a page's sources only 16 levels deep)
+#(materialize)
+source: area_station_t is station_pairs -> {
+  where: not is_lost and base_m is not null and lat is not null and within
   group_by:
     area_id
     station_id is s.station_id
@@ -77,9 +74,7 @@ source: area_station_ranked is station_pairs -> {
     // two stations at one place and height (a site's old and new series): the longer normal, then the id
     o4 is s.n_norm
   calculate: `rank` is row_number() { partition_by: area_id; order_by: tier, o1 desc, o2 desc, o3, o4 desc, station_id }
-}
-#(materialize)
-source: area_station_t is area_station_ranked -> {
+} -> {
   where: `rank` <= 3
   select: area_id, station_id, distance_km is round(distance_km, 1), delta_elev_m is round(delta_elev_m), band, tier, `rank`
 }
@@ -88,17 +83,15 @@ source: area_station_t is area_station_ranked -> {
 // with a 1991-2020 normal (10 or more complete seasons) for its main measure; else, in the US, the University of
 // Arizona 4 km cell at the area's mid point (else its base); else the area's ERA5-Land 9 km cell (snow depth),
 // unless the cell is glacier-like; else a station below the base with a normal (below_lifts = true).
-source: good is area_station_t extend { join_one: s is station_main on station_id = s.station_id } -> {
+// per area, in one pass over its stations with a normal: the first-ranked station of tier 1 to 3 (st), the first of
+// tier 4 (low), and the gate's tier 4 station (t4)
+source: driver_stations is area_station_t extend { join_one: s is station_main on station_id = s.station_id } -> {
   where: s.n_norm >= 10
   group_by: area_id, station_id, distance_km, tier, `rank`, measure is s.measure, name is s.name, `source` is s.`source`, elev_m is s.elev_m
     grp is pick 'st' when tier <= 3 pick 'low' when tier = 4 else null
   calculate: rn is row_number() { partition_by: area_id, grp; order_by: `rank` }
-}
-// per area, in one pass over its stations: the first-ranked station of tier 1 to 3 (st), the first of tier 4 (low),
-// and the gate's tier 4 station (t4)
-source: driver_stations is good extend {
-  join_one: g is area_gate_t on area_id = g.area_id
 } -> {
+  extend: { join_one: g is area_gate_t on area_id = g.area_id }
   group_by: area_id
   aggregate:
     st_station_id is max(station_id) { where: grp = 'st' and rn = 1 }
@@ -140,76 +133,71 @@ source: driver_base is area_card_t extend {
   dimension:
     has_st is st.st_station_id is not null
     snow_source is pick 'station' when has_st pick 'ua_swe' when ua.point is not null pick 'era5' when cell.station_id is not null else 'station'
-  where: not is_lost and ((base_m is not null and lat is not null) or cell.area_id is not null)
-    and (has_st or ua.point is not null or cell.station_id is not null or st.low_station_id is not null)
-} -> {
-  select:
-    area_id
-    snow_source
-    station_id is pick st.st_station_id when has_st pick cell.station_id when snow_source = 'era5' pick st.low_station_id when snow_source = 'station' else null
-    station_name is pick st.st_name when has_st pick 'ERA5-Land cell' when snow_source = 'era5' pick st.low_name when snow_source = 'station' else null
-    station_source is pick st.st_source when has_st pick 'era5_land' when snow_source = 'era5' pick st.low_source when snow_source = 'station' else null
-    station_elev_m is pick st.st_elev_m when has_st pick cell.cell_elev_m when snow_source = 'era5' pick st.low_elev_m when snow_source = 'station' else null
-    distance_km is pick st.st_distance_km when has_st pick st.low_distance_km when snow_source = 'station' else null
-    measure is pick st.st_measure when has_st pick 'swe' when snow_source = 'ua_swe' pick 'depth' when snow_source = 'era5' else st.low_measure
-    ua_point is pick ua.point when snow_source = 'ua_swe' else null
-    below_lifts is not has_st and snow_source = 'station'
+    in_driver is not is_lost and ((base_m is not null and lat is not null) or cell.area_id is not null)
+      and (has_st or ua.point is not null or cell.station_id is not null or st.low_station_id is not null)
+    d_station_id is pick st.st_station_id when has_st pick cell.station_id when snow_source = 'era5' pick st.low_station_id when snow_source = 'station' else null
+    d_station_name is pick st.st_name when has_st pick 'ERA5-Land cell' when snow_source = 'era5' pick st.low_name when snow_source = 'station' else null
+    d_station_source is pick st.st_source when has_st pick 'era5_land' when snow_source = 'era5' pick st.low_source when snow_source = 'station' else null
+    d_station_elev_m is pick st.st_elev_m when has_st pick cell.cell_elev_m when snow_source = 'era5' pick st.low_elev_m when snow_source = 'station' else null
+    d_distance_km is pick st.st_distance_km when has_st pick st.low_distance_km when snow_source = 'station' else null
+    d_measure is pick st.st_measure when has_st pick 'swe' when snow_source = 'ua_swe' pick 'depth' when snow_source = 'era5' else st.low_measure
+    d_ua_point is pick ua.point when snow_source = 'ua_swe' else null
+    d_below_lifts is not has_st and snow_source = 'station'
     gate_path is g.snow_path
-    t4_station_id is st.t4_station_id, t4_name is st.t4_name, t4_source is st.t4_source, t4_elev_m is st.t4_elev_m
-    t4_distance_km is st.t4_distance_km, t4_measure is st.t4_measure
-    gate_model_height_m is g.model_height_m
-    gate_cell_elev_m is g.cell_elev_m
-    gate_climate_class is g.climate_class
-    gate_region is g.gate_region
-    gate_basis is g.gate_basis
-    gate_checked_note is g.checked_note
-    gate_check_stations is g.check_stations
+    // the gate's "measured below the lifts" station in place of the driver's
+    swap is g.snow_path = 'station_below_lifts'
 }
 // area_driver_plain: the driver before the gate, which the mountain pipeline reads (its model areas are the era5 ones)
 source: area_driver_plain is driver_base -> {
-  select: area_id, snow_source, station_id, station_name, station_source, station_elev_m, distance_km, measure, ua_point, below_lifts
+  where: in_driver
+  select: area_id, snow_source, station_id is d_station_id, station_name is d_station_name, station_source is d_station_source,
+    station_elev_m is d_station_elev_m, distance_km is d_distance_km, measure is d_measure, ua_point is d_ua_point,
+    below_lifts is d_below_lifts
 }
 
 // The pages' driver: the plain driver with the gate's "measured below the lifts" stations in place
 // (pipeline/mountain/gate_apply.py), and the gate's path for each model area (gate_path; null elsewhere). The
 // area_* pages are built from it, then laid over by gate_path: the mountain model, the checked raw cell, or the
 // raw cell read only against its own normal (relative_only).
-source: pages_driver is driver_base extend {
-  dimension: swap is gate_path = 'station_below_lifts'
-} -> {
+source: pages_driver is driver_base -> {
+  where: in_driver
   select:
     area_id
     snow_source is pick 'station' when swap else snow_source
-    station_id is pick t4_station_id when swap else station_id
-    station_name is pick t4_name when swap else station_name
-    station_source is pick t4_source when swap else station_source
-    station_elev_m is pick t4_elev_m when swap else station_elev_m
-    distance_km is pick t4_distance_km when swap else distance_km
-    measure is pick t4_measure when swap else measure
-    ua_point
-    below_lifts is pick true when swap else below_lifts
-    gate_path, gate_model_height_m, gate_cell_elev_m, gate_climate_class, gate_region, gate_basis, gate_checked_note,
-    gate_check_stations
+    station_id is pick st.t4_station_id when swap else d_station_id
+    station_name is pick st.t4_name when swap else d_station_name
+    station_source is pick st.t4_source when swap else d_station_source
+    station_elev_m is pick st.t4_elev_m when swap else d_station_elev_m
+    distance_km is pick st.t4_distance_km when swap else d_distance_km
+    measure is pick st.t4_measure when swap else d_measure
+    ua_point is d_ua_point
+    below_lifts is pick true when swap else d_below_lifts
+    gate_path
 }
 
 // area_driver: the gated driver every page reads: snow_source is the gate's path for each model area
 // (mountain_model, era5_checked, relative_only), else station or ua_swe; a mountain-model area's series is the model
-// at its height.
+// at its height, and a "measured below the lifts" area's the gate's station (as pages_driver).
 #(materialize)
-source: area_driver_t is pages_driver -> {
+source: area_driver_t is driver_base -> {
+  where: in_driver
   select:
     area_id
-    snow_source is pick gate_path when gate_path = 'mountain_model' or gate_path = 'relative_only' or gate_path = 'era5_checked' else snow_source
-    station_id is pick concat('mtn:', area_id) when gate_path = 'mountain_model' else station_id
-    station_name is pick 'Mountain snow model' when gate_path = 'mountain_model' else station_name
-    station_source is pick 'mountain_model' when gate_path = 'mountain_model' else station_source
-    station_elev_m is pick round(gate_model_height_m) when gate_path = 'mountain_model' else station_elev_m
-    distance_km, measure, ua_point, below_lifts
-    model_height_m is pick gate_model_height_m when gate_path = 'mountain_model' else null
-    cell_elev_m is gate_cell_elev_m
-    climate_class is gate_climate_class
-    gate_region
-    gate_basis
-    checked_note is gate_checked_note
-    check_stations is gate_check_stations
+    snow_source is pick gate_path when gate_path = 'mountain_model' or gate_path = 'relative_only' or gate_path = 'era5_checked'
+      pick 'station' when swap else snow_source
+    station_id is pick concat('mtn:', area_id) when gate_path = 'mountain_model' pick st.t4_station_id when swap else d_station_id
+    station_name is pick 'Mountain snow model' when gate_path = 'mountain_model' pick st.t4_name when swap else d_station_name
+    station_source is pick 'mountain_model' when gate_path = 'mountain_model' pick st.t4_source when swap else d_station_source
+    station_elev_m is pick round(g.model_height_m) when gate_path = 'mountain_model' pick st.t4_elev_m when swap else d_station_elev_m
+    distance_km is pick st.t4_distance_km when swap else d_distance_km
+    measure is pick st.t4_measure when swap else d_measure
+    ua_point is d_ua_point
+    below_lifts is pick true when swap else d_below_lifts
+    model_height_m is pick g.model_height_m when gate_path = 'mountain_model' else null
+    cell_elev_m is g.cell_elev_m
+    climate_class is g.climate_class
+    gate_region is g.gate_region
+    gate_basis is g.gate_basis
+    checked_note is g.checked_note
+    check_stations is g.check_stations
 }

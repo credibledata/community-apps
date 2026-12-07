@@ -23,8 +23,8 @@ source: daily_stations_t is station_main extend {
   dimension:
     on_card is sh.station_id is not null
     in_elev is r.station_id is not null and elev_m is not null
-  where: on_card or in_elev
 } -> {
+  where: on_card or in_elev
   select: station_id, `source`, name, lat, lon, elev_m, ski_region is r.ski_region, measure is p.measure, on_card, in_elev
 }
 
@@ -35,17 +35,19 @@ source: daily_stations_t is station_main extend {
 source: station_normals_unshown is station_climatology_t extend {
   join_one: d is daily_stations_t on station_id = d.station_id
   join_one: sh is shown_station on station_id = sh.station_id
+} -> {
   where: d.station_id is not null and measure = d.measure and not (sh.station_id is not null and measure = sh.measure)
-  dimension: one is 1
+  select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons, one is 1
 }
 source: relative_cells is area_driver_t -> { where: snow_source = 'relative_only'; group_by: station_id }
 source: daily_cell_normals is cell_climatology_t extend {
   join_one: x is cells_t on era5_cell = x.era5_cell
   join_one: r is relative_cells on station_id = r.station_id
+} -> {
   where: measure = 'depth' and r.station_id is not null
-  dimension: two is 2, hemi is pick 'S' when x.hemisphere = 'south' else 'N'
+  select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons, two is 2, hemi is pick 'S' when x.hemisphere = 'south' else 'N'
 }
-source: two_rows is numbers extend { where: k <= 2 }
+source: two_rows is numbers -> { where: k <= 2; select: * }
 #(materialize)
 source: daily_normals_t is two_rows extend {
   join_many: a is station_normals_unshown on k = a.one

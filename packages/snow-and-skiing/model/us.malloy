@@ -8,7 +8,7 @@ import "trends.malloy"
 
 // normals over complete 1991-2020 seasons of the area's own series: the medians of snow-on, melt-out, peak and
 // days with a skiable base (30 cm of depth, or 100 mm of snow water at pillows and the UA cell), 10 seasons or more
-source: us_norm_ranked is area_season_t -> {
+source: us_norm is area_season_t -> {
   where: season >= 1991 and season <= 2020 and complete
   group_by: area_id, season, on_dos, off_dos, peak, base_days
   calculate:
@@ -20,10 +20,8 @@ source: us_norm_ranked is area_season_t -> {
     n_off is sum_window(sum(pick 1 when off_dos is not null else 0)) { partition_by: area_id }
     n_peak is sum_window(sum(pick 1 when peak is not null else 0)) { partition_by: area_id }
     n_base is sum_window(sum(pick 1 when base_days is not null else 0)) { partition_by: area_id }
-}
-source: us_norm is us_norm_ranked extend {
-  dimension: k_on is 0.5 * (n_on - 1) + 1, k_off is 0.5 * (n_off - 1) + 1, k_peak is 0.5 * (n_peak - 1) + 1, k_base is 0.5 * (n_base - 1) + 1
 } -> {
+  extend: { dimension: k_on is 0.5 * (n_on - 1) + 1, k_off is 0.5 * (n_off - 1) + 1, k_peak is 0.5 * (n_peak - 1) + 1, k_base is 0.5 * (n_base - 1) + 1 }
   group_by: area_id
   aggregate:
     snow_on_dos is max(pick on_dos when r_on = floor(k_on) else null) + (max(k_on) - floor(max(k_on))) * (max(pick on_dos when r_on = ceil(k_on) else null) - max(pick on_dos when r_on = floor(k_on) else null))
@@ -67,22 +65,10 @@ source: us_powder is area_station_t extend {
 // us_area_facts: one row per US ski area, operating and lost, for the US resorts page (filtered in the browser).
 // Unknown is null, never 0. us_region: the ski region, with "other" split into Southeast US, Alaska and Other US.
 // nsaa_region: NSAA's five reporting regions by state (Pacific South and North folded into Pacific West).
-#(materialize)
-source: us_area_facts_t is area_card_t extend {
-  dimension: state_code is replace(admin_code, 'US-', '')
-  join_one: d is area_driver_t on area_id = d.area_id
-  join_one: nm is us_norm on area_id = nm.area_id
-  join_one: pw is us_powder on area_id = pw.area_id
-  join_one: an is area_now_t on area_id = an.area_id
-  join_one: mt is melt_trends_t on d.station_id = mt.station_id
+// each US area's NSAA reporting region, by state (Pacific South and North folded into Pacific West)
+source: us_regions is area_card_t extend { dimension: state_code is replace(admin_code, 'US-', '') } -> {
   where: country = 'US'
-} -> {
-  select:
-    area_id, name, status, is_lost
-    state is state_code
-    state_name is admin_region
-    us_region is pick ski_region when ski_region != 'other' pick 'Alaska' when state_code = 'AK'
-      pick 'Southeast US' when state_code = 'AL' | 'GA' | 'KY' | 'MD' | 'NC' | 'TN' | 'VA' | 'WV' else 'Other US'
+  select: area_id, is_lost
     nsaa_region is
       pick 'Northeast' when state_code = 'CT' | 'ME' | 'MA' | 'NH' | 'NY' | 'RI' | 'VT'
       pick 'Southeast' when state_code = 'AL' | 'GA' | 'KY' | 'MD' | 'NC' | 'NJ' | 'PA' | 'TN' | 'VA' | 'WV'
@@ -90,6 +76,26 @@ source: us_area_facts_t is area_card_t extend {
       pick 'Rocky Mountain' when state_code = 'AZ' | 'CO' | 'ID' | 'MT' | 'NM' | 'UT' | 'WY'
       pick 'Pacific West' when state_code = 'CA' | 'NV' | 'OR' | 'WA' | 'AK'
       else null
+}
+
+#(materialize)
+source: us_area_facts_t is area_card_t extend {
+  dimension: state_code is replace(admin_code, 'US-', '')
+  join_one: ur is us_regions on area_id = ur.area_id
+  join_one: d is area_driver_t on area_id = d.area_id
+  join_one: nm is us_norm on area_id = nm.area_id
+  join_one: pw is us_powder on area_id = pw.area_id
+  join_one: an is area_now_t on area_id = an.area_id
+  join_one: mt is melt_trends_t on d.station_id = mt.station_id
+} -> {
+  where: country = 'US'
+  select:
+    area_id, name, status, is_lost
+    state is state_code
+    state_name is admin_region
+    us_region is pick ski_region when ski_region != 'other' pick 'Alaska' when state_code = 'AK'
+      pick 'Southeast US' when state_code = 'AL' | 'GA' | 'KY' | 'MD' | 'NC' | 'TN' | 'VA' | 'WV' else 'Other US'
+    nsaa_region is ur.nsaa_region
     lat, lon, base_m, summit_m, vertical_m, elevation_source
     run_km is nullif(run_km, 0)
     n_runs, km_novice, km_easy, km_intermediate, km_advanced, km_expert, km_freeride, km_extreme, km_unrated
@@ -118,37 +124,38 @@ source: us_area_facts_t is area_card_t extend {
 // us_region_season: per NSAA region and season, skier visits beside a snow index: the median over the region's
 // operating areas of that season's peak as a percent of the area's own 1991-2020 median peak (5 areas or more);
 // every region and season either side has, from 1978
-source: snow_index_ranked is area_season_t extend {
-  join_one: f is us_area_facts_t on area_id = f.area_id
-  where: complete and f.peak_median > 0 and not f.is_lost
+source: snow_index is area_season_t extend {
+  join_one: f is us_regions on area_id = f.area_id
+  join_one: nm is us_norm on area_id = nm.area_id
 } -> {
-  group_by: nsaa_region is f.nsaa_region, season, area_id, v is 100 * peak / f.peak_median
+  where: complete and nm.peak_median > 0 and not f.is_lost
+  group_by: nsaa_region is f.nsaa_region, season, area_id, v is 100 * peak / nm.peak_median
   calculate:
     rn is row_number() { partition_by: nsaa_region, season; order_by: v }
-    n_values is sum_window(source.sum(pick 1 when 100 * peak / f.peak_median is not null else 0)) { partition_by: nsaa_region, season }
+    n_values is sum_window(source.sum(pick 1 when 100 * peak / nm.peak_median is not null else 0)) { partition_by: nsaa_region, season }
     n is sum_window(count()) { partition_by: nsaa_region, season }
-}
-source: snow_index is snow_index_ranked extend { dimension: pos is 0.5 * (n_values - 1) + 1 } -> {
+} -> {
+  extend: { dimension: pos is 0.5 * (n_values - 1) + 1 }
   group_by: nsaa_region, season
   aggregate:
     snow_index is max(pick v when rn = floor(pos) else null) + (max(pos) - floor(max(pos))) * (max(pick v when rn = ceil(pos) else null) - max(pick v when rn = floor(pos) else null))
     n_areas is max(n)
   having: n_areas >= 5
 }
-source: nsaa_regions is nsaa_season_t extend { where: region_level = 'region' }
+source: nsaa_regions is nsaa_season_t -> { where: region_level = 'region'; select: * }
 source: region_names is nsaa_regions -> { group_by: region }
-source: last_index_season is snow_index -> { aggregate: s is max(season) }
-source: last_season is nsaa_regions extend { join_cross: i is last_index_season } -> {
-  aggregate: s is greatest(max(season), max(i.s))
-}
+source: last_nsaa_season is nsaa_regions -> { aggregate: s is max(season) }
+// the spine's last season: the newest either side could have (the snow index's seasons are area_season's)
+source: last_index_season is area_season_t -> { aggregate: s is max(season) }
 #(materialize)
 source: us_region_season_t is numbers extend {
-  join_cross: ls is last_season
+  join_cross: ln is last_nsaa_season
+  join_cross: li is last_index_season
   join_cross: r is region_names
   dimension: season is 1977 + k
   join_one: v is nsaa_regions on r.region = v.region and season = v.season
   join_one: i is snow_index on r.region = i.nsaa_region and season = i.season
 } -> {
-  where: season <= ls.s and (v.region is not null or i.nsaa_region is not null)
+  where: season <= greatest(ln.s, li.s) and (v.region is not null or i.nsaa_region is not null)
   select: nsaa_region is r.region, season, visits is v.visits, snow_index is i.snow_index, n_areas is i.n_areas
 }

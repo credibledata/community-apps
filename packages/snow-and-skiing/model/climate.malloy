@@ -3,7 +3,7 @@ import "../tables.malloy"
 import "common.malloy"
 
 // Courses with 25 or more surveys in 1991-2020 (for their own median, 50 mm or more) and 60 or more surveys in all.
-source: courses is april1_courses_t extend { where: `year` >= 1900 and `year` <= 2026 and swe_mm is not null }
+source: courses is april1_courses_t -> { where: `year` >= 1900 and `year` <= 2026 and swe_mm is not null; select: * }
 source: course_norm_ranked is courses -> {
   where: `year` >= 1991 and `year` <= 2020
   group_by: course_id, `year`, v is swe_mm
@@ -28,15 +28,16 @@ source: course_keep is courses extend { join_one: m is course_norm on course_id 
 source: course_pct is courses extend {
   join_one: m is course_norm on course_id = m.course_id
   join_one: kp is course_keep on course_id = kp.course_id
-  dimension: pct is 100 * swe_mm / m.med
+} -> {
   where: m.course_id is not null
+  select: course_id, `year`, swe_mm, med is m.med, kept is kp.course_id is not null, pct is 100 * swe_mm / m.med
 }
 
 // april1_century: per year, the median across the courses surveyed that year, with n; years with fewer than 20
 // courses are dropped.
 source: century_ranked is course_pct -> {
-  where: kp.course_id is not null
-  group_by: `year`, course_id, v is pct, under_half is swe_mm / m.med < 0.5
+  where: kept
+  group_by: `year`, course_id, v is pct, under_half is swe_mm / med < 0.5
   calculate:
     rn is row_number() { partition_by: `year`; order_by: v }
     n is sum_window(count()) { partition_by: `year` }

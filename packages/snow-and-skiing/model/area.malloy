@@ -92,7 +92,7 @@ source: area_profiles_t is run_profiles_t
 // region_alive_lost: per ski region, living and lost areas and the median base and summit of each (lost areas
 // often lack mapped lifts, so the count with a base is kept beside the median). A median is the middle of the
 // region's sorted values, between the two middle ones on an even count, as DuckDB's median.
-source: region_areas is area_card_t extend { where: ski_region != 'other' }
+source: region_areas is area_card_t -> { where: ski_region != 'other'; select: * }
 source: region_base_ranked is region_areas -> {
   where: base_m is not null
   group_by: ski_region, is_lost, area_id, v is base_m
