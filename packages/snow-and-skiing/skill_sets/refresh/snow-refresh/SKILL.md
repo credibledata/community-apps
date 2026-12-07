@@ -34,9 +34,10 @@ ask.
    within the hour if a fetch hangs. Say the job's id and deadline, then end the step: the run wakes when the job
    exits. Do not poll.
 3. **Read the outcome.** Read the job's log. Exit 0 means the rows to add and `load_plan.json` are written. Exit 2
-   is a refused start; 3 the preflight, whose `FAIL` lines you report; 4 the install; 5 a failed refresh step, which
-   the log's last lines name; 6 a file that failed its check; 7 a refused day: the stored tables are as new as this
-   run, so there is nothing to add. On any exit but 0, load nothing.
+   is a refused start (a day after today among them); 3 the preflight, whose `FAIL` lines you report; 4 the install;
+   5 a failed refresh step, which the log's last lines name; 6 a file that failed its check, or a table that would
+   remove more than a tenth of its stored keys (a source may have answered empty); 7 a refused day: the stored tables
+   are as new as this run, so there is nothing to add. On any exit but 0, load nothing.
 4. **Append, in the plan's order.** Read `/workspace/jobs/<id>/work/load_plan.json`. Take each entry of `loads` in
    order; `area_now` is last, because the app dates itself from it. A table listed under `nothing_to_add` had no
    change: it is not loaded.
@@ -44,9 +45,10 @@ ask.
      run is in, and the entry's `database`, `table`, `key` and `files` exactly as the plan gives them. Do not recompute the
      digests: the plan's come from the files.
    - It answers `PENDING_UPLOAD` with one `curl`: run it from the entry's `dir`.
-   - Call `load_database_table` again with the same arguments. `SUCCEEDED`: note its counts and go on. `LOADING`: call
-     again. `FAILED`, or any refusal (a refusal to change a stored row among them): stop loading. Load no further
-     table, `area_now` above all, so the app keeps the day it had.
+   - Call `load_database_table` again with the same arguments. `SUCCEEDED` with `rowsReplaced` and `rowsDeleted` both
+     0: note its counts and go on. `LOADING`: call again. `FAILED`, any refusal, or a `SUCCEEDED` that replaced or
+     deleted any row: stop loading. Load no further table, `area_now` above all, so the app keeps the day it had, and
+     report the table and its counts. The tables loaded before it keep their new rows.
 5. **Report.** One short message: the day and `built_at`, each table's rows added (and, from the job's log, how many
    were new, changed and removed keys), the tables with nothing to add, anything refused or not loaded and why, and
    the job's time from the log's last line.
@@ -54,9 +56,10 @@ ask.
 ## What it can and cannot do
 
 - A run only adds rows. Every row it writes has a key no stored row has (the table's key and this run's
-  `built_at`), so a merge that would change a stored row is refused rather than done. A key that leaves the table
-  gets a row with `removed` true, and the pages stop showing it. A rerun of a day adds only what changed since the
-  last run, stamped later; a run whose `built_at` is not newer than every stored one is refused (exit 7).
+  `built_at`), so its merge finds no stored row to change; a load that reports one replaced or deleted stops the run's
+  loads. A key that leaves the table gets a row with `removed` true, and the pages stop showing it. A rerun of a day
+  adds only what changed since the last run, stamped later; a run whose `built_at` is not newer than every stored one
+  is refused (exit 7).
 - Each run adds rows; a person's full refresh replaces each table with one version per key, which compacts it.
 - The normals, the analogs and every table that is not daily change only with a person's full refresh.
 - The first keyed load of each table and the schedule are a person's. The preflight's read-back query answers only

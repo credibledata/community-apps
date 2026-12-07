@@ -9,8 +9,8 @@ Follow the `snow-refresh` skill, in order:
 2. Start the job for the day with a deadline of 60 minutes, say its id and deadline, and end the step.
 3. When the job ends, read its log. Load only after exit 0.
 4. Append every entry of `load_plan.json` with `load_database_table`, in the plan's order, `area_now` last, each as
-   `snow_and_skiing.<name>` in `community` by its key. Every row is new to the table; if a load fails or is refused
-   (a stored row would change), load nothing after it.
+   `snow_and_skiing.<name>` in `community` by its key. Every row is new to the table; if a load fails, is refused, or
+   reports any row replaced or deleted, load nothing after it.
 5. Report the day and `built_at`, the rows added per table, the tables with nothing to add, anything refused or not
    loaded, and the job's time.
 

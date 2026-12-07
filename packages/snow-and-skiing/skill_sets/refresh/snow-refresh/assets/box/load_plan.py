@@ -8,9 +8,10 @@ whose other tables have not landed.
 
 OUT is the daily job's output (pipeline/daily/run.py OUT) and DAY the day it was run for. Each file must exist, hold
 the rows the manifest says, have every key column present, never null and never repeated, built_at equal to the
-run's on every row and newer than the stored one, and removed never null, or nothing is planned and the exit status
-is 1. The plan names each table as snow_and_skiing.<name> in the `community` database, with its key (the table's key
-and built_at) and each file's name, size, SHA-256 (hex) and MD5 (base64).
+run's on every row and newer than the stored one, and removed never null; and no table may remove more than a
+tenth of its stored keys, or 25 if that is more. Otherwise nothing is planned and the exit status is 1. The plan
+names each table as snow_and_skiing.<name> in the `community` database, with its key (the table's key and built_at)
+and each file's name, size, SHA-256 (hex) and MD5 (base64).
 """
 from __future__ import annotations
 
@@ -27,6 +28,8 @@ import pyarrow.parquet as pq
 DATABASE = "community"
 SCHEMA = "snow_and_skiing"
 LAST = "area_now"  # dates the app (index.malloy snow_meta)
+MAX_REMOVED = 0.1  # of a table's stored keys: a source that answers empty would otherwise remove its whole network
+MIN_REMOVED = 25  # removals allowed whatever the table's size (a station or a few areas leaving)
 
 
 def digests(f: Path) -> tuple[str, str]:
@@ -51,6 +54,10 @@ def main(out: Path, day: str) -> int:
         faults.append(f"this run's built_at {stamp} is not newer than the stored {stored}")
     plan, skipped = [], []
     for t in sorted(man["tables"], key=lambda t: t["table"] == LAST):
+        stored_keys = t.get("changed", 0) + t.get("removed", 0) + t.get("unchanged", 0)
+        if t.get("removed", 0) > max(MIN_REMOVED, MAX_REMOVED * stored_keys):
+            faults.append(f"{t['table']}: {t['removed']} of {stored_keys} stored keys would be removed, more than a "
+                          f"tenth: a source may have answered empty; a person's full refresh can remove them")
         if t["rows"] == 0:
             skipped.append(t["table"])
             continue

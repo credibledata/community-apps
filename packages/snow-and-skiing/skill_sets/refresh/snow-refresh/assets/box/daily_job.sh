@@ -9,16 +9,18 @@
 # each table must add: new or changed rows, and removed keys, all stamped with this run's built_at), and writes
 # ./load_plan.json: what each load_database_table call takes, area_now last. SNOWLINE_PUBLISHER and
 # SNOWLINE_ENVIRONMENT name the read-back Publisher (default: this computer's own, http://127.0.0.1:4000, box).
-# Exit codes: 0 the rows and the plan are written; 2 refused (run inside the mount, or not a day); 3 the preflight
-# failed (nothing installed or fetched); 4 the install failed (nothing fetched); 5 the refresh failed (the log names
-# the step; nothing written); 6 the files failed their check (no plan written); 7 refused, the stored tables are as
-# new as this run (a day before the stored one; nothing fetched). On any exit but 0, load nothing.
+# Exit codes: 0 the rows and the plan are written; 2 refused (run inside the mount, not a day, or a day after today);
+# 3 the preflight failed (nothing installed or fetched); 4 the install failed (nothing fetched); 5 the refresh failed
+# (the log names the step; nothing written); 6 the files failed their check (no plan written); 7 refused, the stored
+# tables are as new as this run (a day before the stored one; nothing fetched). On any exit but 0, load nothing.
 set -euo pipefail
 ASSETS="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(pwd)"
 case "$WORK" in /workspace/siblings/*) echo "refusing to run inside the package mount: cd to the job directory" >&2; exit 2;; esac
 DAY="${1:-$(date -u +%F)}"
 [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "not a day: $DAY (YYYY-MM-DD)" >&2; exit 2; }
+# a later day would stamp built_at in the future, and every run before that day would be refused (exit 7)
+[[ ! "$DAY" > "$(date -u +%F)" ]] || { echo "refusing a day after today in UTC: $DAY" >&2; exit 2; }
 export SNOWLINE_PUBLISHER="${SNOWLINE_PUBLISHER:-http://127.0.0.1:4000}" SNOWLINE_ENVIRONMENT="${SNOWLINE_ENVIRONMENT:-box}"
 PKG="$WORK/pkg"
 say() { echo "$(date -u +%FT%TZ) $*"; }

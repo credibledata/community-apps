@@ -40,6 +40,9 @@ STORED_PARTS = ("area_curve", "station_curve", "hero_daily")  # read a range of 
 
 
 def main(out: Path):
+    if (DATA / "tables" / "area_climatology.parquet").exists():  # only a full refresh writes the normals
+        raise SystemExit(f"daily refresh refused: {DATA / 'tables'} holds a full refresh's tables, which this run "
+                         "would overwrite; run it in a copy of the package whose data-local starts empty")
     t_start = time.time()
     now = pd.Timestamp.now(tz="UTC").tz_localize(None)
     today = pd.Timestamp(os.environ.get("SNOWLINE_TODAY") or now.normalize())

@@ -92,6 +92,9 @@ def differs(a: pd.Series, b: pd.Series) -> np.ndarray:
 def table_rows(name: str, key: list[str], built: pa.Table, stored: pd.DataFrame, day: pd.Timestamp, stamp: pd.Timestamp):
     """The rows to add to one table, as an Arrow table, and the counts (new, changed, removed, unchanged)."""
     b = built.to_pandas()
+    lost = [c for c in stored.columns if c not in b.columns and c not in ("built_at", "removed")]
+    if lost:  # a load would write NULL there for every row it adds
+        raise SystemExit(f"{name}: stored column(s) {lost} are not built; a changed table needs a person's full refresh")
     live = stored[~stored["removed"].fillna(False).astype(bool)]
     live = live.set_index(keys(live, key)) if len(live) else live
     bk = keys(b, key)
