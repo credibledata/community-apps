@@ -1,6 +1,6 @@
 // Natural Earth (public domain) to compact TopoJSON for the app: the world at 1:50m keyed by ISO alpha-2 (the globe
 // and the maps), and the state and province lines of the US and Canada (the snowpack map).
-//   node tooling/build_maps.mjs <natural-earth-dir> app/static/geo
+//   node tooling/build_maps.mjs <natural-earth-dir> public/geo
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { topology } from "topojson-server";

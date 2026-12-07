@@ -1,7 +1,7 @@
 // Finer land for a map zoomed to one country or region: Natural Earth's 1:10m states and provinces (public domain),
 // one small TopoJSON per country holding its admin-1 regions, so the map can draw the coast, the border and the state
 // lines. The world map and the globe keep the 1:50m file; the planner reads one of these when a country is picked.
-//   node tooling/build_fine_land.mjs <ne_10m_admin_1.geojson> app/static/geo/fine ISO2 [ISO2 ...]
+//   node tooling/build_fine_land.mjs <ne_10m_admin_1.geojson> public/geo/fine ISO2 [ISO2 ...]
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { topology } from "topojson-server";
