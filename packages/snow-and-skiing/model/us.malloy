@@ -125,15 +125,16 @@ source: us_area_facts_t is area_card_t extend {
 // us_region_season: per NSAA region and season, skier visits beside a snow index: the median over the region's
 // operating areas of that season's peak as a percent of the area's own 1991-2020 median peak (5 areas or more);
 // every region and season either side has, from 1978
-source: snow_index is area_season_t extend {
+// (from each area's normals to its seasons, so the seasons are read once on the way to the page)
+source: snow_index is us_norm extend {
   join_one: f is us_regions on area_id = f.area_id
-  join_one: nm is us_norm on area_id = nm.area_id
+  join_many: s is area_season_t on area_id = s.area_id
 } -> {
-  where: complete and nm.peak_median > 0 and not f.is_lost
-  group_by: nsaa_region is f.nsaa_region, season, area_id, v is 100 * peak / nm.peak_median
+  where: s.complete and peak_median > 0 and not f.is_lost
+  group_by: nsaa_region is f.nsaa_region, season is s.season, area_id, v is 100 * s.peak / peak_median
   calculate:
     rn is row_number() { partition_by: nsaa_region, season; order_by: v }
-    n_values is sum_window(source.sum(pick 1 when 100 * peak / nm.peak_median is not null else 0)) { partition_by: nsaa_region, season }
+    n_values is sum_window(s.sum(pick 1 when 100 * s.peak / peak_median is not null else 0)) { partition_by: nsaa_region, season }
     n is sum_window(count()) { partition_by: nsaa_region, season }
 } -> {
   extend: { dimension: pos is 0.5 * (n_values - 1) + 1 }

@@ -65,10 +65,12 @@ source: ${t}_versions is $read
 $(versions "$t" "$key" "$cols")"
   else
     # one row per key and no versions: the file is the newest version of every key
+    by=""; for k in ${key//,/ }; do by="$by, \`$k\`"; done
     ref="$T/snow_run.parquet"; [ -f "$ref" ] || ref="$tloc"
     day=$(date -u -r "$ref" +%F)
     local="$local
 source: ${t}_versions is $read extend { dimension: built_at is @$day 00:00:00, removed is false }
+source: ${t}_latest is ${t}_versions -> { group_by: ${by#, }; aggregate: built_at is max(built_at) }
 source: ${t}_newest is ${t}_versions
 source: ${t}_t is $read"
   fi

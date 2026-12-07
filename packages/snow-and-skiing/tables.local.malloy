@@ -4,6 +4,7 @@ source: april1_courses_t is duckdb.table('data-local/tables/april1_courses.parqu
 source: area_gate_t is duckdb.table('data-local/tables/area_gate.parquet')
 source: cell_climatology_t is duckdb.table('data-local/tables/cell_climatology.parquet')
 source: cell_daily_recent_versions is duckdb.table('data-local/tables/cell_daily_recent.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: cell_daily_recent_latest is cell_daily_recent_versions -> { group_by: `era5_cell`, `date`; aggregate: built_at is max(built_at) }
 source: cell_daily_recent_newest is cell_daily_recent_versions
 source: cell_daily_recent_t is duckdb.table('data-local/tables/cell_daily_recent.parquet')
 source: cell_season_t is duckdb.table('data-local/tables/cell_season.parquet')
@@ -11,20 +12,24 @@ source: cell_weekly_odds_t is duckdb.table('data-local/tables/cell_weekly_odds.p
 source: cells_t is duckdb.table('data-local/tables/cells.parquet')
 source: credits_list_t is duckdb.table('data-local/tables/credits_list.parquet')
 source: ims_area_versions is duckdb.table('data-local/tables/ims_area.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: ims_area_latest is ims_area_versions -> { group_by: `area_id`, `date`; aggregate: built_at is max(built_at) }
 source: ims_area_newest is ims_area_versions
 source: ims_area_t is duckdb.table('data-local/tables/ims_area.parquet')
 source: lift_mix_country_t is duckdb.table('data-local/tables/lift_mix_country.parquet')
 source: mountain_gate_t is duckdb.table('data-local/tables/mountain_gate.parquet')
 source: mtn_climatology_t is duckdb.table('data-local/tables/mtn_climatology.parquet')
 source: mtn_daily_versions is duckdb.table('data-local/tables/mtn_daily.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: mtn_daily_latest is mtn_daily_versions -> { group_by: `area_id`, `date`; aggregate: built_at is max(built_at) }
 source: mtn_daily_newest is mtn_daily_versions
 source: mtn_daily_t is duckdb.table('data-local/tables/mtn_daily.parquet')
 source: mtn_season_t is duckdb.table('data-local/tables/mtn_season.parquet')
 source: mtn_weekly_odds_t is duckdb.table('data-local/tables/mtn_weekly_odds.parquet')
 source: nh_snow_month_versions is duckdb.table('data-local/tables/nh_snow_month.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: nh_snow_month_latest is nh_snow_month_versions -> { group_by: `region`, `year`, `month`; aggregate: built_at is max(built_at) }
 source: nh_snow_month_newest is nh_snow_month_versions
 source: nh_snow_month_t is duckdb.table('data-local/tables/nh_snow_month.parquet')
 source: nh_snow_week_versions is duckdb.table('data-local/tables/nh_snow_week.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: nh_snow_week_latest is nh_snow_week_versions -> { group_by: `region`, `season`, `week_of_season`; aggregate: built_at is max(built_at) }
 source: nh_snow_week_newest is nh_snow_week_versions
 source: nh_snow_week_t is duckdb.table('data-local/tables/nh_snow_week.parquet')
 source: noaa_normals_t is duckdb.table('data-local/tables/noaa_normals.parquet')
@@ -38,22 +43,26 @@ source: run_profiles_t is duckdb.table('data-local/tables/run_profiles.parquet')
 source: runs_t is duckdb.table('data-local/tables/runs.parquet')
 source: series_analogs_t is duckdb.table('data-local/tables/series_analogs.parquet')
 source: series_now_versions is duckdb.table('data-local/tables/series_now.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: series_now_latest is series_now_versions -> { group_by: `station_id`; aggregate: built_at is max(built_at) }
 source: series_now_newest is series_now_versions
 source: series_now_t is duckdb.table('data-local/tables/series_now.parquet')
 source: ski_areas_t is duckdb.table('data-local/tables/ski_areas.parquet')
 source: snow_run_versions is duckdb.table('data-local/tables/snow_run.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: snow_run_latest is snow_run_versions -> { group_by: `day`; aggregate: built_at is max(built_at) }
 source: snow_run_newest is snow_run_versions
 source: snow_run_t is duckdb.table('data-local/tables/snow_run.parquet')
 source: snowline_decade_t is duckdb.table('data-local/tables/snowline_decade.parquet')
 source: station_climatology_t is duckdb.sql("""SELECT * FROM read_parquet('data-local/tables/station_climatology/*.parquet', union_by_name=true)""")
 source: station_daily_history_t is duckdb.table('data-local/tables/station_daily_history.parquet')
 source: station_daily_recent_versions is duckdb.table('data-local/tables/station_daily_recent.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: station_daily_recent_latest is station_daily_recent_versions -> { group_by: `station_id`, `date`; aggregate: built_at is max(built_at) }
 source: station_daily_recent_newest is station_daily_recent_versions
 source: station_daily_recent_t is duckdb.table('data-local/tables/station_daily_recent.parquet')
 source: station_season_t is duckdb.table('data-local/tables/station_season/*.parquet')
 source: station_weekly_odds_t is duckdb.table('data-local/tables/station_weekly_odds/*.parquet')
 source: stations_t is duckdb.sql("""SELECT * FROM read_parquet('data-local/tables/stations/*.parquet', union_by_name=true)""")
 source: ua_swe_area_daily_versions is duckdb.table('data-local/tables/ua_swe_area_daily.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: ua_swe_area_daily_latest is ua_swe_area_daily_versions -> { group_by: `area_id`, `point`, `date`; aggregate: built_at is max(built_at) }
 source: ua_swe_area_daily_newest is ua_swe_area_daily_versions
 source: ua_swe_area_daily_t is duckdb.table('data-local/tables/ua_swe_area_daily.parquet')
 source: ua_swe_area_points_t is duckdb.table('data-local/tables/ua_swe_area_points.parquet')

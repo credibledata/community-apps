@@ -11,62 +11,81 @@ import "snow_join.malloy"
 // ---------------------------------------------------------------------------------------------------------------
 // The UA cell series for areas that use it (snow water, mm), and its normals
 
-// (every area's best point, the one its driver reads when the driver is ua_swe; joined to the driver at the end)
-#(materialize)
-source: ua is ua_swe_area_daily_t extend {
-  join_one: p is ua_point_best on area_id = p.area_id
+// (every area's best point, the one its driver reads when the driver is ua_swe; joined to the driver at the end).
+// area_no numbers the areas, so the windows and groups below key on a number, not a 40-character id: a build on
+// Credible has about 732 MiB.
+source: ua_area_no is ua_swe_area_points_t -> {
+  group_by: area_id
+  aggregate: best is min(pick 0 when point = 'mid' pick 1 when point = 'base' else 2)
 } -> {
-  where: point = p.point
-  select: area_id, season, dos, `date`, v is swe_mm
+  group_by: area_id, point is pick 'mid' when best = 0 pick 'base' when best = 1 else null
+  calculate: area_no is row_number() { order_by: area_id }
+}
+// (the newest stored version of each day read here, as ua_swe_area_daily_t would, one level shallower: Publisher
+// checks a page's sources only 16 levels deep)
+#(materialize)
+source: ua is ua_swe_area_daily_versions extend {
+  join_one: newest is ua_swe_area_daily_latest on area_id = newest.area_id and point = newest.point and `date` = newest.`date` and built_at = newest.built_at
+  join_one: p is ua_area_no on area_id = p.area_id
+} -> {
+  where: newest.built_at is not null and not removed and point = p.point
+  select: area_id, area_no is p.area_no, season, dos, `date`, v is swe_mm
 }
 
-// 1991-2020 percentiles per area and day of season, interpolated as DuckDB's quantile_cont: rank the values, then
-// read between the ranks around 1 + p x (n - 1)
+// 1991-2020 percentiles per area and day of season, interpolated as DuckDB's quantile_cont: each value's rank
+// range (equal values counted once, with their count), then read between the ranks around 1 + p x (n - 1)
 source: ua_ranked is ua -> {
   where: season >= 1991 and season <= 2020 and v is not null
-  group_by: area_id, dos, `date`, v
-  calculate:
-    rn is row_number() { partition_by: area_id, dos; order_by: v }
-    n is sum_window(count()) { partition_by: area_id, dos }
-}
-source: ua_quantiles is ua_ranked extend {
-  dimension: k10 is 0.1 * (n - 1) + 1, k25 is 0.25 * (n - 1) + 1, k50 is 0.5 * (n - 1) + 1, k75 is 0.75 * (n - 1) + 1, k90 is 0.9 * (n - 1) + 1
+  group_by: area_no, dos, v
+  aggregate: c is count()
 } -> {
-  group_by: area_id, dos
+  group_by: area_no, dos, v, c
+  calculate:
+    upto is sum_cumulative(c) { partition_by: area_no, dos; order_by: v }
+    n is sum_window(c) { partition_by: area_no, dos }
+}
+source: ua_quantiles is ua_ranked -> {
+  extend: {
+    dimension:
+      lo is upto - c
+      k10 is 0.1 * (n - 1) + 1, k25 is 0.25 * (n - 1) + 1, k50 is 0.5 * (n - 1) + 1, k75 is 0.75 * (n - 1) + 1, k90 is 0.9 * (n - 1) + 1
+  }
+  group_by: area_no, dos
   aggregate:
-    p10 is max(pick v when rn = floor(k10) else null) + (max(k10) - floor(max(k10))) * (max(pick v when rn = ceil(k10) else null) - max(pick v when rn = floor(k10) else null))
-    p25 is max(pick v when rn = floor(k25) else null) + (max(k25) - floor(max(k25))) * (max(pick v when rn = ceil(k25) else null) - max(pick v when rn = floor(k25) else null))
-    p50 is max(pick v when rn = floor(k50) else null) + (max(k50) - floor(max(k50))) * (max(pick v when rn = ceil(k50) else null) - max(pick v when rn = floor(k50) else null))
-    p75 is max(pick v when rn = floor(k75) else null) + (max(k75) - floor(max(k75))) * (max(pick v when rn = ceil(k75) else null) - max(pick v when rn = floor(k75) else null))
-    p90 is max(pick v when rn = floor(k90) else null) + (max(k90) - floor(max(k90))) * (max(pick v when rn = ceil(k90) else null) - max(pick v when rn = floor(k90) else null))
+    p10 is max(pick v when lo < floor(k10) and floor(k10) <= upto else null) + (max(k10) - floor(max(k10))) * (max(pick v when lo < ceil(k10) and ceil(k10) <= upto else null) - max(pick v when lo < floor(k10) and floor(k10) <= upto else null))
+    p25 is max(pick v when lo < floor(k25) and floor(k25) <= upto else null) + (max(k25) - floor(max(k25))) * (max(pick v when lo < ceil(k25) and ceil(k25) <= upto else null) - max(pick v when lo < floor(k25) and floor(k25) <= upto else null))
+    p50 is max(pick v when lo < floor(k50) and floor(k50) <= upto else null) + (max(k50) - floor(max(k50))) * (max(pick v when lo < ceil(k50) and ceil(k50) <= upto else null) - max(pick v when lo < floor(k50) and floor(k50) <= upto else null))
+    p75 is max(pick v when lo < floor(k75) and floor(k75) <= upto else null) + (max(k75) - floor(max(k75))) * (max(pick v when lo < ceil(k75) and ceil(k75) <= upto else null) - max(pick v when lo < floor(k75) and floor(k75) <= upto else null))
+    p90 is max(pick v when lo < floor(k90) and floor(k90) <= upto else null) + (max(k90) - floor(max(k90))) * (max(pick v when lo < ceil(k90) and ceil(k90) <= upto else null) - max(pick v when lo < floor(k90) and floor(k90) <= upto else null))
 }
 source: ua_norm is ua -> {
   where: season >= 1991 and season <= 2020
-  group_by: area_id, dos
+  group_by: area_no, dos
   aggregate: n_seasons is count()
 }
 // the record low and high since 1981, each with its season (the earliest of a tie)
 source: ua_ext is ua extend { join_cross: rd is run_day } -> {
   where: season >= 1981 and season <= rd.cur_n - 1
-  group_by: area_id, dos
+  group_by: area_no, dos
   aggregate: lo is min(v), hi is max(v), n_seasons_all is count()
 }
 source: ua_ext_season is ua extend {
-  join_one: e is ua_ext on area_id = e.area_id and dos = e.dos
+  join_one: e is ua_ext on area_no = e.area_no and dos = e.dos
   join_cross: rd is run_day
 } -> {
   where: season >= 1981 and season <= rd.cur_n - 1
-  group_by: area_id, dos
+  group_by: area_no, dos
   aggregate: min_season is min(season) { where: v = e.lo }, max_season is min(season) { where: v = e.hi }
 }
 #(materialize)
 source: ua_clim is ua_norm extend {
-  join_one: q is ua_quantiles on area_id = q.area_id and dos = q.dos
-  join_one: e is ua_ext on area_id = e.area_id and dos = e.dos
-  join_one: es is ua_ext_season on area_id = es.area_id and dos = es.dos
+  join_one: a is ua_area_no on area_no = a.area_no
+  join_one: q is ua_quantiles on area_no = q.area_no and dos = q.dos
+  join_one: e is ua_ext on area_no = e.area_no and dos = e.dos
+  join_one: es is ua_ext_season on area_no = es.area_no and dos = es.dos
 } -> {
-  where: e.area_id is not null
-  select: area_id, dos, p10 is q.p10, p25 is q.p25, p50 is q.p50, p75 is q.p75, p90 is q.p90, n_seasons,
+  where: e.area_no is not null
+  select: area_id is a.area_id, dos, p10 is q.p10, p25 is q.p25, p50 is q.p50, p75 is q.p75, p90 is q.p90, n_seasons,
     `min` is e.lo, min_season is es.min_season, `max` is e.hi, max_season is es.max_season
 }
 
@@ -111,10 +130,11 @@ source: area_climatology_t is area_driver_t extend {
 // percent of median and percentile are read off its normals as pipeline/shared/seasons.py's vs_normal does (each
 // rounded to 0.1, Python's way: half to even on an exact tie).
 
-source: ua_latest is ua -> {
-  group_by: area_id, `date`, season, dos, v
-  calculate: rn is row_number() { partition_by: area_id; order_by: `date` desc }
-} -> { where: rn = 1; select: area_id, `date`, season, dos, v }
+source: ua_last_day is ua -> { group_by: area_no; aggregate: d is max(`date`) }
+source: ua_latest is ua extend { join_one: l is ua_last_day on area_no = l.area_no } -> {
+  where: `date` = l.d
+  select: area_id, `date`, season, dos, v
+}
 // each UA area's latest day with its normals that day and last season's value the same day
 #(materialize)
 source: ua_now is ua_latest extend {
@@ -255,41 +275,47 @@ source: area_curve_t is area_driver_t extend {
 // first day after the season's peak under 5 mm. base_days: the season's days with a skiable base: 30 cm of depth, or
 // 100 mm of snow water where the series is snow water (pillows and the UA cell).
 
+// (on the covered days alone, the only ones a run counts: the same runs, on fewer rows)
 source: ua_runs is ua extend { join_cross: rd is run_day } -> {
-  where: season >= 1981 and season <= rd.cur_n - 1
-  group_by: area_id, season, `date`, dos, cov is v >= 5
-  calculate: rn is row_number() { partition_by: area_id, season, cov; order_by: dos }
+  where: season >= 1981 and season <= rd.cur_n - 1 and v >= 5
+  group_by: area_no, season, `date`, dos
+  calculate: rn is row_number() { partition_by: area_no, season; order_by: dos }
 } -> {
-  where: cov
-  group_by: area_id, season, grp is dos - rn
+  group_by: area_no, season, grp is dos - rn
   aggregate: start_dos is min(dos), len is count()
 } -> {
   where: len >= 30
-  group_by: area_id, season
+  group_by: area_no, season
   aggregate: on_dos is min(start_dos)
 }
-// each season's peak, its first day (the season's dos and date), the first day after it under 5 mm, and the days
-// with 100 mm or more, in one query: the peak and its first day as window values on every day of the season
-source: ua_peaks is ua extend { join_cross: rd is run_day } -> {
+// each season's peak and its days with 100 mm or more; the peak's first day; the first day after it under 5 mm
+source: ua_peak is ua extend { join_cross: rd is run_day } -> {
   where: season >= 1981 and season <= rd.cur_n - 1
-  group_by: area_id, season, `date`, dos, v
-  calculate: peak is max_window(v) { partition_by: area_id, season }
+  group_by: area_no, season
+  aggregate: peak is max(v), base_days is count() { where: v >= 100 }
+}
+source: ua_peak_day is ua extend {
+  join_one: p is ua_peak on area_no = p.area_no and season = p.season
 } -> {
-  group_by: area_id, season, `date`, dos, v, peak, peak_day is pick dos when v = peak else null
-  calculate: peak_dos is min_window(peak_day) { partition_by: area_id, season }
+  where: p.area_no is not null
+  group_by: area_no, season
+  aggregate: peak_dos is min(dos) { where: v = p.peak }, peak_date is min(`date`) { where: v = p.peak }
+}
+source: ua_melt is ua extend {
+  join_one: pd is ua_peak_day on area_no = pd.area_no and season = pd.season
 } -> {
-  group_by: area_id, season
-  aggregate:
-    peak is max(peak)
-    peak_date is min(`date`) { where: v = peak }
-    off_dos is min(dos) { where: dos > peak_dos and v < 5 }
-    base_days is count() { where: v >= 100 }
+  where: pd.area_no is not null and dos > pd.peak_dos and v < 5
+  group_by: area_no, season
+  aggregate: off_dos is min(dos)
 }
 #(materialize)
-source: ua_season is ua_peaks extend {
-  join_one: r is ua_runs on area_id = r.area_id and season = r.season
+source: ua_season is ua_peak extend {
+  join_one: a is ua_area_no on area_no = a.area_no
+  join_one: pd is ua_peak_day on area_no = pd.area_no and season = pd.season
+  join_one: m is ua_melt on area_no = m.area_no and season = m.season
+  join_one: r is ua_runs on area_no = r.area_no and season = r.season
 } -> {
-  select: area_id, season, on_dos is r.on_dos, off_dos, peak, peak_date, base_days
+  select: area_id is a.area_id, season, on_dos is r.on_dos, off_dos is m.off_dos, peak, peak_date is pd.peak_date, base_days
 }
 // days with 100 mm of snow water or more at each station that measures it, per season
 // (the readings split at a season's start, so a season is all in the history or all in the recent part)
@@ -435,10 +461,14 @@ source: season_weeks is station_weekly_odds_t -> { group_by: week_of_season }
 #(materialize)
 source: ua_base is ua extend { join_cross: s is run_day } -> {
   where: season >= 1991 and season <= s.cur_n - 1
-  group_by: area_id, week_of_season is floor(dos / 7)
+  group_by: area_no, season, week_of_season is floor(dos / 7)
+  aggregate: hits is sum(pick 1 when v >= 200 else 0), n_days is count() { where: v is not null }
+} -> {
+  extend: { join_one: a is ua_area_no on area_no = a.area_no }
+  group_by: area_id is a.area_id, week_of_season
   aggregate:
-    p_base is avg(pick 1 when v >= 200 pick 0 when v < 200 else null)
-    n_seasons is count(season)
+    p_base is pick hits.sum() / n_days.sum() when n_days.sum() > 0 else null
+    n_seasons is count()
 }
 
 source: powder_ok is station_weekly_odds_t -> { where: n_seasons_powder >= 10; group_by: station_id }
