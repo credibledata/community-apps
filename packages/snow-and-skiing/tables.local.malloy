@@ -46,9 +46,10 @@ source: snow_run_newest is snow_run_versions
 source: snow_run_t is duckdb.table('data-local/tables/snow_run.parquet')
 source: snowline_decade_t is duckdb.table('data-local/tables/snowline_decade.parquet')
 source: station_climatology_t is duckdb.sql("""SELECT * FROM read_parquet('data-local/tables/station_climatology/*.parquet', union_by_name=true)""")
-source: station_daily_versions is duckdb.sql("""SELECT * FROM read_parquet('data-local/tables/station_daily/*.parquet', union_by_name=true)""") extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
-source: station_daily_newest is station_daily_versions
-source: station_daily_t is duckdb.sql("""SELECT * FROM read_parquet('data-local/tables/station_daily/*.parquet', union_by_name=true)""")
+source: station_daily_history_t is duckdb.table('data-local/tables/station_daily_history.parquet')
+source: station_daily_recent_versions is duckdb.table('data-local/tables/station_daily_recent.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: station_daily_recent_newest is station_daily_recent_versions
+source: station_daily_recent_t is duckdb.table('data-local/tables/station_daily_recent.parquet')
 source: station_season_t is duckdb.table('data-local/tables/station_season/*.parquet')
 source: station_weekly_odds_t is duckdb.table('data-local/tables/station_weekly_odds/*.parquet')
 source: stations_t is duckdb.sql("""SELECT * FROM read_parquet('data-local/tables/stations/*.parquet', union_by_name=true)""")

@@ -24,7 +24,12 @@ source: through_dates is ski_areas_t extend {
     cells is max(rd.era5_land_through)
     mountain_gate is max(rd.gap_end)::date
 }
-source: station_daily_through is station_daily_t -> {
+// (the history's and the recent part's newest day per network)
+source: station_history_through is station_daily_history_t -> {
+  group_by: through_table is concat('station_daily/', regexp_extract(station_id, r'^[^:]*'))
+  aggregate: d is max(`date`)
+}
+source: station_recent_through is station_daily_recent_t -> {
   group_by: through_table is concat('station_daily/', regexp_extract(station_id, r'^[^:]*'))
   aggregate: d is max(`date`)
 }
@@ -32,7 +37,8 @@ source: station_daily_through is station_daily_t -> {
 #(materialize)
 source: credits_t is credits_list_t extend {
   join_cross: t is through_dates
-  join_one: sd is station_daily_through on through_table = sd.through_table
+  join_one: sdh is station_history_through on through_table = sdh.through_table
+  join_one: sdr is station_recent_through on through_table = sdr.through_table
 } -> {
   select:
     key, `source`, gives, licence, link, attribution
@@ -46,5 +52,5 @@ source: credits_t is credits_list_t extend {
       pick t.ims_area when through_table = 'ims_area'
       pick t.cells when through_table = 'cells'
       pick t.mountain_gate when through_table = 'mountain_gate'
-      else sd.d
+      else greatest(coalesce(sdh.d, sdr.d), coalesce(sdr.d, sdh.d))
 }

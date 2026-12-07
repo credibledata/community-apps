@@ -12,6 +12,7 @@ import "snow_join.malloy"
 // The UA cell series for areas that use it (snow water, mm), and its normals
 
 // (every area's best point, the one its driver reads when the driver is ua_swe; joined to the driver at the end)
+#(materialize)
 source: ua is ua_swe_area_daily_t extend {
   join_one: p is ua_point_best on area_id = p.area_id
 } -> {
@@ -58,6 +59,7 @@ source: ua_ext_season is ua extend {
   group_by: area_id, dos
   aggregate: min_season is min(season) { where: v = e.lo }, max_season is min(season) { where: v = e.hi }
 }
+#(materialize)
 source: ua_clim is ua_norm extend {
   join_one: q is ua_quantiles on area_id = q.area_id and dos = q.dos
   join_one: e is ua_ext on area_id = e.area_id and dos = e.dos
@@ -114,6 +116,7 @@ source: ua_latest is ua -> {
   calculate: rn is row_number() { partition_by: area_id; order_by: `date` desc }
 } -> { where: rn = 1; select: area_id, `date`, season, dos, v }
 // each UA area's latest day with its normals that day and last season's value the same day
+#(materialize)
 source: ua_now is ua_latest extend {
   join_one: q is ua_clim on area_id = q.area_id and dos = q.dos
   join_one: l is ua on area_id = l.area_id and season - 1 = l.season and dos = l.dos
@@ -200,7 +203,7 @@ source: area_now_t is area_now_rows extend {
 // February shares 28 February's and stays only when 28 February has no value). The mountain model's days after its
 // last ERA5 day are provisional.
 
-source: recent_station_daily is station_daily_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
+source: recent_station_daily is station_daily_recent_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
 source: recent_cell_daily is cell_daily_recent_t extend { join_cross: rd is run_day } -> {
   where: season >= rd.cur_n - 1
   select: era5_cell, `date`, season, dos, depth_cm, station_id is concat('era5:', era5_cell)
@@ -282,24 +285,32 @@ source: ua_peaks is ua extend { join_cross: rd is run_day } -> {
     off_dos is min(dos) { where: dos > peak_dos and v < 5 }
     base_days is count() { where: v >= 100 }
 }
+#(materialize)
 source: ua_season is ua_peaks extend {
   join_one: r is ua_runs on area_id = r.area_id and season = r.season
 } -> {
   select: area_id, season, on_dos is r.on_dos, off_dos, peak, peak_date, base_days
 }
 // days with 100 mm of snow water or more at each station that measures it, per season
-source: swe_days is station_daily_t -> {
+// (the readings split at a season's start, so a season is all in the history or all in the recent part)
+source: swe_days_history is station_daily_history_t -> {
+  where: swe_mm is not null
+  group_by: station_id, season
+  aggregate: base_days is count() { where: swe_mm >= 100 }
+}
+source: swe_days_recent is station_daily_recent_t -> {
   where: swe_mm is not null
   group_by: station_id, season
   aggregate: base_days is count() { where: swe_mm >= 100 }
 }
 
 source: complete_station_season is station_season_t extend {
-  join_one: sd is swe_days on station_id = sd.station_id and season = sd.season
+  join_one: sdh is swe_days_history on station_id = sdh.station_id and season = sdh.season
+  join_one: sdr is swe_days_recent on station_id = sdr.station_id and season = sdr.season
 } -> {
   where: complete
   select: station_id, season, snow_on_dos, melt_out_dos, peak_swe_mm, peak_swe_date, peak_depth_cm, peak_depth_date,
-    total_snowfall_cm, powder_days, days_depth_ge_30, swe_base_days is sd.base_days
+    total_snowfall_cm, powder_days, days_depth_ge_30, swe_base_days is coalesce(sdh.base_days, sdr.base_days)
 }
 source: complete_cell_season is cell_season_t -> { where: complete; select: * }
 source: complete_mtn_season is mtn_season_t -> { where: complete; select: * }
@@ -361,6 +372,7 @@ source: ua_season_melt is ua -> {
   aggregate: melt is min(`date`)
 }
 source: ua_history is ua extend { join_cross: rd is run_day } -> { where: season >= 1981 and season <= rd.cur_n - 1; select: * }
+#(materialize)
 source: ua_analogs is ua extend {
   join_cross: rd is run_day
   join_many: h is ua_history on area_id = h.area_id and dos = h.dos
@@ -420,6 +432,7 @@ source: area_analogs_t is area_analogs_rows -> {
 
 source: season_weeks is station_weekly_odds_t -> { group_by: week_of_season }
 
+#(materialize)
 source: ua_base is ua extend { join_cross: s is run_day } -> {
   where: season >= 1991 and season <= s.cur_n - 1
   group_by: area_id, week_of_season is floor(dos / 7)

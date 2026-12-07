@@ -25,13 +25,19 @@ source: big24_neighbours is record_one extend {
     nb_id is pick n.station_id when 2 * 6371 * asin(sqrt(pow(sin((n.lat - lat) * (pi() / 180) / 2), 2) + cos(lat * (pi() / 180)) * cos(n.lat * (pi() / 180)) * pow(sin((n.lon - lon) * (pi() / 180) / 2), 2))) <= 30 else null
 }
 source: big24_confirm is big24_neighbours extend {
-  join_one: d0 is station_daily_t on nb_id = d0.station_id and `date` = d0.`date`
-  join_one: d1 is station_daily_t on nb_id = d1.station_id and `date` + 1 day = d1.`date`
+  join_one: d0 is station_daily_history_t on nb_id = d0.station_id and `date` = d0.`date`
+  join_one: d1 is station_daily_history_t on nb_id = d1.station_id and `date` + 1 day = d1.`date`
+  join_one: r0 is station_daily_recent_t on nb_id = r0.station_id and `date` = r0.`date`
+  join_one: r1 is station_daily_recent_t on nb_id = r1.station_id and `date` + 1 day = r1.`date`
 } -> {
   group_by: station_id
   aggregate:
-    nb_max is max(greatest(d0.snowfall_cm, d1.snowfall_cm))
+    // the most any neighbour recorded that day or the next (greatest is null when an argument is)
+    a0 is max(d0.snowfall_cm), a1 is max(d1.snowfall_cm), b0 is max(r0.snowfall_cm), b1 is max(r1.snowfall_cm)
     n_neighbours is count(nb_id)
+} -> {
+  select: station_id, n_neighbours
+    nb_max is greatest(coalesce(a0, a1, b0, b1), coalesce(a1, a0, b0, b1), coalesce(b0, a0, a1, b1), coalesce(b1, a0, a1, b0))
 }
 #(materialize)
 source: storms_of_record_t is record_one extend {
@@ -49,11 +55,27 @@ source: storms_of_record_t is record_one extend {
 
 // hero_daily: snow depth on every day at the long-record stations, for "this day in history"; one row per day of
 // season (a leap year's 29 February shares 28 February's and stays only when 28 February has no value)
-source: hero_rows is station_daily_t extend {
-  join_one: s is station_main on station_id = s.station_id
-} -> {
+// (the history's readings and the recent part's, side by side on the two-row spine)
+source: hero_history is station_daily_history_t extend { join_one: s is station_main on station_id = s.station_id } -> {
   where: s.is_hero and depth_cm is not null and s.hemisphere = 'north'
-  group_by: station_id, name is s.name, `year` is year(`date`), dos, `date`, depth_cm
+  select: station_id, name is s.name, `date`, dos, depth_cm, one is 1
+}
+source: hero_recent is station_daily_recent_t extend { join_one: s is station_main on station_id = s.station_id } -> {
+  where: s.is_hero and depth_cm is not null and s.hemisphere = 'north'
+  select: station_id, name is s.name, `date`, dos, depth_cm, two is 2
+}
+source: hero_rows is two_rows extend {
+  join_many: h is hero_history on k = h.one
+  join_many: r is hero_recent on k = r.two
+} -> {
+  where: h.station_id is not null or r.station_id is not null
+  group_by:
+    station_id is coalesce(h.station_id, r.station_id)
+    name is coalesce(h.name, r.name)
+    `year` is year(coalesce(h.`date`, r.`date`))
+    dos is coalesce(h.dos, r.dos)
+    `date` is coalesce(h.`date`, r.`date`)
+    depth_cm is coalesce(h.depth_cm, r.depth_cm)
   calculate: rn is row_number() { partition_by: station_id, `year`, dos; order_by: `date` }
 }
 #(materialize)
@@ -95,7 +117,7 @@ source: us_xmas is big_areas extend {
   calculate: rn is row_number() { partition_by: area_id; order_by: km, station_id }
 }
 source: area_station_ids_x is area_station_t -> { group_by: station_id }
-source: xmas_counts is station_daily_t extend {
+source: xmas_counts is station_daily_history_t extend {
   join_one: a is area_station_ids_x on station_id = a.station_id
 } -> {
   where: a.station_id is not null and month(`date`) = 12 and day(`date`) = 25 and year(`date`) >= 1991 and year(`date`) <= 2020 and depth_cm is not null

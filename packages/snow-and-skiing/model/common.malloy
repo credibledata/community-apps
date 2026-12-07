@@ -19,3 +19,6 @@ source: numbers is ski_areas_t -> {
   group_by: area_id
   calculate: k is row_number() { order_by: area_id }
 } -> { select: k }
+
+// Two rows, k = 1 and 2: the spine that lays two tables' rows side by side, one per k (Malloy has no union).
+source: two_rows is numbers -> { where: k <= 2; select: * }

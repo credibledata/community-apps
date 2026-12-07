@@ -36,7 +36,7 @@ source: station_fan_t is station_climatology_t extend {
 
 // station_curve: this season and last at each shown station, its main measure; one row per day of season (a leap
 // year's 29 February shares 28 February's and stays only when 28 February has no value)
-source: station_curve_rows is station_daily_t extend {
+source: station_curve_rows is station_daily_recent_t extend {
   join_one: s is shown_station on station_id = s.station_id
   join_cross: rd is run_day
   dimension: value is pick swe_mm when s.measure = 'swe' else depth_cm

@@ -37,7 +37,7 @@ from shared import seasons as S  # noqa: E402
 
 STORED_WHOLE = ("series_now", "nh_snow_week", "nh_snow_month", "snow_run")
 # read as every stored version dated in this season (a range of days as YYYYMMDD at a time), the newest kept per key
-STORED_DAYS = {"station_daily": ["station_id", "date"], "cell_daily_recent": ["era5_cell", "date"],
+STORED_DAYS = {"station_daily_recent": ["station_id", "date"], "cell_daily_recent": ["era5_cell", "date"],
                "ua_swe_area_daily": ["area_id", "point", "date"], "ims_area": ["area_id", "date"], "mtn_daily": ["area_id", "date"]}
 
 

@@ -20,7 +20,7 @@ async function materialized() {
   const all = [];
   for (const [, f] of files) {
     const text = await readFile(path.join(PKG, "model", f), "utf8");
-    for (const m of text.matchAll(/#\(materialize\)[^\n]*\nsource: (\w+) is/g)) all.push(m[1].replace(/_t$/, ""));
+    for (const m of text.matchAll(/#\(materialize\)[^\n]*\nsource: (\w+) is/g)) all.push(m[1]);
   }
   return all;
 }
@@ -28,10 +28,10 @@ const list = names.length ? names : await materialized();
 let bad = 0;
 for (const n of list) {
   const t0 = Date.now();
-  const src = n.endsWith("_t") || /_plain$|^station_(main|region)$/.test(n) ? n : `${n}_t`;
   const file = path.join(out, `${n.replace(/_t$/, "")}.parquet`);
   try {
-    const sql = await model.loadQuery(`run: ${src} -> { select: * }`).getSQL();
+    // a page table by its name (<name>_t), else any source by its own name
+    const sql = await model.loadQuery(`run: ${n}_t -> { select: * }`).getSQL().catch(() => model.loadQuery(`run: ${n} -> { select: * }`).getSQL());
     await connection.runSQL(`COPY (${sql}) TO '${file}' (FORMAT parquet)`);
     const r = await connection.runSQL(`SELECT count(*)::INTEGER AS n FROM '${file}'`);
     console.log(`built ${n.padEnd(24)} ${String(r.rows[0].n).padStart(9)} rows ${String(Date.now() - t0).padStart(7)} ms`);

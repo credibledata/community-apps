@@ -44,7 +44,7 @@ def comparable(s: pd.Series) -> pd.Series:
     return s
 
 
-SERIES = {"station_daily": "station_id", "cell_daily_recent": "era5_cell", "ua_swe_area_daily": "area_id",
+SERIES = {"station_daily_recent": "station_id", "cell_daily_recent": "era5_cell", "ua_swe_area_daily": "area_id",
           "ims_area": "area_id", "mtn_daily": "area_id", "series_now": "station_id"}
 
 

@@ -83,13 +83,14 @@ source: snow_run_t is snow_run_versions extend {
 } -> { where: newest.built_at is not null and not removed; select: `day`, `era5_end`, `era5_land_through`, `gap_end` }
 source: snowline_decade_t is community.table('snow_and_skiing__snowline_decade')
 source: station_climatology_t is community.table('snow_and_skiing__station_climatology')
-source: station_daily_versions is community.table('snow_and_skiing.station_daily')
-source: station_daily_latest is station_daily_versions -> { group_by: `station_id`, `date`; aggregate: built_at is max(built_at) }
-source: station_daily_newest is station_daily_versions extend {
-  join_one: newest is station_daily_latest on `station_id` = newest.`station_id` and `date` = newest.`date` and built_at = newest.built_at
+source: station_daily_history_t is community.table('snow_and_skiing__station_daily_history')
+source: station_daily_recent_versions is community.table('snow_and_skiing.station_daily_recent')
+source: station_daily_recent_latest is station_daily_recent_versions -> { group_by: `station_id`, `date`; aggregate: built_at is max(built_at) }
+source: station_daily_recent_newest is station_daily_recent_versions extend {
+  join_one: newest is station_daily_recent_latest on `station_id` = newest.`station_id` and `date` = newest.`date` and built_at = newest.built_at
 } -> { where: newest.built_at is not null; select: * }
-source: station_daily_t is station_daily_versions extend {
-  join_one: newest is station_daily_latest on `station_id` = newest.`station_id` and `date` = newest.`date` and built_at = newest.built_at
+source: station_daily_recent_t is station_daily_recent_versions extend {
+  join_one: newest is station_daily_recent_latest on `station_id` = newest.`station_id` and `date` = newest.`date` and built_at = newest.built_at
 } -> { where: newest.built_at is not null and not removed; select: `station_id`, `date`, `season`, `dos`, `swe_mm`, `depth_cm`, `snowfall_cm`, `precip_mm`, `tmax_c`, `tmin_c` }
 source: station_season_t is community.table('snow_and_skiing__station_season')
 source: station_weekly_odds_t is community.table('snow_and_skiing__station_weekly_odds')

@@ -14,6 +14,7 @@ source: clim_n is station_climatology_t -> {
     n_depth is max(n_seasons) { where: measure = 'depth' }, all_depth is max(n_seasons_all) { where: measure = 'depth' }
 }
 
+#(materialize)
 source: station_main is stations_t extend {
   join_one: n is series_now_t on station_id = n.station_id
   join_one: c is clim_n on station_id = c.station_id
@@ -159,6 +160,7 @@ source: area_driver_plain is driver_base -> {
 // (pipeline/mountain/gate_apply.py), and the gate's path for each model area (gate_path; null elsewhere). The
 // area_* pages are built from it, then laid over by gate_path: the mountain model, the checked raw cell, or the
 // raw cell read only against its own normal (relative_only).
+#(materialize)
 source: pages_driver is driver_base -> {
   where: in_driver
   select:

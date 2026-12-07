@@ -47,7 +47,6 @@ source: daily_cell_normals is cell_climatology_t extend {
   where: measure = 'depth' and r.station_id is not null
   select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons, two is 2, hemi is pick 'S' when x.hemisphere = 'south' else 'N'
 }
-source: two_rows is numbers -> { where: k <= 2; select: * }
 #(materialize)
 source: daily_normals_t is two_rows extend {
   join_many: a is station_normals_unshown on k = a.one

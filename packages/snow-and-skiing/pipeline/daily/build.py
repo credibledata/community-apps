@@ -10,7 +10,7 @@ Tables, each with the stored input table's columns:
   derive) at every station the daily refresh reads, every ERA5-Land cell an area reads and every mountain-model
   area ('mtn:<area>'), with last season's value that day where a page shows it. Its scope (series_now_scope.parquet)
   is every series the run computed: a stored one with no reading in the last two weeks is removed.
-- station_daily, cell_daily_recent, ua_swe_area_daily, ims_area, mtn_daily: this season's daily rows (each series'
+- station_daily_recent, cell_daily_recent, ua_swe_area_daily, ims_area, mtn_daily: this season's daily rows (each series'
   own hemisphere's season for the cells and the model).
 - nh_snow_week, nh_snow_month: as rutgers.py rebuilds them, whole.
 - snow_run: the run's day, the model's last ERA5 day, ERA5-Land's last day and the IFS gap fill's last day.
@@ -48,7 +48,7 @@ NOW_SCHEMA = pa.schema([("station_id", pa.string()), ("as_of", pa.date32()), ("d
                         ("last_season_value", pa.float64())])
 # the input tables the daily job appends to, and each one's key: one row per key (the stored key adds built_at)
 KEYS = {
-    "series_now": ["station_id"], "station_daily": ["station_id", "date"], "cell_daily_recent": ["era5_cell", "date"],
+    "series_now": ["station_id"], "station_daily_recent": ["station_id", "date"], "cell_daily_recent": ["era5_cell", "date"],
     "ua_swe_area_daily": ["area_id", "point", "date"], "ims_area": ["area_id", "date"], "mtn_daily": ["area_id", "date"],
     "nh_snow_week": ["region", "season", "week_of_season"], "nh_snow_month": ["region", "year", "month"], "snow_run": ["day"],
 }
@@ -125,7 +125,7 @@ def build(out: Path):
 
     # stations: every station the daily refresh reads, its main measure
     sd = daily_rows("station_daily", START["N"], station_id=st["station_id"])
-    tables["station_daily"] = sd
+    tables["station_daily_recent"] = sd
     g_st = {s: g for s, g in frame(sd, ["station_id", "date", "swe_mm", "depth_cm"]).groupby("station_id", sort=False)}
     for sid, m in zip(st["station_id"], st["measure"]):
         if m in ("swe", "depth") and sid in g_st:

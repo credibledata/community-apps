@@ -62,17 +62,30 @@ source: region_january_t is jan_area extend { dimension: pos is 0.5 * (n_values 
 // with 5 cm or more of new snow, a high at or below 2 C and some precipitation, density = 100 x precipitation (mm) /
 // snowfall (cm), kg per cubic metre. Stations need 100 such days and must not log precipitation as a tenth of
 // snowfall. The region figure is the median over its areas; regions need 5 areas.
-// (every station's, so the area stations join it once)
-source: density_station is station_daily_t -> {
+// (every station's, so the area stations join it once; the history's and the recent part's sums added)
+source: density_history is station_daily_history_t -> {
   where: snowfall_cm >= 5 and precip_mm > 0 and tmax_c <= 2
     and (month(`date`) = 11 or month(`date`) = 12 or month(`date`) = 1 or month(`date`) = 2 or month(`date`) = 3)
   group_by: station_id
-  aggregate:
-    density is 100 * precip_mm.sum() / snowfall_cm.sum()
-    n_days is count()
-    tenth_share is avg(pick 1 when abs(10 * precip_mm - snowfall_cm * 10) < 0.6 else 0)
-  having: n_days >= 100 and tenth_share < 0.5
+  aggregate: p is precip_mm.sum(), s is snowfall_cm.sum(), n is count(), tenth is sum(pick 1 when abs(10 * precip_mm - snowfall_cm * 10) < 0.6 else 0)
 }
+source: density_recent is station_daily_recent_t -> {
+  where: snowfall_cm >= 5 and precip_mm > 0 and tmax_c <= 2
+    and (month(`date`) = 11 or month(`date`) = 12 or month(`date`) = 1 or month(`date`) = 2 or month(`date`) = 3)
+  group_by: station_id
+  aggregate: p is precip_mm.sum(), s is snowfall_cm.sum(), n is count(), tenth is sum(pick 1 when abs(10 * precip_mm - snowfall_cm * 10) < 0.6 else 0)
+}
+source: density_station is stations_t extend {
+  join_one: h is density_history on station_id = h.station_id
+  join_one: r is density_recent on station_id = r.station_id
+} -> {
+  where: h.station_id is not null or r.station_id is not null
+  select:
+    station_id
+    density is 100 * (coalesce(h.p, 0) + coalesce(r.p, 0)) / (coalesce(h.s, 0) + coalesce(r.s, 0))
+    n_days is coalesce(h.n, 0) + coalesce(r.n, 0)
+    tenth_share is (coalesce(h.tenth, 0) + coalesce(r.tenth, 0)) / (coalesce(h.n, 0) + coalesce(r.n, 0))
+} -> { where: n_days >= 100 and tenth_share < 0.5; select: * }
 source: density_best is area_station_t extend {
   join_one: s is density_station on station_id = s.station_id
 } -> { where: s.station_id is not null; group_by: area_id; aggregate: best is min(`rank`) }

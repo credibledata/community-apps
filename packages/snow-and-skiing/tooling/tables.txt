@@ -7,6 +7,7 @@ ski_areas
 runs
 run_profiles
 wikidata_links
+station_daily_history
 april1_courses
 credits_list
 stations
@@ -33,7 +34,7 @@ pitch_hist
 lift_mix_country
 nsaa_season
 snowline_decade
-station_daily station_id,date
+station_daily_recent station_id,date
 series_now station_id
 cell_daily_recent era5_cell,date
 ua_swe_area_daily area_id,point,date

@@ -45,7 +45,7 @@ BUILT_AT="$(date -u -r data-local/tables/snow_run.parquet +%F) 00:00:00"
 
 # table, file, rows, bytes, key (- for a whole table), in load order (by name: the pages build from them later)
 mkdir -p "$OUT" data-local/work/duckdb-tmp
-# the shared machine's caps: station_daily alone is about 96M rows
+# the shared machine's caps: station_daily_history alone is about 94M rows
 LIM="SET memory_limit='3GB'; SET threads=3; SET temp_directory='data-local/work/duckdb-tmp';"
 PLAN=""
 for t in $(node tooling/published.mjs --tables); do

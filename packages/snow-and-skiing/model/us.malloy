@@ -8,6 +8,7 @@ import "trends.malloy"
 
 // normals over complete 1991-2020 seasons of the area's own series: the medians of snow-on, melt-out, peak and
 // days with a skiable base (30 cm of depth, or 100 mm of snow water at pillows and the UA cell), 10 seasons or more
+#(materialize)
 source: us_norm is area_season_t -> {
   where: season >= 1991 and season <= 2020 and complete
   group_by: area_id, season, on_dos, off_dos, peak, base_days
