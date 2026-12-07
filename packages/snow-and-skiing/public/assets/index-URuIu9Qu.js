@@ -609,7 +609,7 @@ query: daily_stored_nh_snow_month is nh_snow_month_newest -> { select: *; limit:
 query: daily_stored_snow_run is snow_run_newest -> { select: *; limit: 100000 }
 
 #(doc) Daily refresh: every stored version of the station readings dated PART_FROM to PART_TO.
-query: daily_stored_station_daily is station_daily_versions -> {
+query: daily_stored_station_daily_recent is station_daily_recent_versions -> {
   where: year(\`date\`) * 10000 + month(\`date\`) * 100 + day(\`date\`) >= $PART_FROM and year(\`date\`) * 10000 + month(\`date\`) * 100 + day(\`date\`) <= $PART_TO
   select: *
   limit: 100000
