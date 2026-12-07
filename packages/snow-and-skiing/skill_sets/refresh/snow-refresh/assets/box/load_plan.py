@@ -1,0 +1,74 @@
+"""The load plan for one daily run: checks every file the manifest names and writes, in load order, what each
+`load_database_table` call takes. area_now loads last: the app dates itself from its newest as_of (snow_meta), so
+the pages never show a day whose other tables have not landed.
+
+  python -I load_plan.py OUT DAY > load_plan.json
+
+OUT is the daily job's output (pipeline/daily/run.py OUT) and DAY the day it was run for. Each file must exist, hold
+the rows the manifest says, and have every key column present, never null and never repeated, or nothing is planned
+and the exit status is 1. The plan names each table as snow_and_skiing.<name> in the `community` database, with its
+key and each file's name, size, SHA-256 (hex) and MD5 (base64).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+DATABASE = "community"
+SCHEMA = "snow_and_skiing"
+LAST = "area_now"  # dates the app (index.malloy snow_meta)
+
+
+def digests(f: Path) -> tuple[str, str]:
+    sha, md5 = hashlib.sha256(), hashlib.md5()
+    with open(f, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            sha.update(block)
+            md5.update(block)
+    return sha.hexdigest(), base64.b64encode(md5.digest()).decode()
+
+
+def main(out: Path, day: str) -> int:
+    man = json.loads((out / "manifest.json").read_text())
+    faults = []
+    if man.get("day") != day:
+        faults.append(f"the manifest is for {man.get('day')}, not {day}")
+    names = [t["table"] for t in man["tables"]]
+    if LAST not in names:
+        faults.append(f"the manifest has no {LAST}, the table that dates the app")
+    plan = []
+    for t in sorted(man["tables"], key=lambda t: t["table"] == LAST):
+        f = out / t["file"]
+        if not f.is_file():
+            faults.append(f"{t['table']}: {f} is missing")
+            continue
+        tab = pq.read_table(f)
+        df = tab.select([k for k in t["key"] if k in tab.column_names]).to_pandas()
+        missing = [k for k in t["key"] if k not in tab.column_names]
+        if tab.num_rows != t["rows"]:
+            faults.append(f"{t['table']}: {tab.num_rows} rows in the file, {t['rows']} in the manifest")
+        if missing:
+            faults.append(f"{t['table']}: no key column {missing}")
+        elif df.isna().any(axis=1).any() or df.duplicated().any():
+            faults.append(f"{t['table']}: a key {t['key']} is null or repeated")
+        sha, md5 = digests(f)
+        plan.append({"table": f"{SCHEMA}.{t['table']}", "database": DATABASE, "key": t["key"], "rows": t["rows"],
+                     "dir": str(out), "files": [{"name": f.name, "size_bytes": f.stat().st_size, "sha256": sha, "content_md5": md5}]})
+    if faults:
+        print("\n".join(f"refused: {x}" for x in faults), file=sys.stderr)
+        print("nothing is planned: load nothing", file=sys.stderr)
+        return 1
+    json.dump({"day": day, "loads": plan}, sys.stdout, indent=1)
+    print()
+    for p in plan:
+        print(f"{p['table']:36} {p['rows']:>8} rows  key {', '.join(p['key'])}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(Path(sys.argv[1]), sys.argv[2]))
