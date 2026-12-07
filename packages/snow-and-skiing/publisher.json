@@ -1,5 +1,20 @@
 {
   "name": "snow-and-skiing",
   "version": "0.0.1",
-  "description": "Snow and skiing around the world: every ski area's terrain, today's snow against its own normal, the odds of a good base and a powder day by week, and how sixty winters of snow cover have changed. From OpenSkiMap, national snow networks and gridded snow records."
+  "description": "Snow and skiing around the world: every ski area's terrain, today's snow against its own normal, the odds of a good base and a powder day by week, and how sixty winters of snow cover have changed. From OpenSkiMap, national snow networks and gridded snow records.",
+  "skillSets": {
+    "refresh": {
+      "path": "skill_sets/refresh",
+      "description": "How to run this package's daily refresh on the agent computer: preflight, the job, the keyed merges and the report."
+    }
+  },
+  "workflows": {
+    "daily-refresh": {
+      "description": "Brings the app's daily tables up to today from public sources and merges them into the community database by key: today's snow against normal, this season's curves, snow cover and the credits.",
+      "instructions": "workflows/daily-refresh/instructions.md",
+      "skillSets": [
+        "refresh"
+      ]
+    }
+  }
 }
