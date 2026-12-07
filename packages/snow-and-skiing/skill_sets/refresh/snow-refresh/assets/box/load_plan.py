@@ -1,22 +1,27 @@
-"""The load plan for one daily run: checks every file the manifest names and writes, in load order, what each
-`load_database_table` call takes. area_now loads last: the app dates itself from its newest as_of (snow_meta), so
-the pages never show a day whose other tables have not landed.
+"""The load plan for one daily run: checks every file of rows to add that the manifest names and writes, in load
+order, what each `load_database_table` call takes. Every load is a merge that only adds rows: each row carries this
+run's built_at, newer than every stored one, so no stored row shares its key. A table with nothing to add is not
+loaded. area_now loads last: the app dates itself from its newest as_of (snow_meta), so the pages never show a day
+whose other tables have not landed.
 
   python -I load_plan.py OUT DAY > load_plan.json
 
 OUT is the daily job's output (pipeline/daily/run.py OUT) and DAY the day it was run for. Each file must exist, hold
-the rows the manifest says, and have every key column present, never null and never repeated, or nothing is planned
-and the exit status is 1. The plan names each table as snow_and_skiing.<name> in the `community` database, with its
-key and each file's name, size, SHA-256 (hex) and MD5 (base64).
+the rows the manifest says, have every key column present, never null and never repeated, built_at equal to the
+run's on every row and newer than the stored one, and removed never null, or nothing is planned and the exit status
+is 1. The plan names each table as snow_and_skiing.<name> in the `community` database, with its key (the table's key
+and built_at) and each file's name, size, SHA-256 (hex) and MD5 (base64).
 """
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import hashlib
 import json
 import sys
 from pathlib import Path
 
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 DATABASE = "community"
@@ -41,8 +46,14 @@ def main(out: Path, day: str) -> int:
     names = [t["table"] for t in man["tables"]]
     if LAST not in names:
         faults.append(f"the manifest has no {LAST}, the table that dates the app")
-    plan = []
+    stamp, stored = man.get("built_at"), man.get("stored_built_at")
+    if not stamp or (stored is not None and not dt.datetime.fromisoformat(stamp) > dt.datetime.fromisoformat(stored)):
+        faults.append(f"this run's built_at {stamp} is not newer than the stored {stored}")
+    plan, skipped = [], []
     for t in sorted(man["tables"], key=lambda t: t["table"] == LAST):
+        if t["rows"] == 0:
+            skipped.append(t["table"])
+            continue
         f = out / t["file"]
         if not f.is_file():
             faults.append(f"{t['table']}: {f} is missing")
@@ -56,6 +67,11 @@ def main(out: Path, day: str) -> int:
             faults.append(f"{t['table']}: no key column {missing}")
         elif df.isna().any(axis=1).any() or df.duplicated().any():
             faults.append(f"{t['table']}: a key {t['key']} is null or repeated")
+        if "built_at" not in tab.column_names or \
+                set(pc.unique(tab["built_at"]).to_pylist()) != {dt.datetime.fromisoformat(stamp)}:
+            faults.append(f"{t['table']}: a row's built_at is not this run's {stamp}")
+        if "removed" not in tab.column_names or tab["removed"].null_count:
+            faults.append(f"{t['table']}: removed is missing or null")
         sha, md5 = digests(f)
         plan.append({"table": f"{SCHEMA}.{t['table']}", "database": DATABASE, "key": t["key"], "rows": t["rows"],
                      "dir": str(out), "files": [{"name": f.name, "size_bytes": f.stat().st_size, "sha256": sha, "content_md5": md5}]})
@@ -63,10 +79,12 @@ def main(out: Path, day: str) -> int:
         print("\n".join(f"refused: {x}" for x in faults), file=sys.stderr)
         print("nothing is planned: load nothing", file=sys.stderr)
         return 1
-    json.dump({"day": day, "loads": plan}, sys.stdout, indent=1)
+    json.dump({"day": day, "built_at": stamp, "loads": plan, "nothing_to_add": skipped}, sys.stdout, indent=1)
     print()
     for p in plan:
-        print(f"{p['table']:36} {p['rows']:>8} rows  key {', '.join(p['key'])}", file=sys.stderr)
+        print(f"{p['table']:36} {p['rows']:>8} rows to add  key {', '.join(p['key'])}", file=sys.stderr)
+    if skipped:
+        print(f"nothing to add: {', '.join(skipped)}", file=sys.stderr)
     return 0
 
 

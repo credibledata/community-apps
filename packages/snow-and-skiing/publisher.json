@@ -5,12 +5,12 @@
   "skillSets": {
     "refresh": {
       "path": "skill_sets/refresh",
-      "description": "How to run this package's daily refresh on the agent computer: preflight, the job, the keyed merges and the report."
+      "description": "How to run this package's daily refresh on the agent computer: preflight, the job, the appends and the report."
     }
   },
   "workflows": {
     "daily-refresh": {
-      "description": "Brings the app's daily tables up to today from public sources and merges them into the community database by key: today's snow against normal, this season's curves, snow cover and the credits.",
+      "description": "Brings the app's daily tables up to today from public sources by appending rows to the community database: today's snow against normal, this season's curves, snow cover and the credits.",
       "instructions": "workflows/daily-refresh/instructions.md",
       "skillSets": [
         "refresh"

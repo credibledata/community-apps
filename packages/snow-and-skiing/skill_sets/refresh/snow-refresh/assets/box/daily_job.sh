@@ -5,12 +5,14 @@
 #   bash <skill>/assets/box/daily_job.sh [YYYY-MM-DD]     # default: today, UTC
 #
 # It runs the preflight, lays out the skill's copy of the pipeline in ./pkg, installs Python 3.12 and the pinned
-# libraries with uv (cache and interpreter under ./.uv), runs pipeline/daily/run.py for the day into ./out, and writes
+# libraries with uv (cache and interpreter under ./.uv), runs pipeline/daily/run.py for the day into ./out (the rows
+# each table must add: new or changed rows, and removed keys, all stamped with this run's built_at), and writes
 # ./load_plan.json: what each load_database_table call takes, area_now last. SNOWLINE_PUBLISHER and
 # SNOWLINE_ENVIRONMENT name the read-back Publisher (default: this computer's own, http://127.0.0.1:4000, box).
-# Exit codes: 0 the tables and the plan are written; 2 refused (run inside the mount, or not a day); 3 the preflight
+# Exit codes: 0 the rows and the plan are written; 2 refused (run inside the mount, or not a day); 3 the preflight
 # failed (nothing installed or fetched); 4 the install failed (nothing fetched); 5 the refresh failed (the log names
-# the step; no tables written); 6 the files failed their check (no plan written). On any exit but 0, load nothing.
+# the step; nothing written); 6 the files failed their check (no plan written); 7 refused, the stored tables are as
+# new as this run (a day before the stored one; nothing fetched). On any exit but 0, load nothing.
 set -euo pipefail
 ASSETS="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(pwd)"
@@ -42,9 +44,12 @@ fi
 say "daily refresh for $DAY, reading back from $SNOWLINE_PUBLISHER ($SNOWLINE_ENVIRONMENT)"
 # HOME in the job directory: DuckDB installs its httpfs extension under ~/.duckdb
 mkdir -p "$WORK/home"
-if ! (cd "$PKG" && HOME="$WORK/home" SNOWLINE_TODAY="$DAY" "$PY" -I -W ignore pipeline/daily/run.py "$WORK/out"); then
+rc=0
+(cd "$PKG" && HOME="$WORK/home" SNOWLINE_TODAY="$DAY" "$PY" -I -W ignore pipeline/daily/run.py "$WORK/out") || rc=$?
+if [ "$rc" = 7 ]; then say "refused (exit 7): the stored tables are as new as this run; nothing fetched, load nothing"; exit 7; fi
+if [ "$rc" != 0 ]; then
   tail -n 40 "$PKG/data-local/work/daily/logs/"*.log 2>/dev/null | tail -n 60 || true
-  say "stopped at the refresh (exit 5): no tables written, load nothing"; exit 5
+  say "stopped at the refresh (exit 5): nothing written, load nothing"; exit 5
 fi
 cp "$PKG/data-local/work/daily/timings.tsv" "$WORK/timings.tsv"
 
@@ -53,4 +58,4 @@ if ! "$PY" -I "$ASSETS/box/load_plan.py" "$WORK/out" "$DAY" > "$WORK/load_plan.j
   rm -f "$WORK/load_plan.json.partial"; say "stopped at the file check (exit 6): load nothing"; exit 6
 fi
 mv "$WORK/load_plan.json.partial" "$WORK/load_plan.json"
-say "done in $(( $(date +%s) - T0 ))s: $WORK/load_plan.json lists the loads, area_now last"
+say "done in $(( $(date +%s) - T0 ))s: $WORK/load_plan.json lists the appends, area_now last"

@@ -7,9 +7,12 @@ description: Use when running the snow-and-skiing package's daily refresh on the
 
 The daily refresh rebuilds this winter's rows of the app's twelve daily tables for one day: today's snow at every
 ski area and station against its stored normal, this season's curves, the year clock, the US area facts, the
-satellite snow cover and the credits. It reads the normals and the tables it carries forward back from the published
-package, fetches this season from public sources that need no keys, and writes one Parquet file per table. The run then merges
-each file into the `community` database by its key. It runs unattended: decide, and say what you assumed; never ask.
+satellite snow cover and the credits. It reads the normals, the tables it carries forward and the newest stored
+version of every row back from the published package, fetches this season from public sources that need no keys, and
+writes, per table, only the rows to add: new or changed rows, and a row marking each key that left the table, all
+stamped with this run's `built_at`. The run then appends each file to the `community` database. No stored row ever
+changes: the pages read the newest version of each key. It runs unattended: decide, and say what you assumed; never
+ask.
 
 ## Where things are
 
@@ -30,25 +33,31 @@ each file into the `community` database by its key. It runs unattended: decide, 
    9 minutes, most of it one slow source; the deadline leaves room for slow upstreams and still frees the computer
    within the hour if a fetch hangs. Say the job's id and deadline, then end the step: the run wakes when the job
    exits. Do not poll.
-3. **Read the outcome.** Read the job's log. Exit 0 means the tables and `load_plan.json` are written. Exit 2 is a
-   refused start; 3 the preflight, whose `FAIL` lines you report; 4 the install; 5 a failed refresh step, which the
-   log's last lines name; 6 a file that failed its check. On any exit but 0, load nothing.
-4. **Load, in the plan's order.** Read `/workspace/jobs/<id>/work/load_plan.json`. Take each entry of `loads` in
-   order; `area_now` is last, because the app dates itself from it:
+3. **Read the outcome.** Read the job's log. Exit 0 means the rows to add and `load_plan.json` are written. Exit 2
+   is a refused start; 3 the preflight, whose `FAIL` lines you report; 4 the install; 5 a failed refresh step, which
+   the log's last lines name; 6 a file that failed its check; 7 a refused day: the stored tables are as new as this
+   run, so there is nothing to add. On any exit but 0, load nothing.
+4. **Append, in the plan's order.** Read `/workspace/jobs/<id>/work/load_plan.json`. Take each entry of `loads` in
+   order; `area_now` is last, because the app dates itself from it. A table listed under `nothing_to_add` had no
+   change: it is not loaded.
    - Call `load_database_table` on the `credible_modeling` server with `environment` set to the environment this
      run is in, and the entry's `database`, `table`, `key` and `files` exactly as the plan gives them. Do not recompute the
      digests: the plan's come from the files.
    - It answers `PENDING_UPLOAD` with one `curl`: run it from the entry's `dir`.
    - Call `load_database_table` again with the same arguments. `SUCCEEDED`: note its counts and go on. `LOADING`: call
-     again. `FAILED`, or any refusal: stop loading. Load no further table, `area_now` above all, so the app keeps
-     the day it had.
-5. **Report.** One short message: the day, each table's rows inserted, replaced and unchanged, anything refused or
-   not loaded and why, and the job's time from the log's last line.
+     again. `FAILED`, or any refusal (a refusal to change a stored row among them): stop loading. Load no further
+     table, `area_now` above all, so the app keeps the day it had.
+5. **Report.** One short message: the day and `built_at`, each table's rows added (and, from the job's log, how many
+   were new, changed and removed keys), the tables with nothing to add, anything refused or not loaded and why, and
+   the job's time from the log's last line.
 
 ## What it can and cannot do
 
-- A merge replaces a stored row by its key and adds new ones. It never deletes: an area or station that leaves the
-  set keeps its last rows until a person's full refresh replaces the table.
+- A run only adds rows. Every row it writes has a key no stored row has (the table's key and this run's
+  `built_at`), so a merge that would change a stored row is refused rather than done. A key that leaves the table
+  gets a row with `removed` true, and the pages stop showing it. A rerun of a day adds only what changed since the
+  last run, stamped later; a run whose `built_at` is not newer than every stored one is refused (exit 7).
+- Each run adds rows; a person's full refresh replaces each table with one version per key, which compacts it.
 - The normals, the analogs and every table that is not daily change only with a person's full refresh.
 - The first keyed load of each table and the schedule are a person's. The preflight's read-back query answers only
   when every table the package names exists.
@@ -56,5 +65,5 @@ each file into the `community` database by its key. It runs unattended: decide, 
 ## What must never happen
 
 - A load after a job that did not exit 0, or a load of `area_now` before the other tables.
-- A replace or delete of any table, or a load into any table the plan does not name.
+- A replace or delete of any table, a load into any table the plan does not name, or a file the plan did not list.
 - A question to a person: decide and say what you assumed.
