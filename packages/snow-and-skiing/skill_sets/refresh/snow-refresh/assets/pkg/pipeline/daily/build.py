@@ -1,7 +1,8 @@
 """The daily tables, from this season's readings (the steps' tables in data-local/tables) and the read-back tables
 (data-local/work/daily/readback). Each table is built as the full refresh builds it (pipeline/app/*.sql, the gate's
 overlay in pipeline/mountain/gate_apply.py), for this season's rows only; every history-derived number comes from
-the read-back normals and last season's values. Writes <out>/<table>.parquet and <out>/manifest.json.
+the read-back normals and last season's values. Writes <out>/<table>.parquet and <out>/manifest.json (run.py passes
+OUT/built; append.py then writes the rows to add).
 
   build.py OUT
 """
@@ -28,7 +29,7 @@ TODAY = pd.Timestamp(os.environ["SNOWLINE_TODAY"])
 CUR = {h: int(S.season_of([TODAY], h)[0]) for h in ("N", "S")}
 DOS = {h: int(S.dos_of([TODAY], h)[0]) for h in ("N", "S")}
 QCOLS = ["p10", "p25", "p50", "p75", "p90", "min", "max", "n_seasons"]
-# the tables the daily job writes, and the key a merge replaces rows by
+# the tables the daily job builds, and each one's key: one row per key (the stored key adds built_at)
 KEYS = {
     "area_now": ["area_id"], "area_curve": ["area_id", "season", "dos"], "station_curve": ["station_id", "season", "dos"],
     "station_card": ["station_id"], "elev_now": ["station_id"], "hero_daily": ["station_id", "year", "dos"],
@@ -277,7 +278,7 @@ def build(out: Path):
 
     tables["credits"] = credits()
 
-    # a merge replaces a stored row by its key, so a file whose key is missing or repeated is refused before any is written
+    # the store keeps one version per key and run, so a table whose key is missing or repeated is refused before any is written
     for name, df in tables.items():
         k = KEYS[name]
         missing = [c for c in k if c not in df.columns]

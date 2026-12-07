@@ -1,12 +1,17 @@
-"""The daily refresh: this winter's rows of the app's daily tables, built in a tree whose data-local starts empty.
+"""The daily refresh: this winter's rows of the app's daily tables, built in a tree whose data-local starts empty,
+and the rows a store that keeps versions must add for them.
 
   python -I pipeline/daily/run.py OUT
 
-1. Reads the published tables back through a Publisher (readback.py: SNOWLINE_PUBLISHER, SNOWLINE_ENVIRONMENT).
+1. Reads the published tables back through a Publisher (readback.py: SNOWLINE_PUBLISHER, SNOWLINE_ENVIRONMENT),
+   and the newest stored version of every key of the daily tables (the daily_stored_* queries).
 2. Fetches this season's readings from the public sources, side by side, and builds their tables (steps.py).
-3. Builds the daily tables (build.py) and writes OUT/<table>.parquet and OUT/manifest.json (table, key, file, rows).
+3. Builds the daily tables (build.py) into OUT/built (one Parquet per table and manifest.json: table, key, file, rows).
+4. Writes the rows to add (append.py): OUT/<table>.parquet and OUT/manifest.json.
 A failed step stops the run and OUT is not written. SNOWLINE_TODAY pins the day (default: today in UTC); every step
-reads the same day. Logs and timings: data-local/work/daily/logs, timings.tsv.
+reads the same day. The run's built_at is the day at the UTC time of day the run started (SNOWLINE_BUILT_AT pins
+it); a run whose built_at is not newer than every stored one stops after the read-back, before any fetch, with exit
+status 7. Logs and timings: data-local/work/daily/logs, timings.tsv.
 """
 from __future__ import annotations
 
@@ -29,15 +34,22 @@ sys.path[:0] = [str(HERE), str(PKG / "pipeline")]
 from shared import seasons as S  # noqa: E402
 
 
+STORED_WHOLE = ("area_now", "station_card", "elev_now", "ims_now", "year_clock", "us_area_facts", "nh_snow_week",
+                "nh_snow_month", "credits")
+STORED_PARTS = ("area_curve", "station_curve", "hero_daily")  # read a range of days of season at a time
+
+
 def main(out: Path):
     t_start = time.time()
-    today = pd.Timestamp(os.environ.get("SNOWLINE_TODAY") or pd.Timestamp.now(tz="UTC").tz_localize(None).normalize())
+    now = pd.Timestamp.now(tz="UTC").tz_localize(None)
+    today = pd.Timestamp(os.environ.get("SNOWLINE_TODAY") or now.normalize())
+    built_at = pd.Timestamp(os.environ.get("SNOWLINE_BUILT_AT") or today + (now - now.normalize())).floor("s")
     cur = {h: int(S.season_of([today], h)[0]) for h in ("N", "S")}
     dos = {h: int(S.dos_of([today], h)[0]) for h in ("N", "S")}
     season_from = S.date_of(cur["N"], 0, "N")
     grid_from = min(season_from, S.date_of(cur["S"], 0, "S"))
     env = {k: v for k, v in os.environ.items() if k not in ("SNOWLINE_TABLES", "SNOWLINE_WORK_APP", "SNOWLINE_SINCE", "SNOWLINE_UNGATED")}
-    env.update(SNOWLINE_TODAY=str(today.date()), SNOWLINE_SEASON_FROM=str(season_from.date()),
+    env.update(SNOWLINE_TODAY=str(today.date()), SNOWLINE_BUILT_AT=str(built_at), SNOWLINE_SEASON_FROM=str(season_from.date()),
                SNOWLINE_S_SEASON_FROM=str(S.date_of(cur["S"], 0, "S").date()), SNOWLINE_GRID_FROM=str(grid_from.date()),
                SNOWLINE_SPINUP_FROM=f"{grid_from.year - 1}-01-01")
     os.environ.update(env)
@@ -68,7 +80,25 @@ def main(out: Path):
             df = R.query(name, window if name in ("daily_area_normals", "daily_station_normals", "daily_series_normals", "daily_last_season") else None)
             df.to_parquet(read / f"{name}.parquet", index=False)
             print(f"{name}\t{len(df)} rows\t{time.time() - q0:.1f}s", file=log, flush=True)
+        stored = DAILY / "stored"
+        shutil.rmtree(stored, ignore_errors=True)
+        stored.mkdir(parents=True)
+        for t in STORED_WHOLE + STORED_PARTS:
+            q0 = time.time()
+            if t in STORED_WHOLE:
+                df = R.query(f"daily_stored_{t}")
+            else:
+                df = R.query_parts(f"daily_stored_{t}", {"THIS_N": cur["N"], "THIS_S": cur["S"]})
+            df.to_parquet(stored / f"{t}.parquet", index=False)
+            print(f"daily_stored_{t}\t{len(df)} rows\t{time.time() - q0:.1f}s", file=log, flush=True)
     record("readback", t0, True)
+    import append as A
+
+    newest = A.stored_built_at()
+    if newest is not None and built_at <= newest:
+        print(f"daily refresh refused: this run's built_at {built_at} is not newer than the newest stored, {newest}. "
+              "A run for an earlier day would put older snow over newer; nothing fetched, nothing written.", flush=True)
+        sys.exit(7)
 
     def run(steps):
         procs = []
@@ -98,11 +128,13 @@ def main(out: Path):
     # 3. the tables, into a staging folder moved to OUT only when complete
     part = out.with_name(out.name + ".partial")
     shutil.rmtree(part, ignore_errors=True)
-    run([("tables", PY + [str(HERE / "build.py"), str(part)], {})])
+    run([("tables", PY + [str(HERE / "build.py"), str(part / "built")], {})])
+    run([("append", PY + [str(HERE / "append.py"), str(part)], {})])
     shutil.rmtree(out, ignore_errors=True)
     part.rename(out)
     print((LOGS / "tables.log").read_text(), end="")
-    print(f"daily refresh for {today.date()} in {time.time() - t_start:.0f}s: {out}")
+    print((LOGS / "append.log").read_text(), end="")
+    print(f"daily refresh for {today.date()}, built_at {built_at}, in {time.time() - t_start:.0f}s: {out}")
 
 
 if __name__ == "__main__":

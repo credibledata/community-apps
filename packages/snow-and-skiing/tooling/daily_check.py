@@ -4,8 +4,8 @@ column by column.
   pipeline/.venv/bin/python -I tooling/daily_check.py FULL_TABLES DAILY_OUT
 
 FULL_TABLES is a full refresh's table folder for the same day (tooling/refresh.sh --no-write stages it in
-data-local/work/refresh/tables); DAILY_OUT is the daily job's output (pipeline/daily/run.py OUT), whose manifest
-names the tables and keys. This winter's rows: area_curve rows of each area's current season (its own hemisphere's),
+data-local/work/refresh/tables); DAILY_OUT is the daily job's output (pipeline/daily/run.py OUT), whose built/
+folder holds the day's whole tables and a manifest naming the tables and keys. This winter's rows: area_curve rows of each area's current season (its own hemisphere's),
 station_curve and hero_daily rows of the current northern season, each up to the manifest's day (rows dated later
 depend on when each run fetched), and every row of the other daily tables. Text, integers, booleans and dates must be equal; numbers stored as floating point may differ by at
 most 1e-9 of their size (the same arithmetic gives the same bits; this only absorbs a type change). A null matches
@@ -95,6 +95,7 @@ def check(name, key, full, daily):
 
 
 def main(full_dir: Path, out: Path):
+    out = out / "built"
     man = json.loads((out / "manifest.json").read_text())
     day = pd.Timestamp(man["day"])
     failed = 0
