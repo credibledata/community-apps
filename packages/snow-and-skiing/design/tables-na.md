@@ -134,9 +134,9 @@ Grain: one row per station with a value in the last 14 days.
 | station_id, as_of, dos | as_of is the latest day with a value this season |
 | measure | swe (SNOTEL, pillows) or depth: what pct_of_median and percentile refer to |
 | swe_mm, depth_cm | values on as_of |
-| median | the 1991-2020 median on that dos (same unit as measure) |
+| median | the 1991-2020 median on that dos (same unit as measure): the climatology's p50 |
 | pct_of_median | value / median x 100; null when the median is under 2.5 mm SWE or 1 cm depth |
-| percentile | where today sits among complete 1991-2020 seasons on that dos (0-100) |
+| percentile | where today sits among complete 1991-2020 seasons on that dos (0-100), read off the climatology row: linear between min, p10, p25, p50, p75, p90 and max (at 0, 10, 25, 50, 75, 90, 100), the middle where today equals knots. The daily refresh reads it the same way from the published normals (seasons.vs_normal) |
 | n_seasons | complete 1991-2020 seasons behind median and percentile |
 | last_season_value | same measure, same dos, last season |
 | analogs | list of the 5 past complete seasons closest to this one by RMSE of the measure from 1 Oct to as_of: season, rmse, peak, peak_date, melt_out, apr1_swe_mm |

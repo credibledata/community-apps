@@ -242,7 +242,26 @@ COPY (
 """
 
 
+def ua_vs_normal(con, C: Path):
+    """The UA areas' median, pct_of_median and percentile: the latest day against area_climatology, by the shared
+    seasons.vs_normal (snow_pages.sql leaves them null)."""
+    ua = con.execute(f"""SELECT n.area_id, n.value, c.p10, c.p25, c.p50, c.p75, c.p90, c.min, c.max, c.n_seasons
+        FROM '{C}/area_now.parquet' n LEFT JOIN '{C}/area_climatology.parquet' c ON c.area_id = n.area_id AND c.measure = 'swe' AND c.dos = n.dos
+        WHERE n.snow_source = 'ua_swe'""").df()
+    vals = [SM.S.vs_normal(None if pd.isna(r["value"]) else float(r["value"]), None if pd.isna(r["p50"]) else r, "swe")
+            for r in ua.to_dict("records")]
+    ua["median"], ua["pct_of_median"], ua["percentile"] = [list(v) for v in zip(*vals)] if vals else ([], [], [])
+    con.register("ua_now", ua[["area_id", "median", "pct_of_median", "percentile"]])
+    con.execute(f"""COPY (SELECT n.* REPLACE (CASE WHEN u.area_id IS NULL THEN n.median ELSE u.median END::DOUBLE AS median,
+            CASE WHEN u.area_id IS NULL THEN n.pct_of_median ELSE u.pct_of_median END::DOUBLE AS pct_of_median,
+            CASE WHEN u.area_id IS NULL THEN n.percentile ELSE u.percentile END::DOUBLE AS percentile)
+        FROM '{C}/area_now.parquet' n LEFT JOIN ua_now u USING (area_id)) TO '{C}/area_now.next.parquet' (FORMAT parquet)""")
+    os.replace(C / "area_now.next.parquet", C / "area_now.parquet")
+
+
 def run_sql(con, text):
+    if os.environ.get("SNOWLINE_TODAY"):  # a pinned build day, as pipeline/app/build.sh does
+        text = text.replace("current_date", f"DATE '{os.environ['SNOWLINE_TODAY']}'")
     for stmt in text.split(";\n"):
         if stmt.strip():
             con.execute(stmt)
@@ -270,6 +289,7 @@ def build_candidates(B: Path, era5_end: str):
     con = duckdb.connect()  # snow_pages leaves temp tables (drv, ...) behind
     con.execute(f"SET threads=4; SET memory_limit='4GB'; SET temp_directory='{W}/duckdb_tmp'; SET preserve_insertion_order=false")
     run_sql(con, OVERLAY_SQL.format(W=W, P=P, C=C, ERA5_END=era5_end))
+    ua_vs_normal(con, C)
     for f in sorted(C.glob("*.parquet")):
         log(f"candidate/{f.name}: {con.execute(f'SELECT count(*) FROM {chr(39)}{f}{chr(39)}').fetchone()[0]:,} rows")
 
@@ -358,7 +378,7 @@ def main():
             max_abs_median_peak_bias_cm=rule["max_abs_median_peak_bias_cm"], max_p_base_error=rule["max_p_base_error"],
             rank_tolerance=rule.get("rank_tolerance"), max_station_distance_km=rule.get("max_station_distance_km"),
             min_nearby_stations=rule.get("min_nearby_stations"), all_n=int(allr["n"]), all_p_base_model=allr["p_base_model"],
-            all_p_base_raw=allr["p_base_raw"], lapse_c_per_km=js["params"]["lapse_c_per_km"], tsnow_c=js["params"]["tsnow_c"],
+            all_p_base_raw=allr["p_base_raw"], **{k: float(v) for k, v in js["params"].items()},
             era5_end=pd.to_datetime(era5_end), gap_end=pd.to_datetime(status.get("gap_end")),
             areas_model=choices["gate_region"].map(out[out["snow_path"] == "mountain_model"]["gate_region"].value_counts()).fillna(0).astype(int),
             areas_checked_raw=choices["gate_region"].map(out[out["snow_path"] == "era5_checked"]["gate_region"].value_counts()).fillna(0).astype(int))

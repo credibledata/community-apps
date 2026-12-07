@@ -107,7 +107,7 @@ def derive_work(args):
     for aid, g in df.groupby("area_id", sort=False):
         g = g[["date", "depth_cm"]].copy()
         g["date"] = pd.to_datetime(g["date"])
-        r = S.process_series(f"mtn:{aid}", g, hemis[aid], as_of)
+        r = S.process_series(f"mtn:{aid}", g, hemis[aid], as_of, clim_digits=1)
         if not r:
             continue
         for k in ("season", "climatology", "weekly_odds"):
@@ -141,8 +141,6 @@ def derive(M: pd.DataFrame):
         if c in season:
             season[c] = season[c].astype(float).round(1)
     clim = pd.concat(acc["climatology"], ignore_index=True)
-    for c in ("p10", "p25", "p50", "p75", "p90", "min", "max"):
-        clim[c] = clim[c].round(1)
     season.to_parquet(W / "mtn_season.parquet", index=False)
     clim.to_parquet(W / "mtn_climatology.parquet", index=False)
     pd.DataFrame(acc["now"]).to_parquet(W / "mtn_now.parquet", index=False)

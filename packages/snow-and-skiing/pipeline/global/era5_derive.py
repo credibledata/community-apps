@@ -73,7 +73,7 @@ def work(args):
         g = g.copy()
         g["date"] = pd.to_datetime(g["date"])
         h = hemis[cid]
-        r = S.process_series(f"era5:{cid}", g, h, as_of)
+        r = S.process_series(f"era5:{cid}", g, h, as_of, clim_digits=1)
         if not r:
             continue
         for k in ("season", "climatology", "weekly_odds"):
@@ -138,8 +138,6 @@ def main():
     for c in ("total_snowfall_cm", "max_24h_snowfall_cm", "peak_depth_cm"):
         season[c] = season[c].round(1)
     clim = pd.concat(acc["climatology"], ignore_index=True)
-    for c in ("p10", "p25", "p50", "p75", "p90", "min", "max"):
-        clim[c] = clim[c].round(1)
     write_table(season, "cell_season")
     write_table(clim, "cell_climatology")
     now = pd.DataFrame(acc["now"])

@@ -46,10 +46,10 @@ COPY (
   WHERE (d.snow_source = 'station' AND n.measure = d.measure AND n.as_of >= (current_date - 15))
      OR (d.snow_source = 'era5' AND n.measure = d.measure)
   UNION ALL
+  -- median, pct_of_median and percentile: pipeline/mountain/gate_apply.py reads the latest day against these
+  -- normals with the shared seasons.vs_normal, as for every other series
   SELECT u.area_id, 'ua_swe', false, NULL, NULL, NULL, NULL, NULL, 'swe', 'mm', u.date, u.dos, u.v, u.v, NULL,
-    c.p50, CASE WHEN c.p50 >= 2.5 THEN 100 * u.v / c.p50 END,
-    (SELECT 100 * avg((h.v < u.v)::INT + 0.5 * (h.v = u.v)::INT) FROM ua h WHERE h.area_id = u.area_id AND h.dos = u.dos AND h.season BETWEEN 1991 AND 2020),
-    c.n_seasons, l.v
+    NULL, NULL, NULL, c.n_seasons, l.v
   FROM (SELECT * FROM ua QUALIFY row_number() OVER (PARTITION BY area_id ORDER BY date DESC) = 1) u
   LEFT JOIN ua_clim c ON c.area_id = u.area_id AND c.dos = u.dos
   LEFT JOIN ua l ON l.area_id = u.area_id AND l.season = u.season - 1 AND l.dos = u.dos

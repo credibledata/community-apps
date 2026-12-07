@@ -26,6 +26,11 @@ COORDINATION (read before editing; the na and global builders both import this m
   records: a rank-1 value more than twice the next value at the same station is dropped (repeat until
   it is not), and a depth record needs a believable density (0.08-0.65) where SWE was measured that day.
   The copy below does not have them yet; worth adding for station sources (cells do not need them).
+- 2026-12-07: now_row reads today against the stored climatology rows with vs_normal (bottom of the file): the
+  median is p50 and the percentile is interpolated from min, p10-p90 and max, the same function the daily refresh
+  (pipeline/daily) uses, so both give the same numbers. It was an exact rank among the normal winters, which the
+  daily refresh cannot repeat from the stored tables. process_series gained clim_digits (cells and the mountain model
+  round their normals to 0.1 before today is read against them). Noted in design/tables-na.md.
 - Entry point: `process_series(series_id, daily, hemisphere, as_of)` returns the rows for
   station_season, station_climatology, station_now and station_weekly_odds for one station or cell.
   `daily` is a DataFrame with a `date` column and any of swe_mm, depth_cm, snowfall_cm, precip_mm.
@@ -378,8 +383,9 @@ def climatology_rows(series_id, seasons, mats, hemisphere, current_season):
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
-def now_row(series_id, seasons, mats, hemisphere, as_of, season_df):
-    """Today's value against normal, last season, and the 5 closest past seasons."""
+def now_row(series_id, seasons, mats, hemisphere, as_of, season_df, clim=None):
+    """Today's value against normal (the climatology rows clim, as stored), last season, and the 5 closest past
+    seasons."""
     h = hemisphere
     cur = int(season_of([as_of], h)[0])
     prim = primary_measure(mats)
@@ -388,33 +394,22 @@ def now_row(series_id, seasons, mats, hemisphere, as_of, season_df):
     ci = int(np.searchsorted(seasons, cur))
     M = mats[prim]
     today = int(dos_of([as_of], h)[0])
-    row = M[ci, : today + 1]
-    known = np.where(np.isfinite(row))[0]
-    if len(known) == 0:
-        return None
-    d = int(known[-1])
-    if today - d > 14:  # stale: nothing in the last two weeks
+    d = latest_day(M[ci], today)
+    if d is None:  # stale: nothing in the last two weeks
         return None
     val = M[ci, d]
     comp = complete_mask(seasons, M, h, cur)
     norm = comp & (seasons >= NORMAL_FIRST) & (seasons <= NORMAL_LAST)
-    out = {"station_id": series_id, "as_of": date_of(cur, d, h).date(), "dos": d, "measure": prim.split("_")[0]}
+    measure = prim.split("_")[0]
+    out = {"station_id": series_id, "as_of": date_of(cur, d, h).date(), "dos": d, "measure": measure}
     for m in COVER_MEASURES:
         out[m] = float(mats[m][ci, d]) if m in mats and np.isfinite(mats[m][ci, d]) else None
-    med = None
-    pct = None
-    perc = None
-    if norm.sum() >= MIN_CLIM_SEASONS:
-        vals = M[norm, d]
-        vals = vals[np.isfinite(vals)]
-        if len(vals) >= MIN_CLIM_SEASONS:
-            med = float(np.median(vals))
-            if med >= MIN_MEDIAN[prim]:
-                pct = 100.0 * val / med
-            perc = 100.0 * (np.sum(vals < val) + 0.5 * np.sum(vals == val)) / len(vals)
-    out["median"] = None if med is None else round(med, 1)
-    out["pct_of_median"] = None if pct is None else round(float(pct), 1)
-    out["percentile"] = None if perc is None else round(float(perc), 1)
+    # against the normal as stored (the climatology rows), by the function the daily refresh uses too
+    q = None
+    if clim is not None and len(clim):
+        r = clim[(clim["measure"] == measure) & (clim["dos"] == d)]
+        q = r.iloc[0].to_dict() if len(r) else None
+    out["median"], out["pct_of_median"], out["percentile"] = vs_normal(float(val), q, measure)
     out["n_seasons"] = int(norm.sum())
     li = np.where(seasons == cur - 1)[0]
     out["last_season_value"] = float(M[li[0], d]) if len(li) and np.isfinite(M[li[0], d]) else None
@@ -497,8 +492,9 @@ def weekly_odds_rows(series_id, seasons, mats, hemisphere, current_season, first
     return rows
 
 
-def process_series(series_id: str, daily: pd.DataFrame, hemisphere: str, as_of) -> dict:
-    """All derived rows for one station or cell. `as_of` is today's date (the build date)."""
+def process_series(series_id: str, daily: pd.DataFrame, hemisphere: str, as_of, clim_digits: int | None = None) -> dict:
+    """All derived rows for one station or cell. `as_of` is today's date (the build date). clim_digits rounds the
+    stored normals (cells and the mountain model keep 0.1), before today is read against them."""
     as_of = pd.Timestamp(as_of)
     cur = int(season_of([as_of], hemisphere)[0])
     seasons, mats = to_matrices(daily, hemisphere)
@@ -506,7 +502,10 @@ def process_series(series_id: str, daily: pd.DataFrame, hemisphere: str, as_of) 
         return {}
     sea = season_rows(series_id, seasons, mats, hemisphere, cur)
     clim = climatology_rows(series_id, seasons, mats, hemisphere, cur)
-    now = now_row(series_id, seasons, mats, hemisphere, as_of, sea)
+    if clim_digits is not None and len(clim):
+        for c in ("p10", "p25", "p50", "p75", "p90", "min", "max"):
+            clim[c] = clim[c].round(clim_digits)
+    now = now_row(series_id, seasons, mats, hemisphere, as_of, sea, clim)
     odds = weekly_odds_rows(series_id, seasons, mats, hemisphere, cur)
     return {"season": sea, "climatology": clim, "now": now, "weekly_odds": odds, "seasons": seasons, "mats": mats}
 
@@ -576,3 +575,56 @@ def records_rows(sid, daily: pd.DataFrame, hemisphere="N", qc=True):
         x = d["depth_cm"]
         out += _record_top(sid, "depth", x[_not_spike(x)] if qc else x, hemisphere, min_gap=60)
     return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Today against the normal, from the stored normals. now_row and the daily refresh (pipeline/daily)
+# both use these, so a full refresh and a daily run give the same numbers for the same day.
+# ---------------------------------------------------------------------------------------------
+STALE_DAYS = 14  # no reading in this many days: no "today"
+QUANTILE_KNOTS = (("min", 0.0), ("p10", 10.0), ("p25", 25.0), ("p50", 50.0), ("p75", 75.0), ("p90", 90.0), ("max", 100.0))
+
+
+def latest_day(row: np.ndarray, today: int):
+    """The last dos up to `today` with a value in this season's row, or None when it is more than STALE_DAYS old."""
+    known = np.where(np.isfinite(row[: today + 1]))[0]
+    if len(known) == 0 or today - int(known[-1]) > STALE_DAYS:
+        return None
+    return int(known[-1])
+
+
+def percentile_from_quantiles(value, q) -> float | None:
+    """Where `value` falls among the normal winters, in percent, read off the stored normals q (min, p10, p25, p50,
+    p75, p90, max): linear between neighbouring knots, the middle of their percentiles when the value equals one or
+    more knots, 0 below min and 100 above max. None when the value or a knot is missing."""
+    xs = [q.get(k) for k, _ in QUANTILE_KNOTS]
+    if value is None or not np.isfinite(value) or any(x is None or not np.isfinite(x) for x in xs):
+        return None
+    ps = [p for _, p in QUANTILE_KNOTS]
+    eq = [p for x, p in zip(xs, ps) if x == value]
+    if eq:
+        return (min(eq) + max(eq)) / 2
+    if value < xs[0]:
+        return 0.0
+    if value > xs[-1]:
+        return 100.0
+    for i in range(len(xs) - 1):
+        if xs[i] < value < xs[i + 1]:
+            return ps[i] + (ps[i + 1] - ps[i]) * (value - xs[i]) / (xs[i + 1] - xs[i])
+    return None
+
+
+def vs_normal(value, q, measure: str):
+    """Today's value against its normal q (a mapping with p10..p90, min, max, n_seasons) for measure ('swe' or
+    'depth'): (median, pct_of_median, percentile), each rounded to 0.1, None where there is no normal (the median
+    stands without a value)."""
+    p50 = None if q is None else q.get("p50")
+    if p50 is None or not np.isfinite(p50) or (q.get("n_seasons") or 0) < MIN_CLIM_SEASONS:
+        return None, None, None
+    if value is None or not np.isfinite(value):
+        return round(float(p50), 1), None, None
+    floor = MIN_MEDIAN["swe_mm" if measure.startswith("swe") else "depth_cm"]
+    pct = 100.0 * value / p50 if p50 >= floor else None
+    perc = percentile_from_quantiles(value, q)
+    return (round(float(p50), 1), None if pct is None else round(float(pct), 1),
+            None if perc is None else round(float(perc), 1))
