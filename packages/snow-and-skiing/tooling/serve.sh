@@ -17,17 +17,16 @@ STAGE="$ROOT/.next"
 rm -rf "$STAGE" && mkdir -p "$STAGE" "$FINAL"
 node tooling/published.mjs --files | while read -r f; do mkdir -p "$STAGE/$(dirname "$f")"; cp "$f" "$STAGE/$f"; done
 mkdir -p "$STAGE/data-local/tables"
-: > "$STAGE/tables.malloy"
+sed "s#'data-local/#'$FINAL/data-local/#" tables.local.malloy > "$STAGE/tables.malloy"
 for t in $(node tooling/published.mjs --tables); do
-  line=$(grep -E "^source: ${t}_t is " tables.local.malloy) || { echo "no local twin for $t" >&2; exit 1; }
-  echo "$line" | sed "s#'data-local/#'$FINAL/data-local/#" >> "$STAGE/tables.malloy"
-  rel=$(echo "$line" | sed -E "s#.*'data-local/tables/([^/'*]+).*#\1#")
-  src="$PKG/data-local/tables/$rel"
+  src="$PKG/data-local/tables/$t"
   if [ -d "$src" ]; then
-    mkdir -p "$STAGE/data-local/tables/$rel"
-    for f in "$src"/*.parquet; do ln "$f" "$STAGE/data-local/tables/$rel/$(basename "$f")"; done
+    mkdir -p "$STAGE/data-local/tables/$t"
+    for f in "$src"/*.parquet; do ln "$f" "$STAGE/data-local/tables/$t/$(basename "$f")"; done
+  elif [ -f "$src.parquet" ]; then
+    ln "$src.parquet" "$STAGE/data-local/tables/$t.parquet"
   else
-    ln "$src" "$STAGE/data-local/tables/$rel"
+    echo "no table $t in data-local/tables" >&2; exit 1
   fi
 done
 rsync -a --delete --exclude publisher.json "$STAGE/" "$FINAL/"

@@ -23,6 +23,11 @@ given: DAY_S_FROM :: number is 297
 given: DAY_S_TO :: number is 311
 given: LAST_N :: number is 2025
 given: LAST_S :: number is 2025
+// and the stored rows it compares its tables with: this season in each hemisphere, a day-of-season range at a time
+given: THIS_N :: number is 2026
+given: THIS_S :: number is 2026
+given: PART_FROM :: number is 0
+given: PART_TO :: number is 400
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ski areas: the atlas, search and the fingerprint
@@ -581,3 +586,55 @@ query: daily_last_season is area_curve_t -> {
   select: area_id, season, dos, value
   limit: 100000
 }
+
+// The stored newest version of every key of the daily tables (removed ones included, with built_at), which the daily
+// refresh compares its tables with so a run appends only rows that are new or changed. The curves come a range of
+// days of season at a time (PART_FROM to PART_TO), so no answer reaches the row limit.
+
+#(doc) Daily refresh: this season's stored area curves (THIS_N or THIS_S), days PART_FROM to PART_TO.
+query: daily_stored_area_curve is area_curve_newest -> {
+  where: (season = $THIS_N or season = $THIS_S) and dos >= $PART_FROM and dos <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: this season's stored station curves (THIS_N), days PART_FROM to PART_TO.
+query: daily_stored_station_curve is station_curve_newest -> {
+  where: season = $THIS_N and dos >= $PART_FROM and dos <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: the stored hero station depths of the calendar years this season spans (THIS_N and the next).
+query: daily_stored_hero_daily is hero_daily_newest -> {
+  where: `year` >= $THIS_N and `year` <= $THIS_N + 1 and dos >= $PART_FROM and dos <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: the stored rows of area_now.
+query: daily_stored_area_now is area_now_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of station_card.
+query: daily_stored_station_card is station_card_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of elev_now.
+query: daily_stored_elev_now is elev_now_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of ims_now.
+query: daily_stored_ims_now is ims_now_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of year_clock.
+query: daily_stored_year_clock is year_clock_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of us_area_facts.
+query: daily_stored_us_area_facts is us_area_facts_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of nh_snow_week.
+query: daily_stored_nh_snow_week is nh_snow_week_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of nh_snow_month.
+query: daily_stored_nh_snow_month is nh_snow_month_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of credits.
+query: daily_stored_credits is credits_newest -> { select: *; limit: 100000 }

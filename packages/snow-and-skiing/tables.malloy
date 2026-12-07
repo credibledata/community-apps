@@ -1,29 +1,78 @@
 // The tables the published package reads, in Credible's community database: exactly the tables index.malloy reads.
-// The daily refresh merges rows into the keyed tables in the schema snow_and_skiing; the rest are prefixed
-// snow_and_skiing__. Local tooling reads tables.local.malloy in its place. Written by tooling/gen_tables.sh.
+// The daily refresh appends versions to the keyed tables in the schema snow_and_skiing; each row carries built_at
+// and removed, and the pages read the newest version of each key that is not removed (<name>_t). The rest are
+// prefixed snow_and_skiing__. Local tooling reads tables.local.malloy in its place. Written by tooling/gen_tables.sh.
 source: april1_century_t is community.table('snow_and_skiing__april1_century')
 source: april1_pairs_t is community.table('snow_and_skiing__april1_pairs')
 source: area_analogs_t is community.table('snow_and_skiing__area_analogs')
 source: area_card_t is community.table('snow_and_skiing__area_card')
 source: area_climatology_t is community.table('snow_and_skiing__area_climatology')
-source: area_curve_t is community.table('snow_and_skiing.area_curve')
+source: area_curve_versions is community.table('snow_and_skiing.area_curve')
+source: area_curve_newest is area_curve_versions extend {
+  join_one: newest is area_curve_versions -> { group_by: `area_id`, `season`, `dos`; aggregate: built_at is max(built_at) }
+    on `area_id` = newest.`area_id` and `season` = newest.`season` and `dos` = newest.`dos` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: area_curve_t is area_curve_newest -> { where: not removed; select: `area_id`, `season`, `dos`, `value`, `provisional` }
 source: area_driver_t is community.table('snow_and_skiing__area_driver')
-source: area_now_t is community.table('snow_and_skiing.area_now')
+source: area_now_versions is community.table('snow_and_skiing.area_now')
+source: area_now_newest is area_now_versions extend {
+  join_one: newest is area_now_versions -> { group_by: `area_id`; aggregate: built_at is max(built_at) }
+    on `area_id` = newest.`area_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: area_now_t is area_now_newest -> { where: not removed; select: `area_id`, `snow_source`, `below_lifts`, `station_id`, `station_name`, `station_source`, `station_elev_m`, `distance_km`, `measure`, `unit`, `as_of`, `dos`, `value`, `swe_mm`, `depth_cm`, `median`, `pct_of_median`, `percentile`, `n_seasons`, `last_season_value`, `model_height_m`, `checked_note`, `provisional` }
 source: area_profiles_t is community.table('snow_and_skiing__area_profiles')
 source: area_season_t is community.table('snow_and_skiing__area_season')
 source: area_station_t is community.table('snow_and_skiing__area_station')
 source: area_weekly_odds_t is community.table('snow_and_skiing__area_weekly_odds')
-source: credits_t is community.table('snow_and_skiing.credits')
+source: credits_versions is community.table('snow_and_skiing.credits')
+source: credits_newest is credits_versions extend {
+  join_one: newest is credits_versions -> { group_by: `key`; aggregate: built_at is max(built_at) }
+    on `key` = newest.`key` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: credits_t is credits_newest -> { where: not removed; select: `key`, `source`, `gives`, `licence`, `link`, `attribution`, `through` }
 source: daily_normals_t is community.table('snow_and_skiing__daily_normals')
 source: daily_stations_t is community.table('snow_and_skiing__daily_stations')
-source: elev_now_t is community.table('snow_and_skiing.elev_now')
-source: hero_daily_t is community.table('snow_and_skiing.hero_daily')
-source: ims_now_t is community.table('snow_and_skiing.ims_now')
+source: elev_now_versions is community.table('snow_and_skiing.elev_now')
+source: elev_now_newest is elev_now_versions extend {
+  join_one: newest is elev_now_versions -> { group_by: `station_id`; aggregate: built_at is max(built_at) }
+    on `station_id` = newest.`station_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: elev_now_t is elev_now_newest -> { where: not removed; select: `station_id`, `name`, `source`, `elev_m`, `lat`, `lon`, `ski_region`, `as_of`, `depth_cm`, `swe_mm`, `pct_of_median`, `percentile`, `median`, `n_seasons`, `measure` }
+source: hero_daily_versions is community.table('snow_and_skiing.hero_daily')
+source: hero_daily_newest is hero_daily_versions extend {
+  join_one: newest is hero_daily_versions -> { group_by: `station_id`, `year`, `dos`; aggregate: built_at is max(built_at) }
+    on `station_id` = newest.`station_id` and `year` = newest.`year` and `dos` = newest.`dos` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: hero_daily_t is hero_daily_newest -> { where: not removed; select: `station_id`, `name`, `year`, `dos`, `depth_cm` }
+source: ims_now_versions is community.table('snow_and_skiing.ims_now')
+source: ims_now_newest is ims_now_versions extend {
+  join_one: newest is ims_now_versions -> { group_by: `area_id`; aggregate: built_at is max(built_at) }
+    on `area_id` = newest.`area_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: ims_now_t is ims_now_newest -> { where: not removed; select: `area_id`, `as_of`, `snow_today`, `days_snow`, `days_seen`, `first_snow` }
 source: lift_mix_country_t is community.table('snow_and_skiing__lift_mix_country')
 source: melt_trends_t is community.table('snow_and_skiing__melt_trends')
 source: mountain_gate_t is community.table('snow_and_skiing__mountain_gate')
-source: nh_snow_month_t is community.table('snow_and_skiing.nh_snow_month')
-source: nh_snow_week_t is community.table('snow_and_skiing.nh_snow_week')
+source: nh_snow_month_versions is community.table('snow_and_skiing.nh_snow_month')
+source: nh_snow_month_newest is nh_snow_month_versions extend {
+  join_one: newest is nh_snow_month_versions -> { group_by: `region`, `year`, `month`; aggregate: built_at is max(built_at) }
+    on `region` = newest.`region` and `year` = newest.`year` and `month` = newest.`month` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: nh_snow_month_t is nh_snow_month_newest -> { where: not removed; select: `region`, `year`, `month`, `season`, `extent_km2`, `normal_km2`, `anomaly_km2`, `rank_low`, `rank_high`, `n_seasons` }
+source: nh_snow_week_versions is community.table('snow_and_skiing.nh_snow_week')
+source: nh_snow_week_newest is nh_snow_week_versions extend {
+  join_one: newest is nh_snow_week_versions -> { group_by: `region`, `season`, `week_of_season`; aggregate: built_at is max(built_at) }
+    on `region` = newest.`region` and `season` = newest.`season` and `week_of_season` = newest.`week_of_season` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: nh_snow_week_t is nh_snow_week_newest -> { where: not removed; select: `region`, `season`, `week_of_season`, `week_start`, `week_end`, `map_year`, `map_week`, `extent_km2`, `normal_km2`, `anomaly_km2`, `rank_low`, `rank_high`, `n_seasons` }
 source: notable_runs_t is community.table('snow_and_skiing__notable_runs')
 source: nsaa_season_t is community.table('snow_and_skiing__nsaa_season')
 source: pitch_by_difficulty_t is community.table('snow_and_skiing__pitch_by_difficulty')
@@ -33,11 +82,35 @@ source: region_density_t is community.table('snow_and_skiing__region_density')
 source: region_january_t is community.table('snow_and_skiing__region_january')
 source: slow_start_t is community.table('snow_and_skiing__slow_start')
 source: snowline_decade_t is community.table('snow_and_skiing__snowline_decade')
-source: station_card_t is community.table('snow_and_skiing.station_card')
-source: station_curve_t is community.table('snow_and_skiing.station_curve')
+source: station_card_versions is community.table('snow_and_skiing.station_card')
+source: station_card_newest is station_card_versions extend {
+  join_one: newest is station_card_versions -> { group_by: `station_id`; aggregate: built_at is max(built_at) }
+    on `station_id` = newest.`station_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: station_card_t is station_card_newest -> { where: not removed; select: `station_id`, `source`, `name`, `lat`, `lon`, `elev_m`, `country`, `is_hero`, `hemisphere`, `measure`, `first_date`, `n_norm`, `ski_region`, `hero_order`, `as_of`, `swe_mm`, `depth_cm`, `pct_of_median`, `percentile`, `median`, `now_measure` }
+source: station_curve_versions is community.table('snow_and_skiing.station_curve')
+source: station_curve_newest is station_curve_versions extend {
+  join_one: newest is station_curve_versions -> { group_by: `station_id`, `season`, `dos`; aggregate: built_at is max(built_at) }
+    on `station_id` = newest.`station_id` and `season` = newest.`season` and `dos` = newest.`dos` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: station_curve_t is station_curve_newest -> { where: not removed; select: `station_id`, `season`, `dos`, `value` }
 source: station_fan_t is community.table('snow_and_skiing__station_fan')
 source: storms_of_record_t is community.table('snow_and_skiing__storms_of_record')
-source: us_area_facts_t is community.table('snow_and_skiing.us_area_facts')
+source: us_area_facts_versions is community.table('snow_and_skiing.us_area_facts')
+source: us_area_facts_newest is us_area_facts_versions extend {
+  join_one: newest is us_area_facts_versions -> { group_by: `area_id`; aggregate: built_at is max(built_at) }
+    on `area_id` = newest.`area_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: us_area_facts_t is us_area_facts_newest -> { where: not removed; select: `area_id`, `name`, `status`, `is_lost`, `state`, `state_name`, `us_region`, `nsaa_region`, `lat`, `lon`, `base_m`, `summit_m`, `vertical_m`, `elevation_source`, `run_km`, `n_runs`, `km_novice`, `km_easy`, `km_intermediate`, `km_advanced`, `km_expert`, `km_freeride`, `km_extreme`, `km_unrated`, `steep_share`, `n_lifts`, `lifts_chair`, `lifts_gondola`, `lifts_cable_car`, `lifts_surface`, `lifts_carpet`, `lifts_train`, `lit_km`, `north_share`, `snow_source`, `station_name`, `measure`, `snow_on_dos`, `melt_out_dos`, `peak_median`, `n_norm_seasons`, `season_days_30cm`, `season_days_n`, `below_lifts`, `powder_days`, `powder_seasons`, `percentile_now`, `now_as_of`, `melt_trend`, `trend_seasons` }
 source: us_region_season_t is community.table('snow_and_skiing__us_region_season')
 source: white_christmas_t is community.table('snow_and_skiing__white_christmas')
-source: year_clock_t is community.table('snow_and_skiing.year_clock')
+source: year_clock_versions is community.table('snow_and_skiing.year_clock')
+source: year_clock_newest is year_clock_versions extend {
+  join_one: newest is year_clock_versions -> { group_by: `hemisphere`, `doy`; aggregate: built_at is max(built_at) }
+    on `hemisphere` = newest.`hemisphere` and `doy` = newest.`doy` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: year_clock_t is year_clock_newest -> { where: not removed; select: `hemisphere`, `doy`, `share_ge_30`, `this_share_ge_30`, `n_areas` }

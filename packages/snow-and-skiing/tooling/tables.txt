@@ -1,6 +1,7 @@
 # The tables the named queries in index.malloy read (tooling/gen_tables.sh writes tables.malloy from this list).
-# A key after the name marks a table the daily refresh (pipeline/daily) merges rows into by that key: it lives in
-# the schema snow_and_skiing; the rest load whole by a person, as snow_and_skiing__<name>.
+# A key after the name marks a table the daily refresh (pipeline/daily) appends versions to: it lives in the schema
+# snow_and_skiing, its rows carry built_at and removed, it is stored by that key plus built_at, and the pages read the
+# newest version of each key; the rest load whole by a person, as snow_and_skiing__<name>.
 area_card
 notable_runs
 area_profiles
