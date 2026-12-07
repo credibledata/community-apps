@@ -96,8 +96,9 @@ conversation first, then hunt for the open data that settles it.
    not a topic's core. The builder confirms every license before it fetches, so spend this turn's minutes on
    finding topics across subjects, not on a second check of one. A candidate with no open data that settles it is
    dropped, and named in the pull request description with the reason.
-5. **Rank and write.** Put the person's topics first, then yours, best first by the tests above, the conversation
-   before the data. Write `topics.md` in the shape below.
+5. **Rank and write.** Put the person's topics first, then the section topics, best first by how much the readers
+   in "Interesting, in any subject" would care, then by how much data each has; a claim or a fact check does not
+   move a topic up. The front-page slot, if there is one, goes last. Write `topics.md` in the shape below.
 6. **Publish it** with `publish_package`, which opens the pull request on `studio`: summary "propose topics for
    the week of <date>", description one line per topic, then the candidates you dropped and why, and any feed that
    did not answer. None of the app-building steps in the `app-builder` skill apply: no progress notes, no queued turns,
