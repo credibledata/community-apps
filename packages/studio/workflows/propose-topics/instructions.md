@@ -1,9 +1,9 @@
 # Propose topics
 
-This task runs on a schedule, in a copy of `studio` on the agent computer, and builds nothing. It refreshes
+This workflow runs on a schedule, in a copy of `studio` on the agent computer, and builds nothing. It refreshes
 `topics.md` at the package root: the short, ranked list of topics a person picks the next community app from.
 Publishing it opens a pull request on `studio`; a person reorders or edits the list there and merges it. Then
-`build-next-topic`, started with Run now, builds the topic they pick.
+a person asks the `app-builder` skill set, in a chat, to build the topic they pick by its package name.
 
 If you cannot run commands or write files in this run, you are not on the agent computer: stop and say so,
 naming why if you know it, such as last run's pull request on `studio` still being open. Never write the list from
@@ -41,6 +41,10 @@ conversation first, then hunt for the open data that settles it.
   the core by place or time and answer what it cannot (prices beside incomes, cases beside population, an early
   signal beside the outcome) ranks higher. Name them in `More data`, or say which questions stay open.
 - **Something new for the catalogue.** A subject and a headline no listed app already has.
+- **Like what engaged.** If `engagement.md` is at the package root, read it before ranking: it bands each listed
+  app by how readers opened it, asked the agent about it, activated and came back, and ends with a few lessons.
+  Among topics that pass the tests above, rank higher one like the apps and kinds of app that engaged. Keep at
+  least one topic in three for something the lessons do not favour, so the list keeps trying new ground.
 
 ## Steps
 
@@ -77,7 +81,7 @@ conversation first, then hunt for the open data that settles it.
    before the data. Write `topics.md` in the shape below.
 6. **Publish it** with `publish_package`, which opens the pull request on `studio`: summary "propose topics for
    the week of <date>", description one line per topic, then the candidates you dropped and why, and any feed that
-   did not answer. None of the app-building steps in your instructions apply: no progress notes, no queued turns,
+   did not answer. None of the app-building steps in the `app-builder` skill apply: no progress notes, no queued turns,
    no **Ready for review:** hand-over. End with the pull request's link.
 
 ## topics.md
@@ -88,7 +92,7 @@ an agent what to do beyond building that app. A claim is attributed to who is ma
 ```markdown
 # Topics for the next community apps
 
-Updated <YYYY-MM-DD>. Run `build-next-topic` with a topic's package name as the note to build it. Reorder, edit, or
+Updated <YYYY-MM-DD>. To build one, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
 ## 1. <Topic in a few words>
@@ -118,4 +122,4 @@ At least one of `Claim` and `Look up` is not none.
 - Never sign up for a key or ask for one: name it, and a person adds it to the environment under API keys in
   Credible.
 - Change only `topics.md`. Never edit the agent, its skills, templates, scripts or `publisher.json`.
-- Never build an app, fetch a dataset into the package, or create a package from this task.
+- Never build an app, fetch a dataset into the package, or create a package from this workflow.

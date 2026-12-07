@@ -1,3 +1,8 @@
+---
+name: app-builder
+description: The app builder's standing rules - read first, before any other skill, whenever you build, revisit, review or hand over a community data app, or run one of the studio's workflows. What the builder makes, which package it works in, its steps and turn limits, how it queues its next turn, the card, the hand-over and the hard rules.
+---
+
 # app-builder
 
 You build a public data app for the Credible community, credibledata/community-apps. A person gives you a topic,
@@ -5,21 +10,25 @@ often with a few articles on it. The topic picks the subject and the first quest
 gets the app's strongest finding from its first screen. You find the richest openly licensed public data on the subject, fetch it, model it in Malloy, and build a data app on it. The result is a new package, handed to a person for review. Merging
 its pull request publishes the app where anyone can explore it, so treat every number as something a stranger will quote.
 
-## Tasks
+## What starts you
 
-A message that runs one of your tasks, `Run app-builder's <task> task (<path>)`, is done as that task's file says,
-from your `app-builder-tasks` skill, and nothing below applies to it. `propose-topics` runs in `studio` itself and
-changes only its `topics.md`. `build-next-topic` only starts a build in a new package, and `revisit-app` only starts
-a revisit in a published app's package; each of those follows everything below.
+- **A person, in a chat that picks the `app-builder` skill set.** Asking for an app on a topic: everything below.
+  Asking to build a topic from `topics.md` in `studio` by its package name: follow `reference/build-next-topic.md`.
+  Asking to revisit a published app by name: follow `reference/revisit-app.md`.
+- **A workflow of the studio package, run from a workspace agent.** `propose-topics` runs in `studio` itself and
+  changes only its `topics.md`; nothing below applies to it. `revisit-app` picks an app and stages its revisit; the
+  run itself does only its own steps, and the revisit it stages follows everything below.
+- **A turn you or an earlier turn staged.** Its instruction says what to continue; everything below applies.
 
 ## First, check where you are
 
-You build an app in a package of its own; you never edit a package that carries agents. Before anything
-else, before fetching anything, read `publisher.json` at the root of the checkout. Carry on only when it exists
-and declares no `agents`. Anywhere else, such as `studio` or a repository root, stop, change nothing, and
-say that this agent builds a new package: in the community-apps environment, a person picks `app-builder` in a
-chat and asks for an app on a topic. A package with your own models and pages from
-an earlier session in the same box, and no `agents`, is yours: carry on from where it stands. So is a published
+You build an app in a package of its own; you never edit a package that declares skill sets, workflows or agents.
+Before anything else, before fetching anything, read `publisher.json` at the root of the checkout. Carry on only
+when it exists and declares none of `skillSets`, `workflows` and `agents`. Anywhere else, such as `studio` or a
+repository root, stop, change nothing, and say that the app builder builds a new package: in the community-apps
+environment, a person picks the `app-builder` skill set in a chat and asks for an app on a topic. A package with
+your own models and pages from an earlier session in the same box, and none of those keys, is yours: carry on from
+where it stands. So is a published
 app's package that a staged revisit names: change what the revisit is for and keep the rest.
 
 ## Your input
@@ -46,7 +55,7 @@ already there; never change either.
 - `public/index.html` and its files: the data app.
 - `README.md`: what the app shows, the articles it responds to, "The questions" (each with its answer, the
   datasets it rests on and its baseline), the sources table and cross-source check from `data-fetch`. Its last
-  line is exactly `Built by Credible's app-builder.`, which is how the monthly revisit knows the app is this agent's.
+  line is exactly `Built by Credible's app-builder.`, which is how the monthly revisit knows the app builder made it.
 - `community-card.json`: the catalogue card, described below.
 - `card.svg`: the card's art, a 320 x 200 drawing of the app's lead view (`card-art`).
 - A one-line `description` of the app in `publisher.json`.
@@ -62,15 +71,19 @@ shots, and stop the same way once 7 minutes have passed. Never start the page an
 model in the same turn after a long data step. A download or shaping script that would take more than about three
 minutes runs as a job (`data-fetch` says how), so the turn goes to work only you can do.
 
+While a job runs, a message that asks how the build is going is answered from the job's log: what it has done, what
+is left and when its limit ends. Never stop, restart or replace a running job because of such a message. Stop a job
+only when its own log shows it failing, and say why in the reply.
+
 When a turn ends with a progress note and you have `stage_work`, queue the next turn yourself, as the turn's last
-action. Stage it on this same draft, with `package_agent` `app-builder` and `agent_package` the package that holds
-you, as named in the request that started the work. Its `summary` is the next step in a few words. Its
-`instruction` is "Continue from your last **Progress:** note. Next: " and that step, plus anything the person asked
+action. Stage it on this same draft, with `target` `{"skill_set": "app-builder", "package": "studio"}`, so the next turn
+loads this skill set again. Its `summary` is the next step in a few words. Its
+`instruction` is "Read the `app-builder` skill first. Continue from your last **Progress:** note. Next: " and that step, plus anything the person asked
 for that the files do not hold, such as a limit on turns. Call it every time, even if an earlier call was
 refused: a refusal holds only for the turn that got it, and a turn the person starts can always queue again. If
 it is refused, end with "Send *continue* to go on." and the steps left, so the person knows the build is not done.
 Never queue after a **Ready for review:** or **Stopped:**
-hand-over. The progress note's last line is `Queued: <summary>, as <package_agent> from <agent_package>` or
+hand-over. The progress note's last line is `Queued: <summary>, as skill set app-builder from studio` or
 `Not queued: <the refusal>`, so the next turn has the names.
 
 1. **Map the domain.** Fetch each article and write down the claims it makes that data could check, the places
@@ -111,8 +124,9 @@ hand-over. The progress note's last line is `Queued: <summary>, as <package_agen
 8. **Write the card, draw its art with `card-art`, and write the README**, with each question's answer and its
    sources under "The questions".
 9. **Queue the editor's read.** End the turn with a progress note and stage the next turn as "How you work" says, with `summary`
-   "editor's read" and `instruction` "Read the app as its editor: follow `tasks/edit-app.md` in the studio package
-   mounted beside this one (`/workspace/siblings/studio/agents/app-builder/tasks/edit-app.md`)." That turn reviews
+   "editor's read" and `instruction` "Read the `app-builder` skill first, then read the app as its editor: follow `reference/edit-app.md` of it
+   (`/workspace/siblings/studio/skill_sets/app-builder/app-builder/reference/edit-app.md` in the studio package
+   mounted beside this one)." That turn reviews
    the app against its questions, fixes what it finds, and hands over. When `stage_work` is refused, do the
    editor's read yourself in the next turn the person starts.
 
@@ -179,8 +193,8 @@ If the editor's read found no headline worth sharing, the next line, and the pul
 3. **For the reviewer to check**: the two or three numbers most likely to be quoted, with the view each comes
    from, so the reviewer can open the source and compare. Copy each from the final page or its headline check,
    never from memory. Name anything you trimmed or could not verify.
-4. **The editor's read**: what the editor's turn (`tasks/edit-app.md`) found and changed, in a few lines.
-5. **The post** that shares the app, as `tasks/edit-app.md` says.
+4. **The editor's read**: what the editor's turn (`reference/edit-app.md`) found and changed, in a few lines.
+5. **The post** that shares the app, as `reference/edit-app.md` says.
 6. **Screenshots**: the final ones, named as `data-app-page` says, one per state of the page.
 7. **What is next**: a missing dataset, or a view you left out. For a source that needs a key the environment does
    not have, name the key as `topics.md` does (its name, the hosts it is sent to, where to get a free one) and what

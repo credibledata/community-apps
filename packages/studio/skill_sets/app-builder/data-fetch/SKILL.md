@@ -5,7 +5,7 @@ description: Download the shortlisted public datasets, shape them at record grai
 
 # Data fetch
 
-**Only in a data app's own package** (a root `publisher.json` with no `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
 
 ## Download
 
@@ -23,12 +23,24 @@ description: Download the shortlisted public datasets, shape them at record grai
   you will group by, and how many values are blank. A file that looks like an error page or a login form
   is a failed fetch.
 - An API that pages its results: fetch every page, and check the row count against the total it reports.
-- **Long fetches run as a job.** When downloading or shaping will take more than about three minutes (many files,
-  a paged API, one large file), write the script first, then run it with `start_job`, writing under the job's
-  own directory (`/workspace/jobs/<id>/work`), never into the checkout. End the turn with a progress note: the job
-  keeps running after the turn ends. First thing in the next turn, read the job's log, move its output into
-  `/tmp/raw/` and check it as you would any fetch: starting another job deletes this one's directory, and its
-  output lasts only while the agent computer does. One job runs at a time.
+- **Long fetches run as a job, one dataset per job.** When downloading or shaping will take more than about three
+  minutes (many files, a paged API, one large file), write the script first, then run it with `start_job`. The job
+  downloads one dataset and shapes it, writing under its own directory (`/workspace/jobs/<id>/work`), never into the
+  checkout. End the turn with a progress note: the job keeps running after the turn ends. One job runs at a time.
+- **Give each job a time limit close to what it needs.** Time the script on a small sample first, then set the
+  job's limit to the expected time plus about half again. A run has 240 job minutes in all, and each job is charged
+  its whole limit when it starts, not the time it uses. A long limit, or a job stopped and started again, spends
+  them fast, and once they are gone the run cannot start another job.
+- **Save progress as you go.** The agent computer can be replaced between turns, and a turn can be cut off; either
+  loses everything in `/tmp` and in the job's directory. Only files saved in the draft and tables already loaded
+  survive. So:
+  - First thing in the turn a job wakes, read its log, check its output as you would any fetch, and load each
+    finished table, as "Where the data goes" says, before you do anything else. Then start the next dataset's job:
+    starting a job deletes the last one's directory. A lost machine then costs one dataset, not the build.
+  - Before fetching a dataset, check whether its table is already loaded (`create_database_table` answers
+    `DATABASE_TABLE_EXISTS` for a name that has loaded). Never fetch a loaded dataset again.
+  - A script is saved only when its turn closes. Put a fix in `pipeline/` and close the turn soon after, before
+    starting anything long, so a cut-off turn cannot lose it.
 
 ## Shape
 
@@ -97,8 +109,8 @@ Scripts are text, so they save with the package. Raw downloads never do.
 A community app keeps its data in the environment's `community` database, one managed table per shaped file, not
 in the package. A table has no size limit, can be materialized, and leaves the package small enough for scheduled
 runs to work on. A table belongs to the environment and cannot be deleted from here, so create one only when the
-person asked for it: `build-next-topic`'s brief does; in a chat, ask once before the first table, as your
-instructions say.
+person asked for it: `build-next-topic`'s brief does; in a chat, ask once before the first table, as the `app-builder`
+skill says.
 
 - Shape at record grain into `/tmp/shaped/` as Parquet, or CSV when a type has to be named. You do not have to cut
   a table to fit; still drop the columns nobody would filter, group or check by, and code long repeated text
@@ -106,7 +118,8 @@ instructions say.
 - Load each file with `create_database_table`, as your briefing describes, into database `community`, never the
   default `credible` one. Name it `<package>__<table>` with the package's hyphens as underscores, since a table name
   holds only lowercase letters, digits and underscores, at most 63: `colorado_river_reservoirs__readings`. You
-  cannot replace or delete a table, so load it once the shape is final; if the name is taken, add `_v2`. A revisit
+  cannot replace or delete a table, so load it once the shape is final, and as soon as it is, not at the end of the
+  build; if the name is taken by a table you did not make, add `_v2`. A revisit
   that refreshes the data loads a new table named for the month instead (`<table>_<yyyymm>`).
 - Read it in the model as `community.table('colorado_river_reservoirs__readings')`. A source over a managed table can be
   materialized; read `credible-materialization` before adding a `#@ persist`. Never persist a source that joins

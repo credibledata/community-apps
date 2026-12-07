@@ -1,5 +1,5 @@
 /* global d3, topojson */
-// The chart module every app copies; agents/data-app-skills/data-app-explorer/reference/charts.md documents it.
+// The chart module every app copies; skill_sets/app-builder/data-app-explorer/reference/charts.md documents it.
 // The app's charts, drawn with d3 into SVG. Colours are token names from the stylesheet ('--accent', '--c2'), so the
 // look carries through. Every chart that stands for something can be clicked (onPick) and says what it is on hover.
 
