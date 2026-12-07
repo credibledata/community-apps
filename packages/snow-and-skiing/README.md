@@ -10,7 +10,9 @@ query reads a page-shaped table.
 ## What publishes
 
 `publisher.json`, `index.malloy`, `tables.malloy` (the tables in the `community` database: the daily tables in the
-schema `snow_and_skiing`, the rest prefixed `snow_and_skiing__`) and `public/` (the built app). Everything else is local tooling and stays out (`.credignore`).
+schema `snow_and_skiing`, the rest prefixed `snow_and_skiing__`), `public/` (the built app), and the daily-refresh
+workflow: `workflows/daily-refresh/` and its skill set `skill_sets/refresh/`, which carries its own copy of the daily
+pipeline. Everything else is local tooling and stays out (`.credignore`).
 
 ## Load the tables (before a merge)
 
@@ -27,6 +29,29 @@ can merge rows into them; the rest load whole:
 
 `CRED` is the CLI with table commands pointed at community / community-apps on production (default
 `npx -y @credibledata/cred-cli@0.0.113`).
+
+## Two ways the tables refresh
+
+**A person's full refresh, yearly or as needed.** `tooling/refresh.sh`, then `tooling/load_tables.sh` (above). It
+builds every table from full history and replaces each one whole. It is the only path that changes the normals, the
+analogs and the tables that are not daily, and the only one that removes rows.
+
+**The `daily-refresh` workflow, on Credible's agent computer.** A run checks first and spends nothing if a check
+fails: Python, uv, the DuckDB CLI, disk, a `daily_*` query on the computer's own Publisher, and egress to every source.
+It then starts a job, `skill_sets/refresh/snow-refresh/assets/box/daily_job.sh`, with a 60-minute deadline (a cold run
+takes about 9 minutes). The job installs Python 3.12 and the pinned libraries, runs `pipeline/daily/run.py` for the
+day, checks every file's key and writes a load plan. The run merges each daily table into `community` as
+`snow_and_skiing.<name>` by its key, `area_now` last, because the app dates itself from it. A failed job loads
+nothing, and a failed merge stops the loads after it. What it cannot do:
+
+- A merge never deletes. An area or station that leaves the set keeps its last rows until a person's refresh.
+- The normals, the analogs and every table that is not daily change only with a person's refresh.
+- The first keyed load of each table (`tooling/load_tables.sh first`) and the schedule are a person's. A run never
+  replaces or deletes a table.
+
+The skill set carries a copy of exactly the pipeline files the job runs. `python3 -I tooling/skill_assets.py` copies
+them, and `tooling/daily_check.py` fails while the copy differs from `pipeline/`, so after a change to the daily
+pipeline copy it and rerun the gate before publishing.
 
 ## The daily refresh
 
