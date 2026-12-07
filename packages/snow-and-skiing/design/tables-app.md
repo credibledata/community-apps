@@ -112,13 +112,15 @@ global builder's files join in on the next build. Units as the contract: cm dept
 ## The daily tables
 
 pipeline/daily (run.py) rebuilds this winter's rows of these tables each day, from this season's readings and the
-published tables read back through the package's daily_* named queries, and writes one Parquet per table and a
-manifest; a merge by key replaces those rows, so each row carries every column. Keys: area_now (area_id), area_curve
+published tables read back through the package's daily_* named queries, compares them with the newest stored version
+of each key (daily_stored_*) and appends only the rows that are new or changed, and a row with removed true for a key
+that left the table, each stamped with the run's built_at and carrying every column. A stored table is keyed by its
+key plus built_at, and the pages read the newest version of each key that is not removed (tables.malloy's <name>_t).
+Keys: area_now (area_id), area_curve
 (area_id, season, dos), station_curve (station_id, season, dos), station_card (station_id), elev_now (station_id),
 hero_daily (station_id, year, dos), ims_now (area_id), year_clock (hemisphere, doy), us_area_facts (area_id),
-nh_snow_week (region, season, week_of_season), nh_snow_month (region, year, month), credits (key). A merge never
-deletes: an area or station that stops reporting keeps its last row until a person's full refresh replaces the
-table. area_season, us_region_season and area_analogs change only with a person's full refresh.
+nh_snow_week (region, season, week_of_season), nh_snow_month (region, year, month), credits (key). A run never
+changes a stored row; a person's full refresh replaces each table with one version per key. area_season, us_region_season and area_analogs change only with a person's full refresh.
 
 ## US resorts page
 

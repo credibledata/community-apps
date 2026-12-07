@@ -17,14 +17,15 @@ pipeline. Everything else is local tooling and stays out (`.credignore`).
 ## Load the tables (before a merge)
 
 Merging publishes the package, and every named query reads the `community` database, so the 40 tables load first,
-by a person. The twelve daily tables (`tooling/tables.txt` lists each with its key) load keyed, so the daily refresh
-can merge rows into them; the rest load whole:
+by a person. The twelve daily tables (`tooling/tables.txt` lists each with its key) load keyed, each row stamped with
+`built_at` (the full refresh's day) and `removed` false, so the daily refresh can append versions to them; the rest
+load whole:
 
 1. `tooling/refresh.sh` (or a recent run of it) so `data-local/tables` holds the gated tables.
 2. `tooling/load_tables.sh plan`: writes the files and lists each table, its rows and size; loads nothing.
 3. `tooling/load_tables.sh first` the first time (it skips a table already loaded with the same rows), or
-   `tooling/load_tables.sh refresh` after a later refresh (it refuses a table that would lose more than a tenth of
-   its rows).
+   `tooling/load_tables.sh refresh` after a later refresh (it refuses a whole table that would lose more than a
+   tenth of its rows; a keyed table is replaced too, which drops the versions the daily refresh appended).
 4. `tooling/load_tables.sh verify`: each table's rows on Credible against the files.
 
 `CRED` is the CLI with table commands pointed at community / community-apps on production (default
@@ -33,18 +34,23 @@ can merge rows into them; the rest load whole:
 ## Two ways the tables refresh
 
 **A person's full refresh, yearly or as needed.** `tooling/refresh.sh`, then `tooling/load_tables.sh` (above). It
-builds every table from full history and replaces each one whole. It is the only path that changes the normals, the
-analogs and the tables that are not daily, and the only one that removes rows.
+builds every table from full history and replaces each one whole, so each daily table is back to one row per key. It
+is the only path that changes the normals, the analogs and the tables that are not daily, and the only one that
+deletes stored rows.
 
 **The `daily-refresh` workflow, on Credible's agent computer.** A run checks first and spends nothing if a check
 fails: Python, uv, the DuckDB CLI, disk, a `daily_*` query on the computer's own Publisher, and egress to every source.
 It then starts a job, `skill_sets/refresh/snow-refresh/assets/box/daily_job.sh`, with a 60-minute deadline (a cold run
 takes about 9 minutes). The job installs Python 3.12 and the pinned libraries, runs `pipeline/daily/run.py` for the
-day, checks every file's key and writes a load plan. The run merges each daily table into `community` as
-`snow_and_skiing.<name>` by its key, `area_now` last, because the app dates itself from it. A failed job loads
-nothing, and a failed merge stops the loads after it. What it cannot do:
+day, compares each table with the newest stored version of every key and writes only the rows to add: new or changed
+rows, and a row with `removed` true for a key that left the table, all stamped with the run's `built_at`. It checks
+every file and writes a load plan. The run appends each file to `community` as `snow_and_skiing.<name>`, `area_now`
+last, because the app dates itself from it. Every row has a key no stored row has (the table's key and `built_at`),
+so no stored row ever changes, and the pages read the newest version of each key that is not removed. A failed job
+loads nothing, and a failed or refused load stops the loads after it. A rerun of a day adds only what changed since
+the last run; a run for a day before the stored one is refused. What it cannot do:
 
-- A merge never deletes. An area or station that leaves the set keeps its last rows until a person's refresh.
+- Change or delete a stored row. Each run adds rows; a person's refresh compacts.
 - The normals, the analogs and every table that is not daily change only with a person's refresh.
 - The first keyed load of each table (`tooling/load_tables.sh first`) and the schedule are a person's. A run never
   replaces or deletes a table.
@@ -57,10 +63,12 @@ pipeline copy it and rerun the gate before publishing.
 
 `pipeline/daily/run.py OUT` rebuilds this winter's rows of the daily tables in a tree whose `data-local` starts empty:
 it reads the published tables back through a Publisher (`SNOWLINE_PUBLISHER`, `SNOWLINE_ENVIRONMENT`), fetches this
-season from the public sources with the full refresh's own fetchers, and writes one Parquet per table and
-`manifest.json` (table, key, file, rows) into OUT. A failed step writes nothing. `SNOWLINE_TODAY` pins the day.
-`tooling/daily_check.py FULL_TABLES OUT` is its equality gate: every daily table's rows for this winter against a
-full refresh for the same day (`tooling/refresh.sh --no-write`), key by key and column by column. The person's full
+season from the public sources with the full refresh's own fetchers, builds the day's tables into `OUT/built` and
+writes the rows to add, one Parquet per table that changed, and `manifest.json` into OUT. A failed step writes
+nothing. `SNOWLINE_TODAY` pins the day. `tooling/daily_check.py FULL_TABLES OUT` is its equality gate: every daily
+table's rows for this winter against a full refresh for the same day (`tooling/refresh.sh --no-write`), key by key
+and column by column. `tooling/append_check.py` checks the appends: `rows` that a run's files add only keys a store
+does not hold, `view` that the pages' reading of a store of versions equals a full refresh. The person's full
 refresh stays the yearly path: it builds every table from full history, the normals and analogs included.
 
 ## Local work

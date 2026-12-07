@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # Load the app's tables into Credible's managed database, by a person, into the `community` database of the
 # community-apps environment: every table tables.malloy names. A table tooling/tables.txt lists with a key is one the
-# daily refresh merges rows into: it loads keyed, as snow_and_skiing.<table>; the rest load whole, as
-# snow_and_skiing__<table>. The files are data-local/tables as the last tooling/refresh.sh wrote it (a table kept as a
-# folder of Parquet files is first joined into one file under data-local/work/load). Merging the package publishes
-# it, and every named query reads these tables, so they load before the merge.
+# daily refresh appends rows to: it loads keyed, as snow_and_skiing.<table>, each row stamped with built_at (00:00 UTC
+# of the day the full refresh wrote data-local/tables/area_now.parquet) and removed false, by its key plus built_at;
+# the rest load whole, as snow_and_skiing__<table>. The files are data-local/tables as the last tooling/refresh.sh
+# wrote it (a table kept as a folder of Parquet files is first joined into one file under data-local/work/load).
+# Merging the package publishes it, and every named query reads these tables, so they load before the merge.
 #
 #   tooling/load_tables.sh plan      # write the files and print the order, rows and sizes; loads nothing
 #   tooling/load_tables.sh first     # the first load: makes each table (a keyed one with its key); skips a table
 #                                    # already READY with these rows
 #   tooling/load_tables.sh refresh   # after a refresh: replaces each table's rows, keyed ones too (a replace deletes
-#                                    # the rows the file lacks); refuses one that would lose more than a tenth
-#   tooling/load_tables.sh verify    # each table's rows on Credible against the files
+#                                    # the rows the file lacks, so it also drops every version the daily refresh
+#                                    # appended: one row per key is left); refuses a whole table that would lose more
+#                                    # than a tenth (a keyed one holds those versions, so its count is no floor)
+#   tooling/load_tables.sh verify    # each table's rows on Credible against the files (a keyed table matches only
+#                                    # until the daily refresh first appends to it)
 #
 # CRED is the CLI with table commands, already pointed at community / community-apps on production; the default is
 # `npx -y @credibledata/cred-cli@0.0.113`. Every mode refuses while an area_* table holds snow_source 'era5' (the
@@ -34,12 +38,18 @@ for f in data-local/tables/area_*.parquet; do
   fi
 done
 
+# the keyed tables' built_at: the full refresh's day, so every daily run after it is newer
+BUILT_AT="$(date -u -r data-local/tables/area_now.parquet +%F) 00:00:00"
+
 # table, file, rows, bytes, key (- for a whole table), in load order (by name: no page reads its date from one table)
 mkdir -p "$OUT"
 PLAN=""
 for t in $(node tooling/published.mjs --tables); do
   f="$OUT/$t.parquet"
-  if [ -d "data-local/tables/$t" ]; then
+  key=$(awk -v t="$t" '$1 == t {print $2}' tooling/tables.txt)
+  if [ -n "$key" ] && [ -f "data-local/tables/$t.parquet" ]; then
+    duckdb -c "COPY (SELECT *, TIMESTAMP '$BUILT_AT' AS built_at, false AS removed FROM 'data-local/tables/$t.parquet') TO '$f' (FORMAT parquet)" >/dev/null
+  elif [ -d "data-local/tables/$t" ]; then
     duckdb -c "COPY (SELECT * FROM read_parquet('data-local/tables/$t/*.parquet', union_by_name=true)) TO '$f' (FORMAT parquet)" >/dev/null
   elif [ -f "data-local/tables/$t.parquet" ]; then
     rm -f "$f"; cp -c "data-local/tables/$t.parquet" "$f"   # an APFS clone: no extra disk
@@ -47,12 +57,12 @@ for t in $(node tooling/published.mjs --tables); do
     echo "STOP   $t is named in tables.malloy but missing in data-local/tables" >&2; exit 1
   fi
   rows=$(duckdb -noheader -list -c "SELECT count(*) FROM '$f'")
-  key=$(awk -v t="$t" '$1 == t {print $2}' tooling/tables.txt)
-  # a keyed table's merges replace rows by key, so its first load needs every key present and once
+  # the pages read one version per key, so a keyed table loads with every key present and once
   if [ -n "$key" ] && [ "$(duckdb -noheader -list -c "SELECT count(*) - count(DISTINCT ($key)) + count(*) FILTER (WHERE ${key//,/ IS NULL OR } IS NULL) FROM '$f'")" != 0 ]; then
     echo "STOP   $t has rows with a repeated or null key ($key): rerun tooling/refresh.sh" >&2; exit 1
   fi
-  PLAN="$PLAN$t $f $rows $(stat -f %z "$f") ${key:--}
+  lk=-; [ -n "$key" ] && lk="$key,built_at"
+  PLAN="$PLAN$t $f $rows $(stat -f %z "$f") $lk
 "
 done
 
@@ -77,7 +87,7 @@ while read -r t f rows bytes key; do
     refresh)
       have=$(live_rows "$name")
       if [ -z "$have" ] || [ "$have" = "NOT_READY" ]; then echo "STOP   $name is not READY on Credible; load it with 'first'." >&2; exit 1; fi
-      if [ "$rows" -lt $((have * 9 / 10)) ] && [ "${ALLOW_SHRINK:-0}" != "1" ]; then echo "STOP   $name would fall from $have to $rows rows (ALLOW_SHRINK=1 to allow)." >&2; exit 1; fi
+      if [ "$key" = "-" ] && [ "$rows" -lt $((have * 9 / 10)) ] && [ "${ALLOW_SHRINK:-0}" != "1" ]; then echo "STOP   $name would fall from $have to $rows rows (ALLOW_SHRINK=1 to allow)." >&2; exit 1; fi
       echo "replace $name ($have -> $rows rows)"
       if [ "$key" = "-" ]; then $CRED add table "$DB" "$f" --name "$name" --replace </dev/null
       else $CRED add load "$DB" "$name" "$f" --mode replace </dev/null; fi ;;
