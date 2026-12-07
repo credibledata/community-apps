@@ -1,6 +1,7 @@
 // The published file set (the package minus .credignore) and the load list (the tables tables.malloy names).
 //   node tooling/published.mjs --files    one published path per line
-//   node tooling/published.mjs --tables   one table name per line (without the snow_and_skiing__ prefix)
+//   node tooling/published.mjs --tables   one table name per line (without the snow_and_skiing__ prefix or the
+//                                         snow_and_skiing. schema of a keyed table)
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,7 +33,7 @@ export async function publishedFiles(pkg = PKG) {
 
 export async function loadList(pkg = PKG) {
   const t = await readFile(path.join(pkg, "tables.malloy"), "utf8");
-  return [...t.matchAll(/community\.table\('snow_and_skiing__(\w+)'\)/g)].map((m) => m[1]).sort();
+  return [...t.matchAll(/community\.table\('snow_and_skiing(?:__|\.)(\w+)'\)/g)].map((m) => m[1]).sort();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

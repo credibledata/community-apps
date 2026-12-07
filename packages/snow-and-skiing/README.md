@@ -9,13 +9,14 @@ query reads a page-shaped table.
 
 ## What publishes
 
-`publisher.json`, `index.malloy`, `tables.malloy` (the tables in the `community` database, prefixed
-`snow_and_skiing__`) and `public/` (the built app). Everything else is local tooling and stays out (`.credignore`).
+`publisher.json`, `index.malloy`, `tables.malloy` (the tables in the `community` database: the daily tables in the
+schema `snow_and_skiing`, the rest prefixed `snow_and_skiing__`) and `public/` (the built app). Everything else is local tooling and stays out (`.credignore`).
 
 ## Load the tables (before a merge)
 
-Merging publishes the package, and every named query reads the `community` database, so the 38 tables load first,
-by a person:
+Merging publishes the package, and every named query reads the `community` database, so the 40 tables load first,
+by a person. The twelve daily tables (`tooling/tables.txt` lists each with its key) load keyed, so the daily refresh
+can merge rows into them; the rest load whole:
 
 1. `tooling/refresh.sh` (or a recent run of it) so `data-local/tables` holds the gated tables.
 2. `tooling/load_tables.sh plan`: writes the files and lists each table, its rows and size; loads nothing.
@@ -26,6 +27,16 @@ by a person:
 
 `CRED` is the CLI with table commands pointed at community / community-apps on production (default
 `npx -y @credibledata/cred-cli@0.0.113`).
+
+## The daily refresh
+
+`pipeline/daily/run.py OUT` rebuilds this winter's rows of the daily tables in a tree whose `data-local` starts empty:
+it reads the published tables back through a Publisher (`SNOWLINE_PUBLISHER`, `SNOWLINE_ENVIRONMENT`), fetches this
+season from the public sources with the full refresh's own fetchers, and writes one Parquet per table and
+`manifest.json` (table, key, file, rows) into OUT. A failed step writes nothing. `SNOWLINE_TODAY` pins the day.
+`tooling/daily_check.py FULL_TABLES OUT` is its equality gate: every daily table's rows for this winter against a
+full refresh for the same day (`tooling/refresh.sh --no-write`), key by key and column by column. The person's full
+refresh stays the yearly path: it builds every table from full history, the normals and analogs included.
 
 ## Local work
 
