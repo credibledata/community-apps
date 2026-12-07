@@ -15,6 +15,14 @@ given: STATION :: string is 'snotel:766:UT:SNTL'
 given: DOS :: number is 124
 given: PLAN_WEEK :: number is 17
 given: PLAN_MIN_KM :: number is 5
+// the daily refresh's read-back (end of file): the day-of-season window it needs from the normals, in each
+// hemisphere's own calendar, and the season before this one in each
+given: DAY_N_FROM :: number is 113
+given: DAY_N_TO :: number is 127
+given: DAY_S_FROM :: number is 297
+given: DAY_S_TO :: number is 311
+given: LAST_N :: number is 2025
+given: LAST_S :: number is 2025
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ski areas: the atlas, search and the fingerprint
@@ -511,4 +519,65 @@ query: plan_week is area_weekly_odds_t -> {
   where: week_of_season = own_week and ($PLAN_MIN_KM = 0 or a.run_km >= $PLAN_MIN_KM)
   select: area_id, base_pct is round(p_base * 100), powder_pct is round(p_powder * 100), n_seasons_powder
   limit: 6000
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The daily refresh (pipeline/daily/readback.py) reads these back from the published tables: the rows its tables
+// carry forward unchanged, and the normals and last season's values for today's window (DAY_*, LAST_*). No page
+// runs them.
+
+#(doc) Daily refresh: every area's driver series, as the last full refresh chose it.
+query: daily_area_driver is area_driver_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the area fields its fetchers and tables need.
+query: daily_area_card is area_card_t -> {
+  select: area_id, status, is_lost, country, hemisphere, ski_region, lat, lon, base_m, summit_m, mid_m, base_lat, base_lon,
+    mid_lat, mid_lon, era5_cell, full_name
+  limit: 100000
+}
+
+#(doc) Daily refresh: the station cards as the last full refresh wrote them.
+query: daily_station_card is station_card_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: every station whose today it computes, with its main measure.
+query: daily_stations is daily_stations_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the US area facts as the last full refresh wrote them.
+query: daily_us_area_facts is us_area_facts_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the year clock's normal shares.
+query: daily_year_clock is year_clock_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the credits as the last full refresh wrote them.
+query: daily_credits is credits_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the gate's rows, which carry the mountain model's tuned parameters.
+query: daily_mountain_gate is mountain_gate_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: each area's normals in today's window (either hemisphere's calendar).
+query: daily_area_normals is area_climatology_t -> {
+  where: (dos >= $DAY_N_FROM and dos <= $DAY_N_TO) or (dos >= $DAY_S_FROM and dos <= $DAY_S_TO)
+  select: area_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons
+  limit: 100000
+}
+
+#(doc) Daily refresh: each shown station's normals in today's window (stations are all northern).
+query: daily_station_normals is station_fan_t -> {
+  where: dos >= $DAY_N_FROM and dos <= $DAY_N_TO
+  select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons
+  limit: 100000
+}
+
+#(doc) Daily refresh: the other series' normals in today's window.
+query: daily_series_normals is daily_normals_t -> {
+  where: (hemisphere = 'N' and dos >= $DAY_N_FROM and dos <= $DAY_N_TO) or (hemisphere = 'S' and dos >= $DAY_S_FROM and dos <= $DAY_S_TO)
+  select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons
+  limit: 100000
+}
+
+#(doc) Daily refresh: last season's area values in today's window (either hemisphere's calendar and season).
+query: daily_last_season is area_curve_t -> {
+  where: (season = $LAST_N and dos >= $DAY_N_FROM and dos <= $DAY_N_TO) or (season = $LAST_S and dos >= $DAY_S_FROM and dos <= $DAY_S_TO)
+  select: area_id, season, dos, value
+  limit: 100000
 }

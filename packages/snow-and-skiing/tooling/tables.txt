@@ -37,3 +37,6 @@ us_area_facts
 us_region_season
 area_driver
 mountain_gate
+# read back by the daily refresh (pipeline/daily), not by a page
+daily_stations
+daily_normals

@@ -32,7 +32,7 @@ global builder's files join in on the next build. Units as the contract: cm dept
 - Since round F (gate v3, design/mountain-model.md) `tooling/refresh.sh` lays the gated `area_driver` (and the other
   area_* tables) from pipeline/mountain over this one in its staging copy by default, right after the mountain step,
   then rebuilds the app tables that read them: pipeline/app/global.sql (year_clock), us.sql (us_area_facts,
-  us_region_season) and credits. Its write step refuses while any area_* table holds `era5`. snow_source takes five
+  us_region_season), credits and daily.sql. Its write step refuses while any area_* table holds `era5`. snow_source takes five
   values: `station` (below_lifts true where the gate sends an area to a tier 4 station, checked_note "measured below
   the lifts"; station_source `snowgrid` marks GeoSphere's model points, which the app treats as a model), `ua_swe`,
   `mountain_model` (station_id `mtn:<area_id>`, station_elev_m = model_height_m, the area's mid height),
@@ -45,7 +45,9 @@ global builder's files join in on the next build. Units as the contract: cm dept
   p_base_raw (0-1), peak_bias_model, peak_bias_raw (cm), rank_model, rank_raw, areas_model, areas_checked_raw; and on
   every row the rule (rule_version, min_held_out_stations, max_abs_median_peak_bias_cm, max_p_base_error,
   rank_tolerance, max_station_distance_km, min_nearby_stations), the scores over all stations (all_n,
-  all_p_base_model, all_p_base_raw), lapse_c_per_km, tsnow_c, era5_end and gap_end. The About page reads all of it.
+  all_p_base_model, all_p_base_raw), the model's tuned parameters (lapse_c_per_km, tsnow_c, pgrad_per_km, pcap,
+  pmult, ddf_max, ddf_winter_share, rho_max, settle_per_day), era5_end and gap_end. The About page reads it; the daily
+  refresh runs the model with these parameters.
 - `year_clock` (global.sql, after the overlay): per hemisphere and calendar day, the share of operating areas whose
   own gated normal is 30 cm or more (100 mm of snow water), and this season's share; relative-only areas are left
   out, so a hemisphere with no checked area (the south, today) has no rows.
@@ -79,7 +81,9 @@ global builder's files join in on the next build. Units as the contract: cm dept
 - `station_card`, `station_fan`, `station_curve`: for every snow pillow reporting now, every hero and every area
   station: meta and today's value; the climatology for its main measure; daily values for seasons 2025-2026.
   `hero_order` follows the brief's list. `ski_region` from the nearest operating area within 50 km.
-- `elev_now`: stations reporting depth since 26 Nov with a ski region.
+- `elev_now`: stations reporting depth in the last 8 days with a ski region.
+- `ims_now` (ims.sql): per northern area, snow or not on IMS's latest day, days with snow and days seen since 1 Oct,
+  the first day with snow.
 - `slow_start`: copy of `region_early_vs_april`.
 - `storms_of_record`: kind (24h, 3day, depth), place 1-12, each station's rank-1 record with name, source, height.
 - `hero_daily`: depth every day at northern hero stations (this day in history).
@@ -95,6 +99,26 @@ global builder's files join in on the next build. Units as the contract: cm dept
 - `april1_pairs`: 2026 against 1977, 1981, 2015 and 2025 over courses surveyed in both years.
 - `credits`: from `pipeline/app/credits.csv` (filled from the builders' credits) with the date each source's table
   runs through.
+
+## The daily refresh's read-back (daily.sql, after the overlay)
+
+- `daily_stations`: every station whose today the daily refresh computes (station_card's, and every station elev_now
+  can show): station_id, source, name, lat, lon, elev_m, ski_region, measure (the series' main measure over its whole
+  record), on_card, in_elev.
+- `daily_normals`: the normals the daily refresh needs that no app table carries: station_id, measure, dos, p10-p90,
+  min, max, n_seasons, hemisphere (the calendar of dos), for each daily_stations station's main measure missing from
+  station_fan, and for the ERA5-Land cell of every relative-only area.
+
+## The daily tables
+
+pipeline/daily (run.py) rebuilds this winter's rows of these tables each day, from this season's readings and the
+published tables read back through the package's daily_* named queries, and writes one Parquet per table and a
+manifest; a merge by key replaces those rows, so each row carries every column. Keys: area_now (area_id), area_curve
+(area_id, season, dos), station_curve (station_id, season, dos), station_card (station_id), elev_now (station_id),
+hero_daily (station_id, year, dos), ims_now (area_id), year_clock (hemisphere, doy), us_area_facts (area_id),
+nh_snow_week (region, season, week_of_season), nh_snow_month (region, year, month), credits (key). A merge never
+deletes: an area or station that stops reporting keeps its last row until a person's full refresh replaces the
+table. area_season, us_region_season and area_analogs change only with a person's full refresh.
 
 ## US resorts page
 

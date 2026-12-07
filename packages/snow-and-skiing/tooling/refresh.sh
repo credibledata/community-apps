@@ -99,8 +99,8 @@ step mountain       $PY pipeline/mountain/build.py
 if [ "$MOUNTAIN" = 1 ]; then
   # lay the gated area_* tables (and the gate's scores by region) over the clone, then rebuild what reads them:
   # pipeline/app/us.sql (us_area_facts, us_region_season) and global.sql (year_clock) are the app tables built from
-  # area_driver, area_now, area_season, area_climatology or area_curve
-  step mountain_overlay bash -c "cp data-local/work/mountain/candidate/area_*.parquet '$SNOWLINE_TABLES/' && cp data-local/work/mountain/gate_regions.parquet '$SNOWLINE_TABLES/mountain_gate.parquet' && bash pipeline/app/build.sh global us credits"
+  # area_driver, area_now, area_season, area_climatology or area_curve; daily.sql reads the gated drivers
+  step mountain_overlay bash -c "cp data-local/work/mountain/candidate/area_*.parquet '$SNOWLINE_TABLES/' && cp data-local/work/mountain/gate_regions.parquet '$SNOWLINE_TABLES/mountain_gate.parquet' && bash pipeline/app/build.sh global us credits daily"
 fi
 step checks         bash -c "$PY pipeline/global/checks.py && $PY pipeline/na/sanity.py"
 
