@@ -20,6 +20,8 @@
 # Not refreshed here (they change yearly or never): the ski areas (OpenSkiMap, pipeline/ski/run.sh), CanSWE, NOAA
 # normals, the snow-course archive, the NSAA figures, the mountain model's tuning (pipeline/mountain/tune.py).
 set -uo pipefail
+# the daily refresh's dates (pipeline/daily/run.py) would make the fetchers take this season only
+unset SNOWLINE_SEASON_FROM SNOWLINE_S_SEASON_FROM SNOWLINE_GRID_FROM SNOWLINE_SPINUP_FROM SNOWLINE_BUILT_AT
 cd "$(dirname "$0")/.."
 PKG="$(pwd)"
 export PATH="/opt/homebrew/bin:$PATH"

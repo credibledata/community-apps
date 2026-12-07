@@ -12,7 +12,8 @@
 #                                    # already READY with these rows
 #   tooling/load_tables.sh refresh   # after a refresh: replaces each table's rows, keyed ones too (a replace deletes
 #                                    # the rows the file lacks, so it also drops every version the daily refresh
-#                                    # appended: one row per key is left); refuses a whole table that would lose more
+#                                    # appended: one row per key is left, with every stored row deleted and the
+#                                    # bound set to say so); refuses a whole table that would lose more
 #                                    # than a tenth (a keyed one holds those versions, so its count is no floor)
 #   tooling/load_tables.sh verify    # each table's rows on Credible against the files (a keyed table matches only
 #                                    # until the daily refresh first appends to it)
@@ -90,7 +91,9 @@ while read -r t f rows bytes key; do
       if [ "$key" = "-" ] && [ "$rows" -lt $((have * 9 / 10)) ] && [ "${ALLOW_SHRINK:-0}" != "1" ]; then echo "STOP   $name would fall from $have to $rows rows (ALLOW_SHRINK=1 to allow)." >&2; exit 1; fi
       echo "replace $name ($have -> $rows rows)"
       if [ "$key" = "-" ]; then $CRED add table "$DB" "$f" --name "$name" --replace </dev/null
-      else $CRED add load "$DB" "$name" "$f" --mode replace </dev/null; fi ;;
+      # a keyed replace deletes every stored row: each carries an older built_at than the file's, so none matches its
+      # key. The CLI refuses a replace that deletes more than a fifth of the table unless told the bound.
+      else $CRED add load "$DB" "$name" "$f" --mode replace --max-deleted-rows "$have" </dev/null; fi ;;
     verify)
       have=$(live_rows "$name")
       if [ "$have" = "$rows" ]; then echo "ok     $name $rows"; else echo "DIFF   $name: Credible ${have:-missing}, file $rows"; diff=1; fi ;;
