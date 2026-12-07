@@ -9,7 +9,7 @@ Writes under data-local/work/mountain/ (never data-local/tables/):
   area_daily/batch_NN.parquet     area_id, date, season, dos, depth_cm, swe_mm (model, 1990 to the last met day)
   mtn_season, mtn_climatology, mtn_now, mtn_weekly_odds .parquet
   area_class.parquet              area_id, climate_class, perennial
-then gate_apply.py writes area_gate.parquet, candidate/area_*.parquet and score_report.md.
+then gate_apply.py writes area_gate.parquet, gate_regions.parquet and score_report.md.
 Days after ERA5's last day up to the last IFS day (gapfill.py) are driven by ECMWF IFS and marked provisional;
 met_status.json records both dates.
 Usage: build.py [--skip-run] [--no-gap-fill]   (--skip-run: only the gate step; or run gate_apply.py directly)

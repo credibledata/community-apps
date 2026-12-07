@@ -1,4 +1,4 @@
-"""The gate: which snow each model area shows, and the candidate app tables. Re-runnable on its own.
+"""The gate: which snow each model area shows. Re-runnable on its own.
 
 The rule lives in gate_rule.json (version 3, Girish 2026-12-06; version 2 of 2026-12-04 kept in the file):
   A source passes in a gate region when its |median peak bias| is at most max_abs_median_peak_bias_cm and its p_base
@@ -14,18 +14,19 @@ Paths (area_gate.snow_path): mountain_model, era5_checked, station_below_lifts, 
 
 Inputs: station_scores.parquet (tune.py), area_class.parquet and mtn_*.parquet (build.py), the base tables
 (SNOWLINE_TABLES, default data-local/tables) and the app's work file station_main.parquet (SNOWLINE_WORK_APP,
-default data-local/work/app). The app's own pipeline/app/snow_pages.sql is run on a copy-on-write clone of the base
-tables with the gated drivers, so the raw-cell and below-the-lifts paths come out exactly as the app builds them;
-the mountain-model and relative-only rows are laid over the top.
-Writes data-local/work/mountain/: area_gate.parquet, gate_regions.parquet, candidate/area_*.parquet,
-before_after.parquet, score_report.md. Never writes the base tables.
+default data-local/work/app). The model (model/snow_join.malloy and snow_pages.malloy) lays the gate over the pages
+from area_gate and the model's tables, which pipeline/app/inputs.py loads as input tables.
+Writes data-local/work/mountain/: area_gate.parquet, gate_regions.parquet, score_report.md. Never writes the base
+tables.
+
+  gate_apply.py                  decide and write the gate
+  gate_apply.py --report PAGES   before_after.parquet and before_after.md: a few areas as the pages showed them
+                                 (data-local/work/pages, the last write) and as the model builds them now (PAGES)
 """
 from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -137,174 +138,14 @@ def decide_v1(M, tab):
     return a
 
 
-PAGES_DRIVER_SQL = """
-COPY (
-  SELECT d.* REPLACE (
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN 'station' ELSE d.snow_source END AS snow_source,
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN s.station_id ELSE d.station_id END AS station_id,
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN s.name ELSE d.station_name END AS station_name,
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN s.source ELSE d.station_source END AS station_source,
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN s.elev_m ELSE d.station_elev_m END AS station_elev_m,
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN p.distance_km ELSE d.distance_km END AS distance_km,
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN s.measure ELSE d.measure END AS measure,
-      CASE WHEN g.snow_path = 'station_below_lifts' THEN true ELSE d.below_lifts END AS below_lifts)
-  FROM '{B}/area_driver.parquet' d LEFT JOIN '{W}/area_gate.parquet' g USING (area_id)
-  LEFT JOIN '{WA}/station_main.parquet' s ON s.station_id = g.t4_station_id
-  LEFT JOIN '{B}/area_station.parquet' p ON p.area_id = d.area_id AND p.station_id = g.t4_station_id
-) TO '{P}/area_driver.parquet' (FORMAT parquet)
-"""
-
-OVERLAY_SQL = """
-CREATE TEMP TABLE g AS SELECT * FROM '{W}/area_gate.parquet';
-CREATE TEMP TABLE over AS SELECT area_id, snow_path FROM g WHERE snow_path IN ('mountain_model', 'relative_only');
-COPY (
-  SELECT d.* REPLACE (
-      CASE WHEN g.snow_path IN ('mountain_model', 'relative_only', 'era5_checked') THEN g.snow_path ELSE d.snow_source END AS snow_source,
-      CASE WHEN g.snow_path = 'mountain_model' THEN 'mtn:' || d.area_id ELSE d.station_id END AS station_id,
-      CASE WHEN g.snow_path = 'mountain_model' THEN 'Mountain snow model' ELSE d.station_name END AS station_name,
-      CASE WHEN g.snow_path = 'mountain_model' THEN 'mountain_model' ELSE d.station_source END AS station_source,
-      CASE WHEN g.snow_path = 'mountain_model' THEN round(g.model_height_m) ELSE d.station_elev_m END AS station_elev_m),
-    CASE WHEN g.snow_path = 'mountain_model' THEN g.model_height_m END AS model_height_m,
-    g.cell_elev_m, g.climate_class, g.gate_region, g.gate_basis, g.checked_note, g.check_stations
-  FROM '{P}/area_driver.parquet' d LEFT JOIN g USING (area_id)
-) TO '{C}/area_driver.parquet' (FORMAT parquet);
-CREATE TEMP TABLE drv AS SELECT * FROM '{C}/area_driver.parquet';
-
--- area_now: each area's own as_of and a provisional flag (true where the day shown came from the ECMWF IFS gap fill)
-COPY (
-  SELECT o.* REPLACE (dr.snow_source AS snow_source), NULL::DOUBLE AS model_height_m, dr.checked_note, false AS provisional
-  FROM '{P}/area_now.parquet' o JOIN drv dr USING (area_id) WHERE o.area_id NOT IN (SELECT area_id FROM over)
-  UNION ALL BY NAME
-  SELECT d.area_id, d.snow_source, d.below_lifts, d.station_id, d.station_name, d.station_source, d.station_elev_m, d.distance_km,
-    'depth' AS measure, 'cm' AS unit, n.as_of, n.dos::INT AS dos, n.depth_cm AS value, NULL::DOUBLE AS swe_mm, n.depth_cm,
-    n.median, n.pct_of_median, n.percentile, n.n_seasons, n.last_season_value, d.model_height_m, d.checked_note,
-    n.as_of > DATE '{ERA5_END}' AS provisional
-  FROM drv d JOIN '{W}/mtn_now.parquet' n ON n.station_id = 'mtn:' || d.area_id
-  WHERE d.snow_source = 'mountain_model'
-  UNION ALL BY NAME
-  SELECT o.area_id, 'relative_only' AS snow_source, o.below_lifts, o.station_id, o.station_name, o.station_source, o.station_elev_m,
-    o.distance_km, o.measure, o.unit, o.as_of, o.dos, NULL::DOUBLE AS value, NULL::DOUBLE AS swe_mm, NULL::DOUBLE AS depth_cm,
-    NULL::DOUBLE AS median, o.pct_of_median, o.percentile, o.n_seasons, NULL::DOUBLE AS last_season_value,
-    NULL::DOUBLE AS model_height_m, d.checked_note, false AS provisional
-  FROM '{P}/area_now.parquet' o JOIN drv d USING (area_id) WHERE d.snow_source = 'relative_only'
-) TO '{C}/area_now.parquet' (FORMAT parquet);
-
-COPY (
-  SELECT * FROM '{P}/area_climatology.parquet' WHERE area_id NOT IN (SELECT area_id FROM over)
-  UNION ALL BY NAME
-  SELECT d.area_id, 'depth' AS measure, c.dos::INT AS dos, c.p10, c.p25, c.p50, c.p75, c.p90, c.n_seasons, c.min, c.min_season, c.max, c.max_season
-  FROM drv d JOIN '{W}/mtn_climatology.parquet' c ON c.station_id = 'mtn:' || d.area_id AND c.measure = 'depth'
-  WHERE d.snow_source = 'mountain_model'
-  ORDER BY 1, 3
-) TO '{C}/area_climatology.parquet' (FORMAT parquet, ROW_GROUP_SIZE 50000);
-
--- area_curve gains a provisional flag for gap-filled days
-COPY (
-  SELECT *, false AS provisional FROM '{P}/area_curve.parquet' WHERE area_id NOT IN (SELECT area_id FROM over)
-  UNION ALL BY NAME
-  SELECT x.area_id, x.season::INT AS season, x.dos::INT AS dos, x.depth_cm::DOUBLE AS value, x.date > DATE '{ERA5_END}' AS provisional
-  FROM read_parquet('{W}/area_daily/*.parquet') x JOIN drv d USING (area_id)
-  WHERE d.snow_source = 'mountain_model' AND x.season >= year(current_date) - (month(current_date) < 8)::INT - 1
-  -- one row per dos: a leap year's 29 Feb shares 28 Feb's dos and stays only when 28 Feb has no value (seasons.one_per_dos)
-  QUALIFY row_number() OVER (PARTITION BY x.area_id, x.season, x.dos ORDER BY x.depth_cm IS NULL, month(x.date) = 2 AND day(x.date) = 29) = 1
-  ORDER BY 1, 2, 3
-) TO '{C}/area_curve.parquet' (FORMAT parquet);
-
-COPY (
-  SELECT * FROM '{P}/area_season.parquet' WHERE area_id NOT IN (SELECT area_id FROM over)
-  UNION ALL BY NAME
-  SELECT d.area_id, s.season::INT AS season, s.complete, s.snow_on_dos::INT AS on_dos, s.melt_out_dos::INT AS off_dos,
-    s.peak_depth_cm AS peak, s.peak_depth_date::DATE AS peak_date, NULL::DOUBLE AS total_snowfall_cm, NULL::INT AS powder_days,
-    s.days_depth_ge_30 AS base_days
-  FROM drv d JOIN '{W}/mtn_season.parquet' s ON s.station_id = 'mtn:' || d.area_id
-  WHERE d.snow_source = 'mountain_model' AND s.complete
-  ORDER BY 1, 2
-) TO '{C}/area_season.parquet' (FORMAT parquet);
-
-COPY (
-  SELECT * FROM '{P}/area_analogs.parquet' WHERE area_id NOT IN (SELECT area_id FROM over)
-  UNION ALL BY NAME
-  SELECT d.area_id, row_number() OVER (PARTITION BY d.area_id ORDER BY a.rmse) AS rank, a.season, a.rmse, a.peak, a.peak_date, a.melt_out
-  FROM drv d JOIN (SELECT station_id, unnest(analogs, recursive := true) FROM '{W}/mtn_now.parquet') a ON a.station_id = 'mtn:' || d.area_id
-  WHERE d.snow_source = 'mountain_model'
-  UNION ALL BY NAME
-  SELECT o.area_id, o.rank, o.season, NULL AS rmse, NULL AS peak, NULL AS peak_date, NULL AS melt_out
-  FROM '{P}/area_analogs.parquet' o JOIN drv d USING (area_id) WHERE d.snow_source = 'relative_only'
-) TO '{C}/area_analogs.parquet' (FORMAT parquet);
-
-COPY (
-  SELECT o.* REPLACE (
-      CASE WHEN d.snow_source = 'mountain_model' THEN m.p_base_ge_75cm WHEN d.snow_source = 'relative_only' THEN NULL ELSE o.p_base END AS p_base,
-      CASE WHEN d.snow_source = 'mountain_model' THEN m.n_seasons_base WHEN d.snow_source = 'relative_only' THEN NULL ELSE o.n_seasons END AS n_seasons,
-      CASE WHEN d.snow_source = 'mountain_model' THEN m.base_measure WHEN d.snow_source = 'relative_only' THEN NULL ELSE o.base_measure END AS base_measure)
-  FROM '{P}/area_weekly_odds.parquet' o LEFT JOIN drv d USING (area_id)
-  LEFT JOIN '{W}/mtn_weekly_odds.parquet' m ON m.station_id = 'mtn:' || o.area_id AND m.week_of_season = o.week_of_season
-  ORDER BY 1, 2
-) TO '{C}/area_weekly_odds.parquet' (FORMAT parquet);
-"""
-
-
-def ua_vs_normal(con, C: Path):
-    """The UA areas' median, pct_of_median and percentile: the latest day against area_climatology, by the shared
-    seasons.vs_normal (snow_pages.sql leaves them null)."""
-    ua = con.execute(f"""SELECT n.area_id, n.value, c.p10, c.p25, c.p50, c.p75, c.p90, c.min, c.max, c.n_seasons
-        FROM '{C}/area_now.parquet' n LEFT JOIN '{C}/area_climatology.parquet' c ON c.area_id = n.area_id AND c.measure = 'swe' AND c.dos = n.dos
-        WHERE n.snow_source = 'ua_swe'""").df()
-    vals = [SM.S.vs_normal(None if pd.isna(r["value"]) else float(r["value"]), None if pd.isna(r["p50"]) else r, "swe")
-            for r in ua.to_dict("records")]
-    ua["median"], ua["pct_of_median"], ua["percentile"] = [list(v) for v in zip(*vals)] if vals else ([], [], [])
-    con.register("ua_now", ua[["area_id", "median", "pct_of_median", "percentile"]])
-    con.execute(f"""COPY (SELECT n.* REPLACE (CASE WHEN u.area_id IS NULL THEN n.median ELSE u.median END::DOUBLE AS median,
-            CASE WHEN u.area_id IS NULL THEN n.pct_of_median ELSE u.pct_of_median END::DOUBLE AS pct_of_median,
-            CASE WHEN u.area_id IS NULL THEN n.percentile ELSE u.percentile END::DOUBLE AS percentile)
-        FROM '{C}/area_now.parquet' n LEFT JOIN ua_now u USING (area_id)) TO '{C}/area_now.next.parquet' (FORMAT parquet)""")
-    os.replace(C / "area_now.next.parquet", C / "area_now.parquet")
-
-
-def run_sql(con, text):
-    if os.environ.get("SNOWLINE_TODAY"):  # a pinned build day, as pipeline/app/build.sh does
-        text = text.replace("current_date", f"DATE '{os.environ['SNOWLINE_TODAY']}'")
-    for stmt in text.split(";\n"):
-        if stmt.strip():
-            con.execute(stmt)
-
-
-def build_candidates(B: Path, era5_end: str):
-    """Clone the base tables, run the app's snow_pages.sql there with the gated drivers, lay the model over."""
-    import duckdb
-
-    P = W / "pages" / "tables"
-    C = W / "candidate"
-    if P.parent.exists():
-        shutil.rmtree(P.parent)
-    P.parent.mkdir(parents=True)
-    subprocess.run(["cp", "-c", "-R", str(B), str(P)], check=True)  # APFS clone: no extra disk
-    C.mkdir(exist_ok=True)
-    (W / "duckdb_tmp").mkdir(exist_ok=True)
-    con = duckdb.connect()
-    con.execute(f"SET threads=4; SET memory_limit='4GB'; SET temp_directory='{W}/duckdb_tmp'; SET preserve_insertion_order=false")
-    run_sql(con, PAGES_DRIVER_SQL.format(B=B, W=W, WA=WORK_APP, P=P))
-    sql = (SM.PKG / "pipeline" / "app" / "snow_pages.sql").read_text()
-    sql = sql.replace("'data-local/tables/", f"'{P}/").replace("'data-local/work/app/", f"'{WORK_APP}/")
-    run_sql(con, sql)
-    con.close()
-    con = duckdb.connect()  # snow_pages leaves temp tables (drv, ...) behind
-    con.execute(f"SET threads=4; SET memory_limit='4GB'; SET temp_directory='{W}/duckdb_tmp'; SET preserve_insertion_order=false")
-    run_sql(con, OVERLAY_SQL.format(W=W, P=P, C=C, ERA5_END=era5_end))
-    ua_vs_normal(con, C)
-    for f in sorted(C.glob("*.parquet")):
-        log(f"candidate/{f.name}: {con.execute(f'SELECT count(*) FROM {chr(39)}{f}{chr(39)}').fetchone()[0]:,} rows")
-
-
 BEFORE_AFTER = ["Niseko United", "Perisher", "Hakuba Happo One", "Kasprowy Wierch", "Szczyrk Mountain Resort", "Åre", "Thredbo Resort",
                 "Valle Nevado", "The Remarkables Ski Area"]
 
 
-def before_after(B: Path):
+def before_after(B: Path, C: Path):
     import duckdb
 
     con = duckdb.connect()
-    C = W / "candidate"
     rows = []
     for nm in BEFORE_AFTER:
         a = con.execute(f"""SELECT area_id, name, base_m, summit_m, hemisphere FROM '{B}/area_card.parquet'
@@ -385,13 +226,10 @@ def main():
             areas_model=choices["gate_region"].map(out[out["snow_path"] == "mountain_model"]["gate_region"].value_counts()).fillna(0).astype(int),
             areas_checked_raw=choices["gate_region"].map(out[out["snow_path"] == "era5_checked"]["gate_region"].value_counts()).fillna(0).astype(int))
         choices.to_parquet(W / "gate_regions.parquet", index=False)
-    build_candidates(B, era5_end)
     paths = ["mountain_model", "era5_checked", "station_below_lifts", "relative_only"]
     counts = pd.crosstab(out["gate_region"], out["snow_path"]).reindex(columns=paths, fill_value=0)
     counts.insert(0, "areas", counts.sum(axis=1))
     counts = counts.sort_values("areas", ascending=False).reset_index()
-    ba = before_after(B)
-    ba.to_parquet(W / "before_after.parquet", index=False)
     tot = out["snow_path"].value_counts().reindex(paths, fill_value=0)
     extra = [f"## The gate (rule version {rule['version']}, gate_rule.json)", ""]
     if choices is not None:
@@ -404,12 +242,24 @@ def main():
                               "peak_bias_raw", "raw_ok", "checked", "choice"]]), ""]
     extra += [f"Model areas: {len(out)}; " + ", ".join(f"{k} {v}" for k, v in tot.items()) + ".", "",
               md_table(counts), "",
-              "## Before and after (before = data-local/tables as the app reads it now; after = the candidate tables)", "",
-              "Week: early February in the north (week 27), mid July in the south (own week 23).", "", md_table(ba)]
+              "Before and after for a few areas: before_after.md (tooling/refresh.sh writes it once the pages are built)."]
     md = G.markdown(tab, js["params"], js.get("folds", {}), None, "\n".join(extra))
     (W / "score_report.md").write_text(md)
     log(f"gate done in {time.time() - t0:.0f}s: " + json.dumps(tot.to_dict()))
 
 
+def report(pages: Path):
+    before = SM.PKG / "data-local" / "work" / "pages"
+    ba = before_after(before if (before / "area_driver.parquet").exists() else pages, pages)
+    ba.to_parquet(W / "before_after.parquet", index=False)
+    (W / "before_after.md").write_text("## Before and after (before = data-local/work/pages, the pages of the last write; "
+                                       "after = the pages built now)\n\nWeek: early February in the north (week 27), mid "
+                                       "July in the south (own week 23).\n\n" + md_table(ba) + "\n")
+    log(f"before and after: {len(ba)} rows in {W / 'before_after.md'}")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--report"]:
+        report(Path(sys.argv[2]))
+    else:
+        main()

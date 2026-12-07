@@ -80,14 +80,16 @@ for src in ("meteoswiss", "slf", "meteofrance", "geosphere", "snowgrid", "dwd", 
     if p.exists():
         print(f"     {src}: {con.execute(f'SELECT max(date) FROM read_parquet(?)', [str(p)]).fetchone()[0]}")
 
-# 7. The gate: no area table may hold the raw-cell path 'era5' once the mountain overlay has run (tooling/refresh.sh
-# sets SNOWLINE_UNGATED=1 only for --no-mountain, which never writes)
+# 7. The gate: no area page may hold the raw-cell path 'era5' once the gate has run (tooling/refresh.sh sets
+# SNOWLINE_UNGATED=1 only for --no-mountain, which never writes). The pages are the model's, built into SNOWLINE_PAGES
+# (default data-local/work/pages, the last write's)
 import os
-if os.environ.get("SNOWLINE_UNGATED") != "1" and (TABLES / "area_driver.parquet").exists():
+P = Path(os.environ.get("SNOWLINE_PAGES", TABLES.parent / "work" / "pages"))
+if os.environ.get("SNOWLINE_UNGATED") != "1" and (P / "area_driver.parquet").exists():
     for t in ("area_driver", "area_now"):
-        k = con.execute(f"SELECT count(*) FROM '{T}/{t}.parquet' WHERE snow_source = 'era5'").fetchone()[0]
+        k = con.execute(f"SELECT count(*) FROM '{P}/{t}.parquet' WHERE snow_source = 'era5'").fetchone()[0]
         check(f"{t} gated", k == 0, f"{k} rows on the raw-cell path 'era5'")
-a = q(f"SELECT count(*) n, sum((as_of > current_date)::INT) future FROM '{T}/area_now.parquet'").iloc[0] if (TABLES / "area_now.parquet").exists() else None
+a = q(f"SELECT count(*) n, sum((as_of > current_date)::INT) future FROM '{P}/area_now.parquet'").iloc[0] if (P / "area_now.parquet").exists() else None
 if a is not None:
     check("area_now dates", a.n >= 4000 and a.future == 0, f"{a.n} areas, {a.future} dated in the future")
 

@@ -7,7 +7,8 @@ model's gate (tooling/refresh.sh), into SNOWLINE_TABLES (default data-local/tabl
   (mtn_now), one row per series, without the analogs lists.
 - series_analogs: those lists, one row per series and analog season, with its place in the list (pos).
 - area_gate, mtn_climatology, mtn_season, mtn_weekly_odds: the gate's choice per model area and the model's tables,
-  from data-local/work/mountain; mountain_gate: the gate's scores by region.
+  from data-local/work/mountain (SNOWLINE_WORK_MOUNTAIN); mountain_gate: the gate's scores by region. With
+  SNOWLINE_UNGATED=1 (tooling/refresh.sh --no-mountain) area_gate is empty: every model area shows its raw cell.
 - mtn_daily, cell_daily_recent: the mountain model's and the ERA5-Land cells' daily depth since 2020 (the curves
   read this season and last).
 - snow_run: the run's day (SNOWLINE_TODAY, else today), the model's last ERA5 day, ERA5-Land's last day and the IFS
@@ -35,6 +36,8 @@ def main():
     con.execute(f"SET threads=3; SET memory_limit='3GB'; SET temp_directory='{PKG}/data-local/work/duckdb-tmp'")
     for f in ("area_gate", "mtn_climatology", "mtn_season", "mtn_weekly_odds"):
         shutil.copyfile(W / f"{f}.parquet", T / f"{f}.parquet")
+    if os.environ.get("SNOWLINE_UNGATED") == "1":
+        con.execute(f"COPY (SELECT * FROM '{W}/area_gate.parquet' WHERE false) TO '{T}/area_gate.parquet' (FORMAT parquet)")
     shutil.copyfile(W / "gate_regions.parquet", T / "mountain_gate.parquet")
     nows = f"read_parquet(['{T}/station_now/*.parquet', '{T}/cell_now.parquet', '{W}/mtn_now.parquet'], union_by_name=true)"
     con.execute(f"COPY (SELECT {NOW_COLS} FROM {nows} ORDER BY station_id) TO '{T}/series_now.parquet' (FORMAT parquet)")

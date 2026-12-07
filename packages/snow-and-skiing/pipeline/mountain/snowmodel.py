@@ -220,7 +220,7 @@ def run(p: Params, met: dict, dz_m: np.ndarray, south: np.ndarray, rows=None, in
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Season matrices and scores (the app's definitions, see pipeline/shared/seasons.py and snow_pages.sql)
+# Season matrices and scores (the app's definitions, see pipeline/shared/seasons.py and model/snow_pages.malloy)
 # ---------------------------------------------------------------------------------------------------------------
 import sys  # noqa: E402
 

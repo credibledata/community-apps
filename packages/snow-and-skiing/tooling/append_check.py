@@ -78,15 +78,10 @@ def rows(store: Path, out: Path) -> int:
 
 
 def in_part(name: str, df: pd.DataFrame, full_dir: Path, day: pd.Timestamp) -> np.ndarray:
-    """Rows in the part of a table the daily job builds: as pipeline/daily/append.py's daily_part."""
-    cur = {h: int(S.season_of([day], h)[0]) for h in ("N", "S")}
-    if name == "area_curve":
-        h = pd.read_parquet(full_dir / "area_card.parquet", columns=["area_id", "hemisphere"]).set_index("area_id")["hemisphere"]
-        return (df["season"] == np.where(df["area_id"].map(h) == "south", cur["S"], cur["N"])).to_numpy()
-    if name == "station_curve":
-        return (df["season"] == cur["N"]).to_numpy()
-    if name == "hero_daily":
-        return ((df["year"] - (df["dos"] >= S.md_dos(1, 1)).astype(int)) == cur["N"]).to_numpy()
+    """Rows in the part of a table the daily job builds: a daily input's days of this season (the southern one's from
+    1 February), and every row of the other tables."""
+    if "date" in df.columns and name in D.SERIES:
+        return (pd.to_datetime(df["date"]) >= S.date_of(int(S.season_of([day], "S")[0]), 0, "S")).to_numpy()
     return np.ones(len(df), dtype=bool)
 
 
@@ -100,11 +95,11 @@ def view(full_dir: Path, day: pd.Timestamp) -> int:
     for name, key in sorted(keyed.items()):
         sql = subprocess.run(["node", str(HERE / "view_sql.mjs"), name], check=True, capture_output=True, text=True, cwd=PKG).stdout
         v = con.execute(sql).df()  # the twin's paths are relative to the package folder (the working directory)
-        full = pd.read_parquet(full_dir / f"{name}.parquet")
+        full = D.read(full_dir / name)
         vin, fin = in_part(name, v, full_dir, day), in_part(name, full, full_dir, day)
         out_lines = D.check(name, key, full[~fin].reset_index(drop=True), v[~vin].reset_index(drop=True))
-        a = D.scope(name, full[fin], full_dir, day).reset_index(drop=True)
-        b = D.scope(name, v[vin], full_dir, day).reset_index(drop=True)
+        a = D.scope(name, full[fin], v[vin], day).reset_index(drop=True)
+        b = D.scope(name, v[vin], v[vin], day).reset_index(drop=True)
         in_lines = D.check(name, key, a, b)
         dup = int(v.duplicated(key).sum())
         lines = ([f"  {dup} keys read more than once"] if dup else []) + \

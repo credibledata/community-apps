@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Bring every source up to date, rebuild the derived and app tables, then write data-local/tables and restage.
+# Bring every source up to date, rebuild the derived tables and the model's input tables, build the pages with the
+# model (model/*.malloy, as Credible materializes them) to check them, then write data-local/tables and restage.
 #
 #   tooling/refresh.sh                everything, the mountain model's gate included, then write data-local/tables
 #                                     and restage the running Publisher
@@ -7,13 +8,14 @@
 #   tooling/refresh.sh --no-mountain  leave the gate out (the raw ERA5-Land cells on every model area): staging only,
 #                                     it implies --no-write, since the app must never show those
 #
-# The gate is laid over the staging copy right after the mountain step: the gated area_* tables and mountain_gate,
-# then the app tables that read them are rebuilt (pipeline/app/us.sql and global.sql). The write refuses when any
-# area_* table still holds snow_source 'era5' or when mountain_gate is older than area_driver.
+# The model reads the gate as input tables (area_gate, mountain_gate and the model's mtn_* tables, which
+# pipeline/app/inputs.py loads after the mountain step). The pages are built into data-local/work/refresh/pages for the
+# checks and the gate's before-and-after report; the write refuses when any area_* page still holds snow_source 'era5'
+# or when mountain_gate is older than area_driver (the plain driver the mountain step read).
 #
 # How: the live tables are cloned (APFS copy-on-write, no extra disk) into data-local/work/refresh/tables, and every
 # builder writes there (SNOWLINE_TABLES, SNOWLINE_WORK_APP); data-local/tables changes only in the last step, file by
-# file (rsync renames each file into place), and only when every step passed. Fetches are incremental: cached
+# file (rsync renames each file into place), and only when every step passed; the pages go to data-local/work/pages. Fetches are incremental: cached
 # history is reused and only recent days are fetched again. Fetch steps run side by side (different hosts, mostly
 # network waits); the compute steps run one at a time. Logs and timings: data-local/work/refresh/logs, timings.tsv.
 #
@@ -40,10 +42,11 @@ STAGE="$PKG/data-local/work/refresh"
 LOG="$STAGE/logs"
 export SNOWLINE_TABLES="$STAGE/tables"
 export SNOWLINE_WORK_APP="$STAGE/app"
+PAGES="$STAGE/pages"
 FAILED=""
 T_START=$(date +%s)
 
-rm -rf "$STAGE/tables" "$STAGE/app" "$LOG"
+rm -rf "$STAGE/tables" "$STAGE/app" "$STAGE/pre" "$PAGES" "$LOG"
 mkdir -p "$LOG"
 cp -c -R data-local/tables "$STAGE/tables"
 cp -c -R data-local/work/app "$STAGE/app"
@@ -62,14 +65,24 @@ step() {
 # group NAME CMD...: the same, in the background (fetches)
 group() { step "$@" & }
 
+# pregate: the model's inputs from the derived tables, then the tables the mountain pipeline reads before the gate,
+# built by the model: area_card, area_station and the plain area_driver into the staging tables, station_main into
+# the work folder
+pregate() {
+  $PY pipeline/app/inputs.py \
+    && node tooling/build_tables.mjs "$STAGE/pre" area_card area_station area_driver_plain station_main \
+    && cp "$STAGE/pre/area_card.parquet" "$STAGE/pre/area_station.parquet" "$SNOWLINE_TABLES/" \
+    && cp "$STAGE/pre/area_driver_plain.parquet" "$SNOWLINE_TABLES/area_driver.parquet" \
+    && cp "$STAGE/pre/station_main.parquet" "$SNOWLINE_WORK_APP/"
+}
+
 SINCE=$($PY -c "import datetime as d; t=d.date.today(); print((t - d.timedelta(days=21)).isoformat())")
 export SNOWLINE_SINCE="$SINCE"   # incremental window for the fetchers that support it (SNOTEL, SNOWGRID)
 
 # The mountain pipeline finds its areas as area_driver rows with snow_source 'era5' (no station, no UA cell), and its
-# gap fill reads them during the fetch. After a --with-mountain write, data-local/tables holds the gated driver,
-# which has no 'era5' rows, so rebuild the plain driver in the staging copy first (seconds); app_tables rebuilds it again
+# gap fill reads them during the fetch: build the plain driver in the staging copy first; pregate builds it again
 echo "== 0. plain area drivers for the mountain pipeline"
-step drivers        bash pipeline/app/build.sh snow_join
+step drivers        pregate
 
 echo "== 1. fetch (side by side)"
 # North America
@@ -96,15 +109,14 @@ step na_derive      $PY pipeline/na/derive.py
 step global_derive  $PY pipeline/global/stations_derive.py
 step era5_derive    $PY pipeline/global/era5_derive.py
 step regions        $PY pipeline/global/regions.py
-step app_tables     bash pipeline/app/build.sh
+step pregate        pregate
 step mountain       $PY pipeline/mountain/build.py
-if [ "$MOUNTAIN" = 1 ]; then
-  # lay the gated area_* tables (and the gate's scores by region) over the clone, then rebuild what reads them:
-  # pipeline/app/us.sql (us_area_facts, us_region_season) and global.sql (year_clock) are the app tables built from
-  # area_driver, area_now, area_season, area_climatology or area_curve; daily.sql reads the gated drivers
-  step mountain_overlay bash -c "cp data-local/work/mountain/candidate/area_*.parquet '$SNOWLINE_TABLES/' && cp data-local/work/mountain/gate_regions.parquet '$SNOWLINE_TABLES/mountain_gate.parquet' && bash pipeline/app/build.sh global us credits daily"
-fi
-step checks         bash -c "$PY pipeline/global/checks.py && $PY pipeline/na/sanity.py"
+# the gate's tables and the model's (area_gate, mountain_gate, mtn_*) and today's model rows as inputs; without the
+# gate (--no-mountain) area_gate is empty, so every model area shows its raw cell
+step inputs         $PY pipeline/app/inputs.py
+step pages          node tooling/build_tables.mjs "$PAGES"
+[ "$MOUNTAIN" = 1 ] && step gate_report $PY pipeline/mountain/gate_apply.py --report "$PAGES"
+step checks         bash -c "SNOWLINE_PAGES='$PAGES' $PY pipeline/global/checks.py && $PY pipeline/na/sanity.py"
 
 TOTAL=$(( $(date +%s) - T_START ))
 FAILED=$(awk -F'\t' '$3 == "FAILED" {printf " %s", $1}' "$STAGE/timings.tsv")
@@ -121,9 +133,9 @@ if [ "$WRITE" = 0 ]; then
 fi
 
 echo "== 3. write data-local/tables and restage"
-# never write ungated area tables: no area_* table may hold snow_source 'era5', and the gate's scores must be as new as
-# the drivers they describe
-for f in "$SNOWLINE_TABLES"/area_*.parquet; do
+# never write ungated pages: no area_* page may hold snow_source 'era5', and the gate's scores must be as new as the
+# drivers they describe
+for f in "$PAGES"/area_*.parquet; do
   has=$(duckdb -noheader -list -c "SELECT count(*) FROM (DESCRIBE SELECT * FROM '$f') WHERE column_name = 'snow_source'")
   if [ "$has" = 1 ] && [ "$(duckdb -noheader -list -c "SELECT count(*) FROM '$f' WHERE snow_source = 'era5'")" != 0 ]; then
     echo "refusing to write: $(basename "$f") holds snow_source 'era5' (the gate did not run over it)" >&2; exit 1
@@ -134,6 +146,7 @@ if [ ! -f "$SNOWLINE_TABLES/mountain_gate.parquet" ] || [ "$SNOWLINE_TABLES/moun
 fi
 rsync -a "$SNOWLINE_TABLES/" data-local/tables/
 rsync -a "$SNOWLINE_WORK_APP/" data-local/work/app/
+mkdir -p data-local/work/pages && rsync -a "$PAGES/" data-local/work/pages/
 unset SNOWLINE_TABLES SNOWLINE_WORK_APP
 bash tooling/restage.sh
 echo "== done in $(( $(date +%s) - T_START ))s"

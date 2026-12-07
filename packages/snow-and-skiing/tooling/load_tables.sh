@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Load the app's tables into Credible's managed database, by a person, into the `community` database of the
+# Load the model's input tables into Credible's managed database, by a person, into the `community` database of the
 # community-apps environment: every table tables.malloy names. A table tooling/tables.txt lists with a key is one the
 # daily refresh appends rows to: it loads keyed, as snow_and_skiing.<table>, each row stamped with built_at (00:00 UTC
-# of the day the full refresh wrote data-local/tables/area_now.parquet) and removed false, by its key plus built_at;
+# of the day the full refresh wrote data-local/tables/snow_run.parquet) and removed false, by its key plus built_at;
 # the rest load whole, as snow_and_skiing__<table>. The files are data-local/tables as the last tooling/refresh.sh
 # wrote it (a table kept as a folder of Parquet files is first joined into one file under data-local/work/load).
-# Merging the package publishes it, and every named query reads these tables, so they load before the merge.
+# Merging the package publishes it, and the model reads these tables, so they load before the merge.
 #
 #   tooling/load_tables.sh plan      # write the files and print the order, rows and sizes; loads nothing
 #   tooling/load_tables.sh first     # the first load: makes each table (a keyed one with its key); skips a table
@@ -19,8 +19,8 @@
 #                                    # until the daily refresh first appends to it)
 #
 # CRED is the CLI with table commands, already pointed at community / community-apps on production; the default is
-# `npx -y @credibledata/cred-cli@0.0.113`. Every mode refuses while an area_* table holds snow_source 'era5' (the
-# mountain model's gate did not run over it). A table that fails stops the run: rerun the same command, which skips
+# `npx -y @credibledata/cred-cli@0.0.113`. Every mode refuses while the gate's tables are missing or older than the
+# plain area_driver the mountain model read (the gate did not run over this refresh). A table that fails stops the run: rerun the same command, which skips
 # the tables already loaded. Undo: `cred rm table community <name> -y` for each table, by the name plan prints.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,34 +32,37 @@ OUT=data-local/work/load
 case "$MODE" in plan|first|refresh|verify) ;; *) echo "usage: tooling/load_tables.sh plan|first|refresh|verify" >&2; exit 2 ;; esac
 
 # the gate guard, as in tooling/refresh.sh's write step
-for f in data-local/tables/area_*.parquet; do
-  has=$(duckdb -noheader -list -c "SELECT count(*) FROM (DESCRIBE SELECT * FROM '$f') WHERE column_name = 'snow_source'")
-  if [ "$has" = 1 ] && [ "$(duckdb -noheader -list -c "SELECT count(*) FROM '$f' WHERE snow_source = 'era5'")" != 0 ]; then
-    echo "STOP   $(basename "$f") holds snow_source 'era5': run tooling/refresh.sh (the gate) first" >&2; exit 1
+for f in area_gate mountain_gate; do
+  if [ ! -f "data-local/tables/$f.parquet" ] || [ "data-local/tables/$f.parquet" -ot data-local/tables/area_driver.parquet ]; then
+    echo "STOP   $f is missing or older than area_driver: run tooling/refresh.sh (the gate) first" >&2; exit 1
   fi
 done
 
 # the keyed tables' built_at: the full refresh's day, so every daily run after it is newer
-BUILT_AT="$(date -u -r data-local/tables/area_now.parquet +%F) 00:00:00"
+BUILT_AT="$(date -u -r data-local/tables/snow_run.parquet +%F) 00:00:00"
 
-# table, file, rows, bytes, key (- for a whole table), in load order (by name: no page reads its date from one table)
-mkdir -p "$OUT"
+# table, file, rows, bytes, key (- for a whole table), in load order (by name: the pages build from them later)
+mkdir -p "$OUT" data-local/work/duckdb-tmp
+# the shared machine's caps: station_daily alone is about 96M rows
+LIM="SET memory_limit='3GB'; SET threads=3; SET temp_directory='data-local/work/duckdb-tmp';"
 PLAN=""
 for t in $(node tooling/published.mjs --tables); do
   f="$OUT/$t.parquet"
   key=$(awk -v t="$t" '$1 == t {print $2}' tooling/tables.txt)
   if [ -n "$key" ] && [ -f "data-local/tables/$t.parquet" ]; then
-    duckdb -c "COPY (SELECT *, TIMESTAMP '$BUILT_AT' AS built_at, false AS removed FROM 'data-local/tables/$t.parquet') TO '$f' (FORMAT parquet)" >/dev/null
+    duckdb -c "$LIM COPY (SELECT *, TIMESTAMP '$BUILT_AT' AS built_at, false AS removed FROM 'data-local/tables/$t.parquet') TO '$f' (FORMAT parquet)" >/dev/null
+  elif [ -n "$key" ] && [ -d "data-local/tables/$t" ]; then
+    duckdb -c "$LIM COPY (SELECT *, TIMESTAMP '$BUILT_AT' AS built_at, false AS removed FROM read_parquet('data-local/tables/$t/*.parquet', union_by_name=true)) TO '$f' (FORMAT parquet)" >/dev/null
   elif [ -d "data-local/tables/$t" ]; then
-    duckdb -c "COPY (SELECT * FROM read_parquet('data-local/tables/$t/*.parquet', union_by_name=true)) TO '$f' (FORMAT parquet)" >/dev/null
+    duckdb -c "$LIM COPY (SELECT * FROM read_parquet('data-local/tables/$t/*.parquet', union_by_name=true)) TO '$f' (FORMAT parquet)" >/dev/null
   elif [ -f "data-local/tables/$t.parquet" ]; then
     rm -f "$f"; cp -c "data-local/tables/$t.parquet" "$f"   # an APFS clone: no extra disk
   else
     echo "STOP   $t is named in tables.malloy but missing in data-local/tables" >&2; exit 1
   fi
   rows=$(duckdb -noheader -list -c "SELECT count(*) FROM '$f'")
-  # the pages read one version per key, so a keyed table loads with every key present and once
-  if [ -n "$key" ] && [ "$(duckdb -noheader -list -c "SELECT count(*) - count(DISTINCT ($key)) + count(*) FILTER (WHERE ${key//,/ IS NULL OR } IS NULL) FROM '$f'")" != 0 ]; then
+  # the model reads one version per key, so a keyed table loads with every key present and once
+  if [ -n "$key" ] && [ "$(duckdb -noheader -list -c "$LIM SELECT count(*) - count(DISTINCT ($key)) + count(*) FILTER (WHERE ${key//,/ IS NULL OR } IS NULL) FROM '$f'")" != 0 ]; then
     echo "STOP   $t has rows with a repeated or null key ($key): rerun tooling/refresh.sh" >&2; exit 1
   fi
   lk=-; [ -n "$key" ] && lk="$key,built_at"
