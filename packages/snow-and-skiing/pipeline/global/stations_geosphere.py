@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RAW, fetch, log, today  # noqa: E402
+from common import RAW, SEASON_FROM, fetch, log, today  # noqa: E402
 
 API = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d"
 MIN_ELEV = 900
@@ -33,7 +33,7 @@ def build():
     for s in st:
         sid = s["id"]
         p = d / f"klima_{sid}.csv"
-        params = {"parameters": "sh,sh_manu,shneu_manu,rr", "station_ids": str(sid), "start": "1900-01-01",
+        params = {"parameters": "sh,sh_manu,shneu_manu,rr", "station_ids": str(sid), "start": SEASON_FROM or "1900-01-01",
                   "end": end, "output_format": "csv"}
         b = fetch(API, p, params=params, min_interval=2.0, timeout=300)
         df = pd.read_csv(io.BytesIO(b))

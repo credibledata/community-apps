@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RAW, fetch, log  # noqa: E402
+from common import RAW, SEASON_FROM, fetch, log  # noqa: E402
 
 BASE = "https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/"
 DEPTS = ["73", "74", "38", "05", "04", "06", "64", "65", "66", "09", "31", "25", "39", "01", "88", "68", "63", "15", "2A", "2B"]
@@ -29,7 +29,7 @@ SPLICE = {"col_de_porte": (["38472003", "38472403"], "Col de Porte (observatory 
 
 def read_dept(dept: str, d: Path) -> pd.DataFrame:
     frames = []
-    for per in PERIODS:
+    for per in (PERIODS[-1:] if SEASON_FROM else PERIODS):  # season only: the latest file holds it
         p = d / f"Q_{dept}_{per}_autres-parametres.csv.gz"
         stale = per.startswith("latest") and (not p.exists() or time.time() - p.stat().st_mtime > 6 * 3600)
         if not p.exists() or stale:

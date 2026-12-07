@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RAW, fetch, log, today  # noqa: E402
+from common import RAW, SEASON_FROM, fetch, log, today  # noqa: E402
 
 VIEW = "https://www.data.jma.go.jp/stats/etrn/view/"
 MONTHS = (10, 11, 12, 1, 2, 3, 4, 5)
@@ -99,7 +99,9 @@ def build():
     frames = []
     stations = []
     for kind, prec, block, name, lat, lon, elev, first, hero, town in STATIONS:
-        if first is None:
+        if SEASON_FROM:  # season only
+            first = int(pd.Timestamp(SEASON_FROM).year)
+        elif first is None:
             first = first_snow_year(prec, block)
         rows = []
         for season in range(first, t.year + 1):

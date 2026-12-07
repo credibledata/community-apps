@@ -21,6 +21,8 @@ sys.path.insert(0, str(PKG / "pipeline"))  # for `shared.seasons`
 
 UA = "snowline-community-app/0.1 (data pipeline; polite, cached)"
 TODAY = os.environ.get("SNOWLINE_TODAY")  # optional override, ISO date
+# the daily refresh (pipeline/daily) fetches this season only, from this day: no history, nothing cached
+SEASON_FROM = os.environ.get("SNOWLINE_SEASON_FROM")
 
 
 def today():

@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RAW, fetch, log  # noqa: E402
+from common import RAW, SEASON_FROM, fetch, log  # noqa: E402
 
 BASE = "https://data.geo.admin.ch/ch.meteoschweiz.ogd-nime/"
 HEROES = {"SAE", "DAV", "ARO"}  # Weissfluhjoch's hero series is SLF's (from 1936)
@@ -30,9 +30,12 @@ def read_csv(b: bytes) -> pd.DataFrame:
 def fetch_station(abbr: str, d: Path) -> pd.DataFrame:
     low = abbr.lower()
     hist = d / f"{low}_d_historical.csv"
-    if not hist.exists():
-        fetch(f"{BASE}{low}/ogd-nime_{low}_d_historical.csv", hist, ok404=True)
     rec = fetch(f"{BASE}{low}/ogd-nime_{low}_d_recent.csv", ok404=True)
+    # season only: the historical file is needed only when the recent one starts after the season
+    need_hist = not SEASON_FROM or not rec or \
+        pd.to_datetime(read_csv(rec)["reference_timestamp"].str[:10], format="%d.%m.%Y").min() > pd.Timestamp(SEASON_FROM)
+    if need_hist and not hist.exists():
+        fetch(f"{BASE}{low}/ogd-nime_{low}_d_historical.csv", hist, ok404=True)
     parts = []
     if hist.exists():
         parts.append(read_csv(hist.read_bytes()))
