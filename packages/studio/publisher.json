@@ -14,7 +14,7 @@
   },
   "workflows": {
     "propose-topics": {
-      "description": "Refreshes topics.md in studio: three to five ranked topics for the next community app, each checked against open data. Opens a pull request on studio for a person to edit and merge.",
+      "description": "Refreshes topics.md in studio: three to six ranked topics for the next community app, one per news section, each checked against open data. Opens a pull request on studio for a person to edit and merge.",
       "instructions": "workflows/propose-topics/instructions.md",
       "skillSets": [
         "app-builder"

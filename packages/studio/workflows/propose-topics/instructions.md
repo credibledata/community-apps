@@ -9,9 +9,15 @@ If you cannot run commands or write files in this run, you are not on the agent 
 naming why if you know it, such as last run's pull request on `studio` still being open. Never write the list from
 memory.
 
-Done when `topics.md` holds three to five topics, each checked as below, and the turn ends. This is one turn of at
-most 10 minutes: run `date -u +%s` first, write `topics.md` as soon as you have two topics, and rewrite it as you
-find more, so a turn that is stopped still leaves a list.
+Done when `topics.md` holds three to six topics, one per section, each checked as below, and the pull request is open. The run takes
+up to three turns, each stopped at 10 minutes. Run `date -u +%s` at the start of each turn. Write `topics.md` as
+soon as you have two topics and rewrite it as you find more, so a turn that is stopped still leaves a list. When
+more than 7 minutes of a turn have passed and steps are left, end the turn with a note that starts with
+`**Progress:**`: the steps done, the next step, and every candidate so far with its section, where it is talked
+about and its data, since files outside the package do not last between turns. As the turn's last action, queue
+the next one with `stage_work` on this same draft, with no `target`, so this workflow continues: its `summary` is
+the next step in a few words, and its `instruction` is "Continue propose-topics from your last **Progress:** note.
+Next: " and that step. The third turn publishes whatever `topics.md` holds; it never queues another.
 
 ## What makes a good topic
 
@@ -19,13 +25,19 @@ A topic starts from what people are talking about this week, never from a datase
 conversation first, then hunt for the open data that settles it.
 
 - **People are talking about it now.** It is in this week's news and in at least one place people argue or search:
-  a trending topic, a forum's front page, a fact check. Link both.
+  a trending topic, a thread on Hacker News, Bluesky or a forum, a fan or trade site's debate, a fact check. Link
+  both. A conversation counts as much as a fact check.
 - **A claim to check, or something to look up.** At least one of: a **claim** or debate in circulation, a
-  sentence with a number in it that people are repeating ("gas is near a record", "data centers are raising power
-  bills", "the playoff is rigged against small schools") that open data can confirm or break, in any subject; or a **lookup**, something a reader finds about themselves (their state, city,
-  employer, car, bank, team). A topic with both ranks first.
+  sentence with a number in it that people are repeating ("data centers are raising power bills", "the playoff is
+  rigged against small schools") that open data can confirm or break, in any subject; or a **lookup**, something a
+  reader finds about themselves (their state, city, employer, car, bank, team). A lookup counts as much as a claim.
 - **A date.** It peaks this week, or an event or scheduled release falls in the next two weeks. An app built after
   the moment has passed is late: a topic whose data will not cover the moment until months later is dropped.
+- **One topic per section.** The list takes the strongest topic from each of five sections: technology and AI;
+  business, markets and money; sport; culture and entertainment; science and space. A section with no topic that
+  passes the tests is left out and named in the pull request description. The front page's policy, health, weather
+  and disaster stories can fill one slot, in the section they fit or as a sixth, never more than one, so the list
+  is never just the front page.
 - **Interesting, in any subject.** Something analysts, founders, operators and curious readers on LinkedIn and X
   would stop on and repost. Money, companies, technology and AI, sport, culture, science and space, travel and
   places count as much as weather, health or policy: no subject is favoured and none is ruled out. Mix them, so no
@@ -73,9 +85,9 @@ conversation first, then hunt for the open data that settles it.
      https://www.bea.gov/news/schedule, https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm and
      https://www.eia.gov/about/new/, and the holidays, elections, games and launches the news names.
 
-   Write down 10 to 15 candidate subjects, from at least four of the sections above, each with where it is being
-   talked about, the claim or the lookup, and the date. A subject that only one outlet carries, or that is only a name trending for a day (a game's score, a
-   celebrity), is not a candidate.
+   Write down two or three candidate subjects for each of the five sections in "One topic per section", each with
+   where it is being talked about, the claim or the lookup, and the date. A subject that only one outlet carries, or
+   that is only a name trending for a day (a game's score, a celebrity), is not a candidate.
 4. **Then hunt for its data.** For the best candidates first, use `dataset-scout` far enough to name the core
    dataset that settles the claim or answers the lookup, and the supplemental ones, each with where its license is
    stated and the question it answers. Judge the size and fields from that page or the first
