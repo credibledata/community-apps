@@ -3,9 +3,21 @@
 // passes its state as givens, which Publisher binds server-side: AREA (an OpenSkiMap area id), AREA2 (the area to
 // compare with), REGION (a ski region label), PLAN_WEEK (a northern week of season, for the planner), PLAN_MIN_KM (the
 // planner's smallest size in km of runs; 0 keeps every area, unmapped runs too). Each query
-// reads a page-shaped table built by pipeline/app, so no page scans daily station records on load.
+// reads a page-shaped table the model in model/ builds and Credible materializes, so no page scans daily station
+// records on load.
 
 import "tables.malloy"
+import "model/area.malloy"
+import "model/climate.malloy"
+import "model/snow_join.malloy"
+import "model/season.malloy"
+import "model/snow_pages.malloy"
+import "model/records.malloy"
+import "model/trends.malloy"
+import "model/us.malloy"
+import "model/global.malloy"
+import "model/daily.malloy"
+import "model/credits.malloy"
 
 given: AREA :: string is '317407e2fb14035f61d6d927530f04e42b3a277b'
 given: AREA2 :: string is ''
@@ -586,55 +598,3 @@ query: daily_last_season is area_curve_t -> {
   select: area_id, season, dos, value
   limit: 100000
 }
-
-// The stored newest version of every key of the daily tables (removed ones included, with built_at), which the daily
-// refresh compares its tables with so a run appends only rows that are new or changed. The curves come a range of
-// days of season at a time (PART_FROM to PART_TO), so no answer reaches the row limit.
-
-#(doc) Daily refresh: this season's stored area curves (THIS_N or THIS_S), days PART_FROM to PART_TO.
-query: daily_stored_area_curve is area_curve_newest -> {
-  where: (season = $THIS_N or season = $THIS_S) and dos >= $PART_FROM and dos <= $PART_TO
-  select: *
-  limit: 100000
-}
-
-#(doc) Daily refresh: this season's stored station curves (THIS_N), days PART_FROM to PART_TO.
-query: daily_stored_station_curve is station_curve_newest -> {
-  where: season = $THIS_N and dos >= $PART_FROM and dos <= $PART_TO
-  select: *
-  limit: 100000
-}
-
-#(doc) Daily refresh: the stored hero station depths of the calendar years this season spans (THIS_N and the next).
-query: daily_stored_hero_daily is hero_daily_newest -> {
-  where: `year` >= $THIS_N and `year` <= $THIS_N + 1 and dos >= $PART_FROM and dos <= $PART_TO
-  select: *
-  limit: 100000
-}
-
-#(doc) Daily refresh: the stored rows of area_now.
-query: daily_stored_area_now is area_now_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of station_card.
-query: daily_stored_station_card is station_card_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of elev_now.
-query: daily_stored_elev_now is elev_now_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of ims_now.
-query: daily_stored_ims_now is ims_now_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of year_clock.
-query: daily_stored_year_clock is year_clock_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of us_area_facts.
-query: daily_stored_us_area_facts is us_area_facts_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of nh_snow_week.
-query: daily_stored_nh_snow_week is nh_snow_week_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of nh_snow_month.
-query: daily_stored_nh_snow_month is nh_snow_month_newest -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the stored rows of credits.
-query: daily_stored_credits is credits_newest -> { select: *; limit: 100000 }

@@ -1,0 +1,129 @@
+// Records: each station's own record storms, snow depth every day at the long-record stations, and the chance of a
+// white Christmas near the biggest ski areas.
+import "../tables.malloy"
+import "common.malloy"
+import "area.malloy"
+import "snow_join.malloy"
+
+// storms_of_record: each station's own record (rank 1) for the biggest day and three days of new snow and the
+// deepest snow on the ground, the builders' quality checks already applied; the top 12 stations for each (of two
+// equal records, the first station by id). A single day over 150 cm is confirmed only when a station within 30 km
+// recorded at least half as much the same or the next day; otherwise it stays in the list marked unconfirmed (the
+// page says "reported, unconfirmed").
+source: record_one is records_t extend {
+  join_one: s is station_main on station_id = s.station_id
+  where: `rank` = 1 and (record_type = 'snowfall_24h' or record_type = 'snowfall_3day' or record_type = 'depth') and s.station_id is not null
+}
+source: big24_neighbours is record_one extend {
+  join_many: n is station_main on n.station_id != station_id and abs(n.lat - s.lat) < 0.3 and abs(n.lon - s.lon) < 0.45
+} -> {
+  where: record_type = 'snowfall_24h' and value > 150
+  group_by: station_id, `date`
+    nb_id is pick n.station_id when 2 * 6371 * asin(sqrt(pow(sin((n.lat - s.lat) * (pi() / 180) / 2), 2) + cos(s.lat * (pi() / 180)) * cos(n.lat * (pi() / 180)) * pow(sin((n.lon - s.lon) * (pi() / 180) / 2), 2))) <= 30 else null
+}
+source: big24_confirm is big24_neighbours extend {
+  join_one: d0 is station_daily_t on nb_id = d0.station_id and `date` = d0.`date`
+  join_one: d1 is station_daily_t on nb_id = d1.station_id and `date` + 1 day = d1.`date`
+} -> {
+  group_by: station_id
+  aggregate:
+    nb_max is max(greatest(d0.snowfall_cm, d1.snowfall_cm))
+    n_neighbours is count(nb_id)
+}
+#(materialize)
+source: storms_of_record_t is record_one extend {
+  join_one: c is big24_confirm on station_id = c.station_id
+} -> {
+  group_by:
+    kind is pick '24h' when record_type = 'snowfall_24h' pick '3day' when record_type = 'snowfall_3day' else 'depth'
+    station_id, name is s.name, `source` is s.`source`, elev_m is s.elev_m, country is s.country
+    value_cm is value, `date`, end_date, season
+    confirmed is record_type != 'snowfall_24h' or value <= 150 or coalesce(c.nb_max, 0) >= value / 2
+    neighbour_max_cm is pick c.nb_max when record_type = 'snowfall_24h' else null
+    n_neighbours is pick c.n_neighbours when record_type = 'snowfall_24h' else null
+  calculate: place is row_number() { partition_by: kind; order_by: value_cm desc, station_id }
+} -> { where: place <= 12; select: * }
+
+// hero_daily: snow depth on every day at the long-record stations, for "this day in history"; one row per day of
+// season (a leap year's 29 February shares 28 February's and stays only when 28 February has no value)
+source: hero_rows is station_daily_t extend {
+  join_one: s is station_main on station_id = s.station_id
+} -> {
+  where: s.is_hero and depth_cm is not null and s.hemisphere = 'north'
+  group_by: station_id, name is s.name, `year` is year(`date`), dos, `date`, depth_cm
+  calculate: rn is row_number() { partition_by: station_id, `year`, dos; order_by: `date` }
+}
+#(materialize)
+source: hero_daily_t is hero_rows -> {
+  where: rn = 1
+  select: station_id, name, `year`, dos, depth_cm
+}
+
+// white_christmas: the chance of 2.5 cm (1 inch) or more on the ground on 25 December, 1991-2020, at the station
+// nearest each of the biggest ski areas (of two at one distance, the first by id): NOAA's own normals in the US;
+// elsewhere counted from the station's daily record (25 or more of the 30 years measured).
+source: big_areas is area_card_t extend { where: not is_lost and part_of_area_id is null and run_km >= 20 }
+// NOAA's station names before the comma, in title case: each word's first letter upper case (the names are ASCII);
+// a few letters a stage, since Malloy compiles deeply nested calls slowly
+source: noaa_titled is noaa_normals_t -> { select: station_id, t is lower(replace(name, r',.*$', '')) }
+  -> { select: station_id, t is replace(replace(replace(t, ' a', ' A'), ' b', ' B'), ' c', ' C') }
+  -> { select: station_id, t is replace(replace(replace(t, ' d', ' D'), ' e', ' E'), ' f', ' F') }
+  -> { select: station_id, t is replace(replace(replace(t, ' g', ' G'), ' h', ' H'), ' i', ' I') }
+  -> { select: station_id, t is replace(replace(replace(t, ' j', ' J'), ' k', ' K'), ' l', ' L') }
+  -> { select: station_id, t is replace(replace(replace(t, ' m', ' M'), ' n', ' N'), ' o', ' O') }
+  -> { select: station_id, t is replace(replace(replace(t, ' p', ' P'), ' q', ' Q'), ' r', ' R') }
+  -> { select: station_id, t is replace(replace(replace(t, ' s', ' S'), ' t', ' T'), ' u', ' U') }
+  -> { select: station_id, t is replace(replace(replace(t, ' v', ' V'), ' w', ' W'), ' x', ' X') }
+  -> { select: station_id, t is replace(replace(t, ' y', ' Y'), ' z', ' Z') }
+  -> { select: station_id, title is concat(upper(substr(t, 1, 1)), substr(t, 2)) }
+source: us_xmas is big_areas extend {
+  join_many: n is noaa_normals_t on abs(n.lat - lat) < 0.2 and abs(n.lon - lon) < 0.3
+  join_one: nt is noaa_titled on n.station_id = nt.station_id
+} -> {
+  where: country = 'US' and n.white_christmas_pct is not null and n.white_christmas_years >= 25
+  group_by:
+    area_id, station_id is n.station_id
+    station_name is nt.title
+    elev_m is n.elev_m, p_white is n.white_christmas_pct / 100, n_years is n.white_christmas_years
+    km is 2 * 6371 * asin(sqrt(pow(sin((n.lat - lat) * (pi() / 180) / 2), 2) + cos(lat * (pi() / 180)) * cos(n.lat * (pi() / 180)) * pow(sin((n.lon - lon) * (pi() / 180) / 2), 2)))
+} -> {
+  where: km <= 15
+  select: *
+  calculate: rn is row_number() { partition_by: area_id; order_by: km, station_id }
+}
+source: area_station_ids_x is area_station_t -> { group_by: station_id }
+source: xmas_counts is station_daily_t extend {
+  join_one: a is area_station_ids_x on station_id = a.station_id
+} -> {
+  where: a.station_id is not null and month(`date`) = 12 and day(`date`) = 25 and year(`date`) >= 1991 and year(`date`) <= 2020 and depth_cm is not null
+  group_by: station_id
+  aggregate: n_years is count(), p_white is avg(pick 1 when depth_cm >= 2.5 else 0)
+  having: n_years >= 25
+}
+source: other_xmas is area_station_t extend {
+  join_one: b is big_areas on area_id = b.area_id
+  join_one: x is xmas_counts on station_id = x.station_id
+  join_one: s is station_main on station_id = s.station_id
+} -> {
+  where: b.area_id is not null and x.station_id is not null and s.station_id is not null and b.country != 'US'
+  group_by: area_id, station_id, station_name is s.name, elev_m is s.elev_m, p_white is x.p_white, n_years is x.n_years, km is distance_km
+  calculate: rn is row_number() { partition_by: area_id; order_by: km, station_id }
+}
+source: us_xmas_nearest is us_xmas extend { where: rn = 1 }
+source: other_xmas_nearest is other_xmas extend { where: rn = 1 }
+#(materialize)
+source: white_christmas_t is big_areas extend {
+  join_one: u is us_xmas_nearest on area_id = u.area_id
+  join_one: o is other_xmas_nearest on area_id = o.area_id
+  dimension: in_us is country = 'US'
+} -> {
+  where: (in_us and u.area_id is not null) or (not in_us and o.area_id is not null)
+  select:
+    area_id, area_name is name, country
+    station_id is pick u.station_id when in_us else o.station_id
+    station_name is pick u.station_name when in_us else o.station_name
+    elev_m is pick u.elev_m when in_us else o.elev_m
+    p_white is pick u.p_white when in_us else o.p_white
+    n_years is pick u.n_years when in_us else o.n_years
+    run_km
+}

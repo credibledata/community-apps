@@ -1,0 +1,64 @@
+// What the daily refresh (pipeline/daily) reads back besides the pages: its stations and the normals no page carries.
+import "../tables.malloy"
+import "common.malloy"
+import "area.malloy"
+import "snow_join.malloy"
+import "season.malloy"
+
+// daily_stations: every station whose today the daily refresh computes: the stations a page can open (station_card)
+// and every station elev_now can show (within 50 km of an operating area in a named region, with a height). measure
+// is the series' main measure over its whole record (swe where it ever measured snow water, else depth), the measure
+// station_now reports.
+source: station_cover is station_season_t -> {
+  group_by: station_id
+  aggregate: cover is max(cover_measure)
+} -> {
+  select: station_id, measure is pick 'swe' when cover = 'swe_mm' pick 'depth' when cover = 'depth_cm' else null
+}
+#(materialize)
+source: daily_stations_t is station_main extend {
+  join_one: r is station_region on station_id = r.station_id
+  join_one: p is station_cover on station_id = p.station_id
+  join_one: sh is shown_station on station_id = sh.station_id
+  dimension:
+    on_card is sh.station_id is not null
+    in_elev is r.station_id is not null and elev_m is not null
+  where: on_card or in_elev
+} -> {
+  select: station_id, `source`, name, lat, lon, elev_m, ski_region is r.ski_region, measure is p.measure, on_card, in_elev
+}
+
+// daily_normals: the normals (1991-2020 percentiles, record low and high, seasons) the daily refresh needs that no
+// page table carries: each daily_stations station's main measure where station_fan lacks it, and the ERA5-Land cell
+// of every relative-only area (area_climatology leaves those out: they show no depths). hemisphere names the calendar
+// of dos (N from 1 Aug, S from 1 Feb). The two kinds of rows are laid side by side on a two-row spine.
+source: station_normals_unshown is station_climatology_t extend {
+  join_one: d is daily_stations_t on station_id = d.station_id
+  join_one: sh is shown_station on station_id = sh.station_id
+  where: d.station_id is not null and measure = d.measure and not (sh.station_id is not null and measure = sh.measure)
+  dimension: one is 1
+}
+source: relative_cells is area_driver_t -> { where: snow_source = 'relative_only'; group_by: station_id }
+source: daily_cell_normals is cell_climatology_t extend {
+  join_one: x is cells_t on era5_cell = x.era5_cell
+  join_one: r is relative_cells on station_id = r.station_id
+  where: measure = 'depth' and r.station_id is not null
+  dimension: two is 2, hemi is pick 'S' when x.hemisphere = 'south' else 'N'
+}
+source: two_rows is numbers extend { where: k <= 2 }
+#(materialize)
+source: daily_normals_t is two_rows extend {
+  join_many: a is station_normals_unshown on k = a.one
+  join_many: b is daily_cell_normals on k = b.two
+} -> {
+  where: a.station_id is not null or b.station_id is not null
+  select:
+    station_id is coalesce(a.station_id, b.station_id)
+    measure is coalesce(a.measure, b.measure)
+    dos is coalesce(a.dos, b.dos)
+    p10 is coalesce(a.p10, b.p10), p25 is coalesce(a.p25, b.p25), p50 is coalesce(a.p50, b.p50)
+    p75 is coalesce(a.p75, b.p75), p90 is coalesce(a.p90, b.p90)
+    `min` is coalesce(a.`min`, b.`min`), `max` is coalesce(a.`max`, b.`max`)
+    n_seasons is coalesce(a.n_seasons, b.n_seasons)
+    hemisphere is pick 'N' when a.station_id is not null else b.hemi
+}

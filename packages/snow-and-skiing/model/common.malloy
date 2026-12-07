@@ -1,0 +1,24 @@
+// What every part of the model shares: the run's day and a spine of whole numbers.
+import "../tables.malloy"
+
+// The run's day: the newest day in snow_run (a full refresh and every daily run add one), since a materialized
+// source may not read the clock, with that run's dates: era5_end, the mountain model's last ERA5 day (later days
+// are the IFS gap fill, provisional); era5_land_through and gap_end for the credits. cur_n is the northern season
+// in progress by its start year (from 1 August), cur_s the southern one (from 1 February).
+source: newest_run is snow_run_t -> { aggregate: d is max(`day`) }
+source: run_day is snow_run_t extend {
+  join_cross: m is newest_run
+} -> {
+  where: `day` = m.d
+  select: today is `day`, era5_end, era5_land_through, gap_end
+} extend {
+  dimension:
+    cur_n is year(today) - (pick 1 when month(today) < 8 else 0)
+    cur_s is year(today) - (pick 1 when month(today) < 2 else 0)
+}
+
+// The first k whole numbers, 1 to the number of ski areas: a spine for turning columns into rows.
+source: numbers is ski_areas_t -> {
+  group_by: area_id
+  calculate: k is row_number() { order_by: area_id }
+} -> { select: k }

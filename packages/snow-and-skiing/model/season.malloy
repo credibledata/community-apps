@@ -1,0 +1,100 @@
+// This season's station pages: each shown station's fan and curve, the station cards, stations by height and ski
+// region, and the slow-start correlations.
+import "../tables.malloy"
+import "common.malloy"
+import "area.malloy"
+import "snow_join.malloy"
+
+// station_region: each station's ski region, from the nearest operating ski area within 50 km in a named region
+// (of two at one distance, the first region by name)
+source: station_region_ranked is station_main extend {
+  join_many: a is area_card_t on abs(a.lat - lat) < 0.5 and abs(a.lon - lon) < 0.7 and not a.is_lost and a.ski_region !~ 'other%'
+  dimension: km is 2 * 6371 * asin(sqrt(pow(sin((a.lat - lat) * (pi() / 180) / 2), 2) + cos(lat * (pi() / 180)) * cos(a.lat * (pi() / 180)) * pow(sin((a.lon - lon) * (pi() / 180) / 2), 2)))
+} -> {
+  where: a.area_id is not null and km <= 50
+  group_by: station_id, ski_region is a.ski_region, km
+  calculate: rn is row_number() { partition_by: station_id; order_by: km, ski_region }
+}
+source: station_region is station_region_ranked -> { where: rn = 1; select: station_id, ski_region }
+
+// the stations a page can open: every snow pillow reporting now, every hero, every station an area lists
+source: area_station_ids is area_station_t -> { group_by: station_id }
+source: shown_station is station_main extend {
+  join_one: ast is area_station_ids on station_id = ast.station_id
+  where: (has_now and (`source` = 'snotel' or `source` = 'bc_pillow')) or is_hero or ast.station_id is not null
+}
+
+#(materialize)
+source: station_fan_t is station_climatology_t extend {
+  join_one: s is shown_station on station_id = s.station_id
+} -> {
+  where: s.station_id is not null and measure = s.measure
+  select: station_id, measure, dos, p10, p25, p50, p75, p90, n_seasons, `min`, min_season, `max`, max_season
+}
+
+// station_curve: this season and last at each shown station, its main measure; one row per day of season (a leap
+// year's 29 February shares 28 February's and stays only when 28 February has no value)
+source: station_curve_rows is station_daily_t extend {
+  join_one: s is shown_station on station_id = s.station_id
+  join_cross: rd is run_day
+  dimension: value is pick swe_mm when s.measure = 'swe' else depth_cm
+} -> {
+  where: s.station_id is not null and season >= rd.cur_n - 1 and value is not null
+  group_by: station_id, season, dos, `date`, value
+  calculate: rn is row_number() { partition_by: station_id, season, dos; order_by: `date` asc }
+}
+#(materialize)
+source: station_curve_t is station_curve_rows -> {
+  where: rn = 1
+  select: station_id, season, dos, value
+}
+
+// station_card: what a page says about a station (name, height, network, its measure, today's value against normal)
+#(materialize)
+source: station_card_t is shown_station extend {
+  join_one: n is series_now_t on station_id = n.station_id
+  join_one: r is station_region on station_id = r.station_id
+  join_cross: rd is run_day
+  dimension: fresh is n.as_of >= rd.today - 15 days
+} -> {
+  select:
+    station_id, `source`, name, lat, lon, elev_m, country, is_hero, hemisphere, measure, first_date, n_norm
+    ski_region is r.ski_region
+    // the hero order: the long-record stars the page draws, in the brief's order
+    hero_order is
+      pick 1 when is_hero and (name = 'Weissfluhjoch' or starts_with(name, 'Weissfluhjoch ('))
+      pick 2 when is_hero and (name = 'Säntis' or starts_with(name, 'Säntis ('))
+      pick 3 when is_hero and (name = 'Sonnblick' or starts_with(name, 'Sonnblick ('))
+      pick 4 when is_hero and (name = 'Kutchan' or starts_with(name, 'Kutchan ('))
+      pick 5 when is_hero and (name = 'Hakuba' or starts_with(name, 'Hakuba ('))
+      pick 6 when is_hero and (name = 'Col De Porte' or starts_with(name, 'Col De Porte ('))
+      pick 7 when is_hero and (name = 'Alta' or starts_with(name, 'Alta ('))
+      pick 8 when is_hero and (name = 'Tahoe City' or starts_with(name, 'Tahoe City ('))
+      pick 9 when is_hero and (name = 'Mt Washington' or starts_with(name, 'Mt Washington ('))
+      pick 10 when is_hero and (name = 'Whistler Roundhouse' or starts_with(name, 'Whistler Roundhouse ('))
+      pick 11 when is_hero and (name = 'Zugspitze' or starts_with(name, 'Zugspitze ('))
+      pick 12 when is_hero and (name = 'Rainier Paradise Rs' or starts_with(name, 'Rainier Paradise Rs ('))
+      else null
+    as_of is pick n.as_of when fresh else null
+    swe_mm is pick n.swe_mm when fresh else null
+    depth_cm is pick n.depth_cm when fresh else null
+    pct_of_median is pick n.pct_of_median when fresh else null
+    percentile is pick n.percentile when fresh else null
+    median is pick n.median when fresh else null
+    now_measure is pick n.measure when fresh else null
+}
+
+// elev_now: every station reporting snow depth in the last week, with its ski region, for "How high do you need to go?"
+#(materialize)
+source: elev_now_t is series_now_t extend {
+  join_one: s is station_main on station_id = s.station_id
+  join_one: r is station_region on station_id = r.station_id
+  join_cross: rd is run_day
+} -> {
+  where: s.station_id is not null and r.station_id is not null and as_of >= rd.today - 8 days and depth_cm is not null and s.elev_m is not null
+  select: station_id, name is s.name, `source` is s.`source`, elev_m is s.elev_m, lat is s.lat, lon is s.lon, ski_region is r.ski_region,
+    as_of, depth_cm, swe_mm, pct_of_median, percentile, median, n_seasons, measure
+}
+
+// slow_start: how a slow start to the season ends, by region (the builder's table, as it is)
+source: slow_start_t is region_early_vs_april_t

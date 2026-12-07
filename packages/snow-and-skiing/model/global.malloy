@@ -1,0 +1,70 @@
+// The year clock and the satellites' snow at each northern area.
+import "../tables.malloy"
+import "common.malloy"
+import "area.malloy"
+import "snow_join.malloy"
+import "snow_pages.malloy"
+
+// year_clock: per hemisphere and day of the calendar year (0 = 1 Jan, on a 365-day year), the share of its operating
+// ski areas whose normal that day (the 1991-2020 median of the area's own gated series: a station, the UA model, the
+// mountain model or the checked raw cell) is 30 cm or more (100 mm of snow water), and the same for this season so far
+// (days with 20 or more areas reporting). Areas read only against their own normal have no depth and are left out,
+// so a hemisphere with no checked area has no rows.
+source: clock_areas is area_driver_t extend {
+  join_one: a is area_card_t on area_id = a.area_id
+  join_cross: rd is run_day
+  where: not a.is_lost and snow_source != 'relative_only'
+} -> {
+  select:
+    area_id, measure
+    hemisphere is a.hemisphere
+    start_doy is pick 31 when a.hemisphere = 'south' else 212
+    thr is pick 100 when measure = 'swe' else 30
+    cur is pick rd.cur_s when a.hemisphere = 'south' else rd.cur_n
+}
+source: clock_normal is clock_areas extend {
+  join_many: c is area_climatology_t on area_id = c.area_id and measure = c.measure
+} -> {
+  where: c.dos < 365 and c.p50 is not null
+  group_by: area_id, hemisphere, doy is (start_doy + c.dos) % 365, hit is pick 1 when c.p50 >= thr else 0
+} -> {
+  group_by: hemisphere, doy
+  aggregate: share_ge_30 is avg(hit), n_areas is count()
+}
+source: clock_this is clock_areas extend {
+  join_many: v is area_curve_t on area_id = v.area_id and cur = v.season
+} -> {
+  where: v.dos < 365 and v.value is not null
+  group_by: area_id, hemisphere, doy is (start_doy + v.dos) % 365, hit is pick 1 when v.value >= thr else 0
+} -> {
+  group_by: hemisphere, doy
+  aggregate: this_share_ge_30 is avg(hit), n is count()
+  having: n >= 20
+}
+#(materialize)
+source: year_clock_t is clock_normal extend {
+  join_one: t is clock_this on hemisphere = t.hemisphere and doy = t.doy
+} -> {
+  select: hemisphere, doy, share_ge_30, this_share_ge_30 is t.this_share_ge_30, n_areas
+}
+
+// ims_now: what the satellites see at each northern area: snow or not on the latest analysed day, and how many
+// days since 1 October showed snow (NOAA IMS 4 km)
+source: ims_latest is ims_area_t -> { group_by: area_id; aggregate: as_of is max(`date`) }
+source: ims_latest_day is ims_area_t extend { join_one: l is ims_latest on area_id = l.area_id } -> {
+  where: `date` = l.as_of
+  select: area_id, snow
+}
+#(materialize)
+source: ims_now_t is ims_area_t extend {
+  join_one: l is ims_latest_day on area_id = l.area_id
+  join_cross: rd is run_day
+  dimension: this_season is year(`date`) > rd.cur_n or (year(`date`) = rd.cur_n and month(`date`) >= 10)
+} -> {
+  group_by: area_id, snow_today is l.snow
+  aggregate:
+    as_of is max(`date`)
+    days_snow is count() { where: snow and this_season }
+    days_seen is count() { where: snow is not null and this_season }
+    first_snow is min(pick `date` when snow and this_season else null)
+} -> { select: area_id, as_of, snow_today, days_snow, days_seen, first_snow }

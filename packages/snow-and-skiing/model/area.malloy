@@ -1,0 +1,141 @@
+// Ski areas: each area's fingerprint, its runs worth naming, the run profiles, and areas alive and lost by region.
+import "../tables.malloy"
+import "common.malloy"
+
+// area_card: one row per ski area, the fingerprint the area page and the atlas read: the builder's ski_areas with a
+// display name (the first part of OpenSkiMap's name in Latin script; names can list several languages), the
+// Wikipedia link, and the aspect shares under the names the page uses.
+source: first_wikidata is wikidata_links_t -> {
+  group_by: area_id, wikidata, wikipedia_en, opening_year, inception_year
+  calculate: rn is row_number() { partition_by: area_id; order_by: wikidata }
+} -> { where: rn = 1; select: area_id, wikipedia_en, opened_year is coalesce(opening_year, inception_year) }
+
+#(materialize)
+source: area_card_t is ski_areas_t extend {
+  join_one: g is ski_areas_t on part_of_area_id = g.area_id
+  join_one: w is first_wikidata on area_id = w.area_id
+  // the first comma-separated part with two Latin letters in a row, else the first part
+  dimension: latin_name is coalesce(nullif(trim(regexp_extract(name, r'[^,]*[A-Za-z]{2}[^,]*')), ''), trim(regexp_extract(name, r'^[^,]*')))
+} -> {
+  select:
+    area_id, status, is_lost, country, country_name, admin_region, admin_code, locality, countries_all, ski_region,
+    hemisphere, lat, lon, base_m, summit_m, vertical_m, elevation_source, dem_point_m, convention, run_km, n_runs,
+    km_novice, km_easy, km_intermediate, km_advanced, km_expert, km_freeride, km_extreme, n_novice, n_easy,
+    n_intermediate, n_advanced, n_expert, n_freeride, n_extreme, n_unknown, n_park, lit_km, n_lit, n_snowmaking,
+    longest_run_id, longest_run_m, steepest_run_id, steepest_run_pitch_pct, biggest_descent_run_id, biggest_descent_m,
+    aspect_km, n_lifts, lifts_chair, lifts_gondola, lifts_cable_car, lifts_surface, lifts_carpet, lifts_train,
+    lifts_other, lift_km, longest_lift_id, longest_lift_m, capacity_per_hour_tagged, lifts_with_capacity,
+    n_member_areas, part_of_area_id, wikidata, website, era5_cell, base_lon, base_lat, mid_lon, mid_lat, mid_m,
+    summit_lon, summit_lat, geometry_type, source_osm, source_skimap, skimap_only, openskimap_url, osm_data_as_of
+    name is latin_name
+    full_name is name
+    km_unrated is km_unknown
+    share_n is aspect_n, share_ne is aspect_ne, share_e is aspect_e, share_se is aspect_se
+    share_s is aspect_s, share_sw is aspect_sw, share_w is aspect_w, share_nw is aspect_nw
+    part_of_name is g.name
+    w.wikipedia_en
+    w.opened_year
+}
+
+// notable_runs: the runs worth naming on a page: each area's notable runs and the hall of fame, without the rest;
+// area_id here is the area that names the run as its own (biggest descent, steepest), else the run's first area
+source: run_roles is ski_areas_t extend {
+  join_cross: r is numbers
+} -> {
+  where: r.k <= 3
+  select:
+    area_id
+    run_id is pick biggest_descent_run_id when r.k = 1 pick steepest_run_id when r.k = 2 else longest_run_id
+    k is r.k
+} -> {
+  where: run_id is not null
+  group_by: run_id, area_id
+  aggregate: biggest is max(k) { where: k = 1 }, steepest is max(k) { where: k = 2 }, longest is max(k) { where: k = 3 }
+} -> {
+  // the area's roles for the run, in alphabetical order, joined by ';'
+  select: run_id, area_id, role is rtrim(concat(
+    pick 'biggest descent;' when biggest is not null else '',
+    pick 'longest;' when longest is not null else '',
+    pick 'steepest;' when steepest is not null else ''), ';')
+}
+
+#(materialize)
+source: notable_runs_t is runs_t extend {
+  join_many: o is run_roles on run_id = o.run_id
+  dimension: run_name is coalesce(name, '')
+} -> {
+  where: profile_reason is not null or o.run_id is not null
+  group_by:
+    run_id
+    run_name_latin is coalesce(nullif(trim(regexp_extract(run_name, r'[^,]*[A-Za-z]{2}[^,]*')), ''), trim(regexp_extract(run_name, r'^[^,]*')))
+    owner_id is coalesce(o.area_id, area_id)
+    owner_role is o.role
+    own_first is coalesce(o.area_id, area_id) = area_id
+    o_area_id is o.area_id
+    difficulty, convention, local_colour, local_name, length_m, descent_m, avg_pitch_deg, avg_pitch_pct,
+    max_pitch_pct, top_m, bottom_m, lit, profile_reason
+  calculate: rn is row_number() { partition_by: run_id; order_by: own_first desc, o_area_id asc }
+} -> {
+  select:
+    run_id
+    name is run_name_latin
+    area_id is owner_id
+    role is owner_role
+    is_primary is rn = 1
+    difficulty, convention, local_colour, local_name, length_m, descent_m, avg_pitch_deg, avg_pitch_pct,
+    max_pitch_pct, top_m, bottom_m, lit, profile_reason
+}
+
+// area_profiles: elevation every 25 m along the notable runs, as the builder wrote it.
+source: area_profiles_t is run_profiles_t
+
+// region_alive_lost: per ski region, living and lost areas and the median base and summit of each (lost areas
+// often lack mapped lifts, so the count with a base is kept beside the median). A median is the middle of the
+// region's sorted values, between the two middle ones on an even count, as DuckDB's median.
+source: region_areas is area_card_t extend { where: ski_region != 'other' }
+source: region_base_ranked is region_areas -> {
+  where: base_m is not null
+  group_by: ski_region, is_lost, area_id, v is base_m
+  calculate:
+    rn is row_number() { partition_by: ski_region, is_lost; order_by: v }
+    n is sum_window(count()) { partition_by: ski_region, is_lost }
+}
+source: region_base_median is region_base_ranked extend {
+  dimension: pos is 0.5 * (n - 1) + 1
+} -> {
+  group_by: ski_region, is_lost
+  aggregate: med is max(pick v when rn = floor(pos) else null) + (max(pos) - floor(max(pos))) * (max(pick v when rn = ceil(pos) else null) - max(pick v when rn = floor(pos) else null))
+}
+source: region_summit_ranked is region_areas -> {
+  where: summit_m is not null
+  group_by: ski_region, is_lost, area_id, v is summit_m
+  calculate:
+    rn is row_number() { partition_by: ski_region, is_lost; order_by: v }
+    n is sum_window(count()) { partition_by: ski_region, is_lost }
+}
+source: region_summit_median is region_summit_ranked extend {
+  dimension: pos is 0.5 * (n - 1) + 1
+} -> {
+  group_by: ski_region, is_lost
+  aggregate: med is max(pick v when rn = floor(pos) else null) + (max(pos) - floor(max(pos))) * (max(pick v when rn = ceil(pos) else null) - max(pick v when rn = floor(pos) else null))
+}
+
+#(materialize)
+source: region_alive_lost_t is region_areas extend {
+  join_one: lb is region_base_median on ski_region = lb.ski_region and lb.is_lost = false
+  join_one: db is region_base_median on ski_region = db.ski_region and db.is_lost = true
+  join_one: ls is region_summit_median on ski_region = ls.ski_region and ls.is_lost = false
+  join_one: ds is region_summit_median on ski_region = ds.ski_region and ds.is_lost = true
+} -> {
+  group_by: ski_region
+  aggregate:
+    hemisphere is max(hemisphere)
+    living is count() { where: not is_lost }
+    lost is count() { where: is_lost }
+    living_base is max(lb.med)
+    lost_base is max(db.med)
+    lost_with_base is count() { where: is_lost and base_m is not null }
+    living_with_base is count() { where: not is_lost and base_m is not null }
+    living_summit is max(ls.med)
+    lost_summit is max(ds.med)
+}

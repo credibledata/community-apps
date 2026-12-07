@@ -1,45 +1,44 @@
-# The tables the named queries in index.malloy read (tooling/gen_tables.sh writes tables.malloy from this list).
-# A key after the name marks a table the daily refresh (pipeline/daily) appends versions to: it lives in the schema
-# snow_and_skiing, its rows carry built_at and removed, it is stored by that key plus built_at, and the pages read the
-# newest version of each key; the rest load whole by a person, as snow_and_skiing__<name>.
-area_card
-notable_runs
-area_profiles
+# The input tables the Malloy model reads (tooling/gen_tables.sh writes tables.malloy from this list); the model
+# builds every page table from them, and Credible materializes those. A key after the name marks a table the daily
+# refresh (pipeline/daily) appends versions to: it lives in the schema snow_and_skiing, its rows carry built_at and
+# removed, it is stored by that key plus built_at, and the model reads the newest version of each key; the rest load
+# whole, by a person, as snow_and_skiing__<name>.
+ski_areas
+runs
+run_profiles
+wikidata_links
+april1_courses
+credits_list
+stations
+records
+noaa_normals
+region_early_vs_april
+station_climatology
+station_season
+station_weekly_odds
+cells
+cell_climatology
+cell_season
+cell_weekly_odds
+ua_swe_area_points
+nohrsc_area_daily
+series_analogs
+area_gate
+mtn_climatology
+mtn_season
+mtn_weekly_odds
+mountain_gate
 pitch_by_difficulty
 pitch_hist
 lift_mix_country
-region_alive_lost
+nsaa_season
+snowline_decade
+station_daily station_id,date
+series_now station_id
+cell_daily_recent era5_cell,date
+ua_swe_area_daily area_id,point,date
+ims_area area_id,date
+mtn_daily area_id,date
 nh_snow_week region,season,week_of_season
 nh_snow_month region,year,month
-nsaa_season
-credits key
-april1_century
-area_station
-area_now area_id
-area_climatology
-area_curve area_id,season,dos
-area_season
-area_analogs
-area_weekly_odds
-station_card station_id
-station_fan
-station_curve station_id,season,dos
-elev_now station_id
-slow_start
-storms_of_record
-hero_daily station_id,year,dos
-white_christmas
-melt_trends
-region_january
-region_density
-april1_pairs
-year_clock hemisphere,doy
-ims_now area_id
-snowline_decade
-us_area_facts area_id
-us_region_season
-area_driver
-mountain_gate
-# read back by the daily refresh (pipeline/daily), not by a page
-daily_stations
-daily_normals
+snow_run day
