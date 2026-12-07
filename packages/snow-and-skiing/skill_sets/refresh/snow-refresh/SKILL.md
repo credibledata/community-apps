@@ -16,8 +16,8 @@ ask.
 
 ## Where things are
 
-- This skill's files: `assets/box/` holds the job, its preflight and the load plan; `assets/pkg/` holds a copy of
-  the package's daily pipeline, whose `.src` suffixes the job renames back.
+- This skill's files: `assets/box/` holds the job, its preflight and the load plan. The job copies the package's
+  own `pipeline/` into its directory and runs it there.
 - Read them from the package mount, `/workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/`. Never
   write under `/workspace/siblings`: a write there discards the computer.
 - The job works only in its own directory, `/workspace/jobs/<id>/work`, and keeps nothing between runs.

@@ -10,9 +10,8 @@ station_curve and hero_daily rows of the current northern season, each up to the
 depend on when each run fetched), and every row of the other daily tables. Text, integers, booleans and dates must be equal; numbers stored as floating point may differ by at
 most 1e-9 of their size (the same arithmetic gives the same bits; this only absorbs a type change). A null matches
 only a null. Prints each table's verdict and, for a failing one, the rows only on one side and the mismatches per
-column with examples; the manifest's keys must be the keys tooling/tables.txt loads the tables by; and the
-daily-refresh workflow's copy of the pipeline must match pipeline/ (tooling/skill_assets.py). Exit status 1 when any
-of these fails.
+column with examples; and the manifest's keys must be the keys tooling/tables.txt loads the tables by. Exit status 1
+when any of these fails.
 """
 from __future__ import annotations
 
@@ -24,7 +23,6 @@ import numpy as np
 import pandas as pd
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "pipeline"), str(Path(__file__).resolve().parent)]
-import skill_assets  # noqa: E402
 from shared import seasons as S  # noqa: E402
 
 REL_TOL = 1e-9
@@ -100,11 +98,6 @@ def main(full_dir: Path, out: Path):
     day = pd.Timestamp(man["day"])
     failed = 0
     print(f"daily gate for {day.date()}: {out} against {full_dir}")
-    drift = skill_assets.faults()
-    if drift:
-        print("FAIL skill copy: the daily-refresh workflow's copy of the pipeline differs from pipeline/ "
-              f"(python3 -I tooling/skill_assets.py copies it): {drift[:5]}")
-        failed += 1
     listed = {ln.split()[0]: ln.split()[1].split(",") for ln in (Path(__file__).parent / "tables.txt").read_text().splitlines()
               if ln.strip() and not ln.startswith("#") and len(ln.split()) > 1}
     if listed != {t["table"]: t["key"] for t in man["tables"]}:

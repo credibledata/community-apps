@@ -4,7 +4,7 @@
 #
 #   bash <skill>/assets/box/daily_job.sh [YYYY-MM-DD]     # default: today, UTC
 #
-# It runs the preflight, lays out the skill's copy of the pipeline in ./pkg, installs Python 3.12 and the pinned
+# It runs the preflight, copies the package's pipeline/ from the mount into ./pkg, installs Python 3.12 and the pinned
 # libraries with uv (cache and interpreter under ./.uv), runs pipeline/daily/run.py for the day into ./out (the rows
 # each table must add: new or changed rows, and removed keys, all stamped with this run's built_at), and writes
 # ./load_plan.json: what each load_database_table call takes, area_now last. SNOWLINE_PUBLISHER and
@@ -15,6 +15,7 @@
 # tables are as new as this run (a day before the stored one; nothing fetched). On any exit but 0, load nothing.
 set -euo pipefail
 ASSETS="$(cd "$(dirname "$0")/.." && pwd)"
+SRC="$(cd "$ASSETS/../../../.." && pwd)"  # the package: <package>/skill_sets/refresh/snow-refresh/assets
 WORK="$(pwd)"
 case "$WORK" in /workspace/siblings/*) echo "refusing to run inside the package mount: cd to the job directory" >&2; exit 2;; esac
 DAY="${1:-$(date -u +%F)}"
@@ -29,12 +30,12 @@ T0=$(date +%s)
 say "preflight"
 python3 -I "$ASSETS/box/preflight.py" --work "$WORK" || { say "stopped at the preflight (exit 3): nothing ran"; exit 3; }
 
-say "lay out the pipeline in $PKG"
+say "copy the pipeline from $SRC to $PKG"
 rm -rf "$PKG" "$WORK/out" "$WORK/load_plan.json"
 mkdir -p "$PKG"
-cp -R "$ASSETS/pkg/." "$PKG/"
-chmod -R u+w "$PKG"  # the mount is read-only and cp keeps its modes
-find "$PKG" -name '*.src' | while read -r f; do mv "$f" "${f%.src}"; done
+# a local checkout's venv and caches stay behind; the mount has neither
+tar -C "$SRC" --exclude=.venv --exclude=__pycache__ -cf - pipeline | tar -C "$PKG" -xf -
+chmod -R u+w "$PKG"  # the mount is read-only and tar keeps its modes
 
 say "install Python 3.12 and the pinned libraries"
 export UV_CACHE_DIR="$WORK/.uv/cache" UV_PYTHON_INSTALL_DIR="$WORK/.uv/python"

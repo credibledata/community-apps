@@ -301,7 +301,7 @@ def credits():
     (pipeline/app/credits.sh's expressions over this run's tables)."""
     cr = rb("daily_credits")
     cr["through"] = [None if pd.isna(v) else pd.Timestamp(v).date() for v in cr["through"]]
-    csv = pd.read_csv(PKG / "pipeline" / "app" / "credits.csv", dtype=str, keep_default_na=False)
+    csv = pd.read_csv(PKG / "pipeline" / "app" / "credits.txt", dtype=str, keep_default_na=False)
     extra = DAILY / "credits"
     extra.mkdir(exist_ok=True)
     e5 = json.loads((DAILY / "era5_through.json").read_text())["era5_land_through"]

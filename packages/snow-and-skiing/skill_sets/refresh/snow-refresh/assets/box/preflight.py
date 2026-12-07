@@ -101,6 +101,8 @@ def main(argv=None) -> int:
     def add(name, ok, detail):
         checks.append({"check": name, "ok": bool(ok), "detail": detail})
 
+    pipe = pathlib.Path(__file__).resolve().parents[5] / "pipeline" / "daily" / "run.py"
+    add("the package's pipeline on the mount", pipe.is_file(), str(pipe.parents[1]))
     add("work directory outside the package mount", "/workspace/siblings" not in str(work) and os.access(work, os.W_OK), str(work))
     free = shutil.disk_usage(work).free / 2**30
     add("disk", free >= NEED_DISK_GB, f"{free:.1f} GB free, {NEED_DISK_GB} needed")

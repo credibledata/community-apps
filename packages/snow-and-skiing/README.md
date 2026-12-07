@@ -11,8 +11,8 @@ query reads a page-shaped table.
 
 `publisher.json`, `index.malloy`, `tables.malloy` (the tables in the `community` database: the daily tables in the
 schema `snow_and_skiing`, the rest prefixed `snow_and_skiing__`), `public/` (the built app), and the daily-refresh
-workflow: `workflows/daily-refresh/` and its skill set `skill_sets/refresh/`, which carries its own copy of the daily
-pipeline. Everything else is local tooling and stays out (`.credignore`).
+workflow: `workflows/daily-refresh/` and its skill set `skill_sets/refresh/`, and `pipeline/` without the ski builder,
+which the workflow's job runs. Everything else is local tooling and stays out (`.credignore`).
 
 ## Load the tables (before a merge)
 
@@ -55,9 +55,8 @@ the last run; a run for a day before the stored one is refused. What it cannot d
 - The first keyed load of each table (`tooling/load_tables.sh first`) and the schedule are a person's. A run never
   replaces or deletes a table.
 
-The skill set carries a copy of exactly the pipeline files the job runs. `python3 -I tooling/skill_assets.py` copies
-them, and `tooling/daily_check.py` fails while the copy differs from `pipeline/`, so after a change to the daily
-pipeline copy it and rerun the gate before publishing.
+The job runs the package's own `pipeline/`, which publishes for it (all but the ski builder), copied from the
+package mount into its directory. After a change to the daily pipeline, rerun the gate before publishing.
 
 ## The daily refresh
 

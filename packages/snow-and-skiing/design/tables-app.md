@@ -97,7 +97,7 @@ global builder's files join in on the next build. Units as the contract: cm dept
 - `april1_century`: per year, the median course's 1 April SWE as a percent of its own 1991-2020 median (courses
   with 25+ normal years, a median of 50 mm or more and 60+ years), p25, p75, share under half, n (years with 20+).
 - `april1_pairs`: 2026 against 1977, 1981, 2015 and 2025 over courses surveyed in both years.
-- `credits`: from `pipeline/app/credits.csv` (filled from the builders' credits) with the date each source's table
+- `credits`: from `pipeline/app/credits.txt` (filled from the builders' credits) with the date each source's table
   runs through.
 
 ## The daily refresh's read-back (daily.sql, after the overlay)
