@@ -26,9 +26,10 @@ conversation first, then hunt for the open data that settles it.
   employer, car, bank, team). A topic with both ranks first.
 - **A date.** It peaks this week, or an event or scheduled release falls in the next two weeks. An app built after
   the moment has passed is late: a topic whose data will not cover the moment until months later is dropped.
-- **An audience that reposts.** Analysts, founders, operators and curious readers on LinkedIn and X. Money, prices,
-  pay, jobs, housing, companies, technology and AI, sport and culture sit beside weather and health: at most two of
-  the topics are about weather, natural hazards or disease.
+- **Interesting, in any subject.** Something analysts, founders, operators and curious readers on LinkedIn and X
+  would stop on and repost. Money, companies, technology and AI, sport, culture, science and space, travel and
+  places count as much as weather, health or policy: no subject is favoured and none is ruled out. Mix them, so no
+  two topics on the list share a subject.
 - **Open data that settles it.** The core dataset from the body that collects it, under a license `dataset-scout`
   accepts, that a script can fetch (see `data-fetch`). No login or terms to accept. A source that needs a free API
   key is allowed when the key goes in a request header, as `dataset-scout` says: name the key (below), and say
@@ -37,9 +38,10 @@ conversation first, then hunt for the open data that settles it.
   settles is a good topic when record-level or supplemental data lets a reader go past it to their own place or
   company, as the app builder needs. Large data goes into managed tables, which Credible stores
   and summarises so the app stays fast.
-- **A domain, not a dataset.** Among topics that pass the tests above, one with supplemental datasets that join
-  the core by place or time and answer what it cannot (prices beside incomes, cases beside population, an early
-  signal beside the outcome) ranks higher. Name them in `More data`, or say which questions stay open.
+- **As much data as the subject has.** Among topics that pass the tests above, the one with the most open data on
+  it ranks higher: a deep core at record grain, and supplemental datasets that join it by place or time and answer
+  what it cannot (prices beside incomes, results beside schedules, an early signal beside the outcome). Look for
+  every such dataset, not just the first, and name each one in `More data`, or say which questions stay open.
 - **Something new for the catalogue.** A subject and a headline no listed app already has.
 - **Like what engaged.** If `engagement.md` is at the package root, read it before ranking: it bands each listed
   app by how readers opened it, asked the agent about it, activated and came back, and ends with a few lessons.
@@ -59,6 +61,9 @@ conversation first, then hunt for the open data that settles it.
    request description, and you go on:
    - The news: https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en, and its search feed
      `https://news.google.com/rss/search?q=<terms>&hl=en-US&gl=US&ceid=US:en` to see how widely a story runs.
+   - The news by section, so the list is not only the front page:
+     `https://news.google.com/news/rss/headlines/section/topic/<SECTION>?hl=en-US&gl=US&ceid=US:en` for each of
+     `TECHNOLOGY`, `BUSINESS`, `SPORTS`, `ENTERTAINMENT` and `SCIENCE`.
    - What people search and post: Google's daily trending searches, https://trends.google.com/trending/rss?geo=US;
      Bluesky's trending topics, https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrendingTopics; the Hacker
      News front page, https://hnrss.org/frontpage.
@@ -68,8 +73,8 @@ conversation first, then hunt for the open data that settles it.
      https://www.bea.gov/news/schedule, https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm and
      https://www.eia.gov/about/new/, and the holidays, elections, games and launches the news names.
 
-   Write down 10 to 15 candidate subjects, each with where it is being talked about, the claim or the lookup, and
-   the date. A subject that only one outlet carries, or that is only a name trending for a day (a game's score, a
+   Write down 10 to 15 candidate subjects, from at least four of the sections above, each with where it is being
+   talked about, the claim or the lookup, and the date. A subject that only one outlet carries, or that is only a name trending for a day (a game's score, a
    celebrity), is not a candidate.
 4. **Then hunt for its data.** For the best candidates first, use `dataset-scout` far enough to name the core
    dataset that settles the claim or answers the lookup, and the supplemental ones, each with its license confirmed
