@@ -77,7 +77,8 @@ def snotel():
 
 
 def ghcnd():
-    """GHCN-Daily snow and snow depth, this season's years, for the GHCN and ECCC stations the app reads."""
+    """GHCN-Daily snow, snow depth, precipitation and the day's high and low, this season's years, for the GHCN and
+    ECCC stations the app reads (the full refresh's snow and extra pulls, so the readings it stored keep every column)."""
     sys.path.insert(0, str(PIPE / "na"))
     import fetch_ghcnd as F
     from common import NAWORK
@@ -85,7 +86,7 @@ def ghcnd():
     g = universe("ghcnd")
     e = ["CAN0" + x for x in universe("eccc")]
     pd.DataFrame({"id": g + e, "source": ["ghcnd"] * len(g) + ["eccc"] * len(e)}).to_csv(NAWORK / "ghcnd_selected.csv", index=False)
-    F.pull(["SNOW", "SNWD"], "ID IN (" + ",".join(f"'{i}'" for i in g + e) + ")", first_year=SEASON_FROM.year)
+    F.pull(["SNOW", "SNWD", "PRCP", "TMAX", "TMIN"], "ID IN (" + ",".join(f"'{i}'" for i in g + e) + ")", first_year=SEASON_FROM.year)
 
 
 def eccc():
@@ -237,8 +238,12 @@ def mountain_run():
     start = np.where(south, (dates < S_START).sum(), (dates < SEASON_FROM).sum())
     bare = np.array([(swe[k, : start[k]] == 0).any() for k in range(len(M))])
     n = len(dates)
+    # as pipeline/mountain/build.py writes area_daily: each area's own hemisphere's season and day of season
+    seas = np.where(south[:, None], SM.S.season_of(dates, "S")[None, :], SM.S.season_of(dates, "N")[None, :])
+    dos = np.where(south[:, None], SM.S.dos_of(dates, "S")[None, :], SM.S.dos_of(dates, "N")[None, :])
     df = pd.DataFrame({"area_id": np.repeat(M["area_id"].to_numpy(), n), "date": np.tile(dates.values, len(M)),
-                       "south": np.repeat(south, n), "depth_cm": np.round(dep.ravel(), 1).astype(np.float32)})
+                       "south": np.repeat(south, n), "season": seas.ravel().astype(np.int16), "dos": dos.ravel().astype(np.int16),
+                       "depth_cm": np.round(dep.ravel(), 1).astype(np.float32), "swe_mm": np.round(swe.ravel(), 1).astype(np.float32)})
     df["date"] = df["date"].dt.date
     df.to_parquet(DAILY / "model_daily.parquet", index=False)
     (DAILY / "model_status.json").write_text(json.dumps({"era5_end": str(end.date()),

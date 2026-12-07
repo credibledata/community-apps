@@ -1,8 +1,9 @@
 """Read the published tables back through a Publisher: the named daily_* queries at the end of index.malloy.
 
 SNOWLINE_PUBLISHER is the Publisher's base URL and SNOWLINE_ENVIRONMENT its environment (defaults: the box's own
-Publisher, http://127.0.0.1:4000, environment box). A query that returns the row limit stops the run, since its
-rows may be cut short; query_parts splits a query's day-of-season range (PART_FROM, PART_TO) until no part does.
+Publisher, http://127.0.0.1:4000, environment box). A query that returns the row limit, or an answer over the
+Publisher's response size, stops the run, since its rows may be cut short; query_parts splits a query's range
+(PART_FROM, PART_TO) until no part does.
 """
 from __future__ import annotations
 
@@ -43,6 +44,8 @@ def query(name: str, givens: dict | None = None) -> pd.DataFrame:
     """Rows of one named query as a DataFrame, typed from the result schema."""
     url = f"{BASE}/api/v0/environments/{ENV}/packages/{PACKAGE}/models/index.malloy/query"
     r = requests.post(url, json={"queryName": name, "givens": givens or {}}, timeout=900)
+    if r.status_code == 413:  # the answer is over the Publisher's response size: as at the row limit, ask for less
+        raise AtLimit(f"{name}: HTTP 413, the answer is too large; narrow the query")
     if r.status_code != 200:
         raise RuntimeError(f"{name}: HTTP {r.status_code}: {r.text[:300]}")
     res = json.loads(r.json()["result"])

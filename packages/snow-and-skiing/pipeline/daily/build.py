@@ -1,22 +1,32 @@
-"""The daily tables, from this season's readings (the steps' tables in data-local/tables) and the read-back tables
-(data-local/work/daily/readback). Each table is built as the full refresh builds it (pipeline/app/*.sql, the gate's
-overlay in pipeline/mountain/gate_apply.py), for this season's rows only; every history-derived number comes from
-the read-back normals and last season's values. Writes <out>/<table>.parquet and <out>/manifest.json (run.py passes
-OUT/built; append.py then writes the rows to add).
+"""The daily input rows: this season's readings (the steps' tables in data-local/tables, the mountain model's run) and
+today against normal for every series the pages read, with the read-back normals (data-local/work/daily/readback).
+The model (model/*.malloy) builds the pages from these; Credible rebuilds them on the package's schedule. Writes
+<out>/<table>.parquet and <out>/manifest.json (run.py passes OUT/built; append.py then writes the rows to add).
 
   build.py OUT
+
+Tables, each with the stored input table's columns:
+- series_now: today against normal (pipeline/shared/seasons.py's latest_day and vs_normal, as the full refresh's
+  derive) at every station the daily refresh reads, every ERA5-Land cell an area reads and every mountain-model
+  area ('mtn:<area>'), with last season's value that day where a page shows it. Its scope (series_now_scope.parquet)
+  is every series the run computed: a stored one with no reading in the last two weeks is removed.
+- station_daily, cell_daily_recent, ua_swe_area_daily, ims_area, mtn_daily: this season's daily rows (each series'
+  own hemisphere's season for the cells and the model).
+- nh_snow_week, nh_snow_month: as rutgers.py rebuilds them, whole.
+- snow_run: the run's day, the model's last ERA5 day, ERA5-Land's last day and the IFS gap fill's last day.
 """
 from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 import duckdb
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 PKG = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PKG / "pipeline"))
@@ -28,13 +38,19 @@ READ = DAILY / "readback"
 TODAY = pd.Timestamp(os.environ["SNOWLINE_TODAY"])
 CUR = {h: int(S.season_of([TODAY], h)[0]) for h in ("N", "S")}
 DOS = {h: int(S.dos_of([TODAY], h)[0]) for h in ("N", "S")}
+START = {h: S.date_of(CUR[h], 0, h) for h in ("N", "S")}
 QCOLS = ["p10", "p25", "p50", "p75", "p90", "min", "max", "n_seasons"]
-# the tables the daily job builds, and each one's key: one row per key (the stored key adds built_at)
+NOW_COLS = ["station_id", "as_of", "dos", "measure", "swe_mm", "depth_cm", "median", "pct_of_median", "percentile",
+            "n_seasons", "last_season_value"]
+NOW_SCHEMA = pa.schema([("station_id", pa.string()), ("as_of", pa.date32()), ("dos", pa.int64()), ("measure", pa.string()),
+                        ("swe_mm", pa.float64()), ("depth_cm", pa.float64()), ("median", pa.float64()),
+                        ("pct_of_median", pa.float64()), ("percentile", pa.float64()), ("n_seasons", pa.int64()),
+                        ("last_season_value", pa.float64())])
+# the input tables the daily job appends to, and each one's key: one row per key (the stored key adds built_at)
 KEYS = {
-    "area_now": ["area_id"], "area_curve": ["area_id", "season", "dos"], "station_curve": ["station_id", "season", "dos"],
-    "station_card": ["station_id"], "elev_now": ["station_id"], "hero_daily": ["station_id", "year", "dos"],
-    "ims_now": ["area_id"], "year_clock": ["hemisphere", "doy"], "us_area_facts": ["area_id"],
-    "nh_snow_week": ["region", "season", "week_of_season"], "nh_snow_month": ["region", "year", "month"], "credits": ["key"],
+    "series_now": ["station_id"], "station_daily": ["station_id", "date"], "cell_daily_recent": ["era5_cell", "date"],
+    "ua_swe_area_daily": ["area_id", "point", "date"], "ims_area": ["area_id", "date"], "mtn_daily": ["area_id", "date"],
+    "nh_snow_week": ["region", "season", "week_of_season"], "nh_snow_month": ["region", "year", "month"], "snow_run": ["day"],
 }
 
 
@@ -47,10 +63,6 @@ def normals(df):
     df = df.copy()
     recs = df[QCOLS].astype("float64").to_dict("records")
     return {(s, m, int(d)): q for s, m, d, q in zip(df.iloc[:, 0], df["measure"], df["dos"], recs)}
-
-
-def none(v):
-    return None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v
 
 
 def today_of(key, g, measure, hemi, norm):
@@ -68,219 +80,117 @@ def today_of(key, g, measure, hemi, norm):
     val = float(mats[col][ci, d])
     q = norm.get((key, measure, d))
     med, pct, perc = S.vs_normal(val, q, measure)
-    out = {"as_of": S.date_of(cur, d, hemi).date(), "dos": d, "measure": measure, "value": val,
-           "median": med, "pct_of_median": pct, "percentile": perc, "n_seasons": int(q["n_seasons"]) if q else 0}
+    out = {"as_of": S.date_of(cur, d, hemi).date(), "dos": d, "measure": measure, "median": med, "pct_of_median": pct,
+           "percentile": perc, "n_seasons": int(q["n_seasons"]) if q else 0}
     for m in ("swe_mm", "depth_cm"):
         out[m] = float(mats[m][ci, d]) if m in mats and np.isfinite(mats[m][ci, d]) else None
     return out
 
 
-def station_rows():
-    """This season's station readings, one frame per station the daily job reads."""
-    st = rb("daily_stations")
+def daily_rows(folder: str, since: pd.Timestamp, where: str = "", **ids) -> pa.Table:
+    """A steps' daily table (a file or a folder of files) from `since` on, its columns and types as stored; ids names
+    a list per column to keep only (column=list)."""
+    loc = T / folder
+    loc = f"{loc}/*.parquet" if loc.is_dir() else f"{loc}.parquet"
     con = duckdb.connect()
-    df = con.execute(f"""SELECT station_id, date, swe_mm, depth_cm FROM read_parquet('{T}/station_daily/*.parquet', union_by_name=true)
-                         WHERE date >= DATE '{S.date_of(CUR['N'], 0, 'N').date()}' ORDER BY station_id, date""").df()
-    df = df[df["station_id"].isin(set(st["station_id"]))]
+    for col, vals in ids.items():
+        con.register(f"keep_{col}", pd.DataFrame({col: sorted(set(vals))}))
+        where += f" AND {col} IN (SELECT {col} FROM keep_{col})"
+    return con.execute(f"SELECT * FROM read_parquet('{loc}', union_by_name=true) WHERE date >= DATE '{since.date()}' {where}").to_arrow_table()
+
+
+def frame(t: pa.Table, cols) -> pd.DataFrame:
+    df = t.select(cols).to_pandas()
     df["date"] = pd.to_datetime(df["date"])
-    return st, df
-
-
-def station_nows(st, daily):
-    norm = normals(rb("daily_station_normals"))
-    norm.update(normals(rb("daily_series_normals")))
-    meas = dict(zip(st["station_id"], st["measure"]))
-    out = {}
-    for sid, g in daily.groupby("station_id", sort=False):
-        m = meas.get(sid)
-        if m in ("swe", "depth"):
-            r = today_of(sid, g, m, "N", norm)
-            if r:
-                out[sid] = r
-    return out
-
-
-def last_season():
-    ls = rb("daily_last_season")
-    hemi = rb("daily_area_card").set_index("area_id")["hemisphere"].map(lambda h: "S" if h == "south" else "N")
-    ls = ls[[CUR[hemi.get(a, "N")] - 1 == s for a, s in zip(ls["area_id"], ls["season"])]]
-    return {(a, int(d)): none(v) for a, d, v in zip(ls["area_id"], ls["dos"], ls["value"])}
+    return df
 
 
 def build(out: Path):
     out.mkdir(parents=True, exist_ok=True)
-    card_area = rb("daily_area_card")
-    hemi_of = dict(zip(card_area["area_id"], np.where(card_area["hemisphere"] == "south", "S", "N")))
+    card = rb("daily_area_card")
+    hemi_of = dict(zip(card["area_id"], np.where(card["hemisphere"] == "south", "S", "N")))
     drv = rb("daily_area_driver")
-    st, sdaily = station_rows()
-    snow = station_nows(st, sdaily)
+    st = rb("daily_stations")
     area_norm = normals(rb("daily_area_normals"))
-    lastv = last_season()
-    tables = {}
+    st_norm = normals(rb("daily_station_normals"))
+    st_norm.update(normals(rb("daily_series_normals")))
+    rel_norm = normals(rb("daily_series_normals"))
+    # last season's value that day: a station's from its curve, an area's driver series' from the area's curve
+    ls = rb("daily_station_last_season")
+    st_last = {(s, int(d)): (None if pd.isna(v) else float(v)) for s, d, v in zip(ls["station_id"], ls["dos"], ls["value"])}
+    la = rb("daily_last_season")
+    la = la[[CUR[hemi_of.get(a, "N")] - 1 == s for a, s in zip(la["area_id"], la["season"])]]
+    area_last = {(a, int(d)): (None if pd.isna(v) else float(v)) for a, d, v in zip(la["area_id"], la["dos"], la["value"])}
+    tables, now = {}, []
 
-    # station_card: the cards as published, with today's reading where there is one
-    card = rb("daily_station_card")
-    nowcols = ["as_of", "swe_mm", "depth_cm", "pct_of_median", "percentile", "median", "now_measure"]
-    for c in nowcols:
-        card[c] = [snow[s].get("measure" if c == "now_measure" else c) if s in snow else None for s in card["station_id"]]
-    tables["station_card"] = card
+    # stations: every station the daily refresh reads, its main measure
+    sd = daily_rows("station_daily", START["N"], station_id=st["station_id"])
+    tables["station_daily"] = sd
+    g_st = {s: g for s, g in frame(sd, ["station_id", "date", "swe_mm", "depth_cm"]).groupby("station_id", sort=False)}
+    for sid, m in zip(st["station_id"], st["measure"]):
+        if m in ("swe", "depth") and sid in g_st:
+            n = today_of(sid, g_st[sid][["date", "swe_mm", "depth_cm"]], m, "N", st_norm)
+            if n:
+                now.append({"station_id": sid, **n, "last_season_value": st_last.get((sid, n["dos"]))})
+    scope = list(st["station_id"])
 
-    # elev_now: every station by height reporting depth in the last week
-    e = st[st["in_elev"].fillna(False)]
-    rows = []
-    for r in e.itertuples():
-        n = snow.get(r.station_id)
-        if n and n["depth_cm"] is not None and n["as_of"] >= (TODAY - pd.Timedelta(days=8)).date():
-            rows.append({"station_id": r.station_id, "name": r.name, "source": r.source, "elev_m": r.elev_m, "lat": r.lat,
-                         "lon": r.lon, "ski_region": r.ski_region, "as_of": n["as_of"], "depth_cm": n["depth_cm"],
-                         "swe_mm": n["swe_mm"], "pct_of_median": n["pct_of_median"], "percentile": n["percentile"],
-                         "median": n["median"], "n_seasons": n["n_seasons"], "measure": n["measure"]})
-    tables["elev_now"] = pd.DataFrame(rows)
+    # ERA5-Land cells: the checked cells (against the area's normals, last season from its curve) and the cells read
+    # only against their own normal (no last season: no page shows it)
+    cells = drv[drv["snow_source"].isin(["era5_checked", "relative_only"])]
+    cd = daily_rows("cell_daily", min(START.values()), f"AND season = CASE WHEN split_part(era5_cell, '_', 1)::INT < 0 THEN {CUR['S']} ELSE {CUR['N']} END",
+                    era5_cell=cells["station_id"].str[5:])
+    tables["cell_daily_recent"] = cd
+    g_cell = {c: g for c, g in frame(cd, ["era5_cell", "date", "depth_cm"]).groupby("era5_cell", sort=False)}
+    done = set()
+    for d in cells.sort_values("snow_source").itertuples():  # era5_checked first: an area's normals where it has them
+        cid, hm = d.station_id[5:], hemi_of.get(d.area_id, "N")
+        if d.station_id in done or cid not in g_cell:
+            continue
+        done.add(d.station_id)
+        checked = d.snow_source == "era5_checked"
+        n = today_of(d.area_id if checked else d.station_id, g_cell[cid][["date", "depth_cm"]], "depth", hm,
+                     area_norm if checked else rel_norm)
+        if n:
+            now.append({"station_id": d.station_id, **n, "last_season_value": area_last.get((d.area_id, n["dos"])) if checked else None})
+    scope += list(cells["station_id"].unique())
 
-    # station_curve and hero_daily: this season's values at the stations a page opens
-    sd = sdaily.merge(card[["station_id", "measure", "name", "is_hero", "hemisphere"]], on="station_id")
-    sd["value"] = np.where(sd["measure"] == "swe", sd["swe_mm"], sd["depth_cm"])  # as season.sql: depth unless swe
-    sd["season"] = S.season_of(sd["date"], "N")
-    sd["dos"] = S.dos_of(sd["date"], "N").astype(int)
-    c = S.one_per_dos(sd[sd["value"].notna()], ["station_id", "season", "dos"])
-    tables["station_curve"] = pd.DataFrame({"station_id": c["station_id"], "season": c["season"].astype("int32"),
-                                            "dos": c["dos"].astype("int32"), "value": c["value"].astype("float64")})
-    h = sd[sd["is_hero"].fillna(False) & (sd["hemisphere"] == "north") & sd["depth_cm"].notna()]
-    h = S.one_per_dos(h.assign(year=h["date"].dt.year), ["station_id", "year", "dos"], value="depth_cm")
-    tables["hero_daily"] = pd.DataFrame({"station_id": h["station_id"], "name": h["name"], "year": h["date"].dt.year.astype("int64"),
-                                         "dos": h["dos"].astype("int32"), "depth_cm": h["depth_cm"].astype("float64")})
-
-    # area series this season: ERA5-Land cells, the UA cell, the mountain model
-    con = duckdb.connect()
-    cells = con.execute(f"SELECT era5_cell, date, season, dos, depth_cm FROM read_parquet('{T}/cell_daily/*.parquet')").df()
-    cells["date"] = pd.to_datetime(cells["date"])
-    ua = pd.read_parquet(T / "ua_swe_area_daily.parquet")
-    ua["date"] = pd.to_datetime(ua["date"])
+    # the mountain model at each model area's height
     mdl = pd.read_parquet(DAILY / "model_daily.parquet")
     mdl["date"] = pd.to_datetime(mdl["date"])
-    era5_end = pd.Timestamp(json.loads((DAILY / "model_status.json").read_text())["era5_end"]).date()
-    rel_norm = normals(rb("daily_series_normals"))
-
-    now_rows, curve = [], []
-    cell_g = {c: g for c, g in cells.groupby("era5_cell")}
-    st_g = {s: g for s, g in sdaily.groupby("station_id")}
-    mdl_g = {a: g for a, g in mdl.groupby("area_id")}
-    for d in drv.itertuples():
-        hm = hemi_of.get(d.area_id, "N")
-        base = {"area_id": d.area_id, "snow_source": d.snow_source, "below_lifts": d.below_lifts, "station_id": d.station_id,
-                "station_name": d.station_name, "station_source": d.station_source, "station_elev_m": d.station_elev_m,
-                "distance_km": d.distance_km, "measure": d.measure, "unit": "mm" if d.measure == "swe" else "cm",
-                "model_height_m": None, "checked_note": d.checked_note, "provisional": False}
-        n = None
-        if d.snow_source == "station":
-            n = snow.get(d.station_id)
-            if n and (n["measure"] != d.measure or n["as_of"] < (TODAY - pd.Timedelta(days=15)).date()):
-                n = None
+    mdl = mdl[mdl["date"] >= np.where(mdl["south"], START["S"], START["N"])]
+    tables["mtn_daily"] = pa.table({"area_id": pa.array(mdl["area_id"], pa.string()), "date": pa.array(mdl["date"].dt.date, pa.date32()),
+                                    "season": pa.array(mdl["season"], pa.int16()), "dos": pa.array(mdl["dos"], pa.int16()),
+                                    "depth_cm": pa.array(mdl["depth_cm"], pa.float32()), "swe_mm": pa.array(mdl["swe_mm"], pa.float32())})
+    g_mdl = {a: g for a, g in mdl.groupby("area_id", sort=False)}
+    model = drv[drv["snow_source"] == "mountain_model"]
+    for a in model["area_id"]:
+        if a in g_mdl:
+            n = today_of(a, g_mdl[a][["date", "depth_cm"]], "depth", hemi_of.get(a, "N"), area_norm)
             if n:
-                n = dict(n, last_season_value=lastv.get((d.area_id, n["dos"])))
-            g = st_g.get(d.station_id, sdaily.iloc[:0])
-            col = "swe_mm" if d.measure == "swe" else "depth_cm"
-            g = g[g[col].notna()]
-            curve.append(pd.DataFrame({"area_id": d.area_id, "date": g["date"], "season": S.season_of(g["date"], "N"), "dos": S.dos_of(g["date"], "N"),
-                                       "value": g[col].astype("float64"), "provisional": False}))
-        elif d.snow_source in ("era5_checked", "relative_only"):
-            cid = d.station_id[5:]
-            g = cell_g.get(cid)
-            if g is not None:
-                gs = g[g["season"] == CUR[hm]]
-                checked = d.snow_source == "era5_checked"
-                n = today_of(d.area_id if checked else d.station_id, gs[["date", "depth_cm"]], "depth", hm,
-                             area_norm if checked else rel_norm)
-                if d.snow_source == "era5_checked":
-                    if n:
-                        n = dict(n, last_season_value=lastv.get((d.area_id, n["dos"])))
-                    gc = gs[gs["depth_cm"].notna()]
-                    curve.append(pd.DataFrame({"area_id": d.area_id, "date": gc["date"], "season": gc["season"], "dos": gc["dos"],
-                                               "value": gc["depth_cm"].astype("float64"), "provisional": False}))
-                elif n:
-                    n = dict(n, value=None, swe_mm=None, depth_cm=None, median=None, last_season_value=None)
-        elif d.snow_source == "ua_swe":
-            g = ua[(ua["area_id"] == d.area_id) & (ua["point"] == d.ua_point)].sort_values("date")
-            if len(g):
-                u = g.iloc[-1]
-                v = none(float(u["swe_mm"])) if pd.notna(u["swe_mm"]) else None
-                q = area_norm.get((d.area_id, "swe", int(u["dos"])))
-                med, pct, perc = S.vs_normal(v, q, "swe")
-                n = {"as_of": u["date"].date(), "dos": int(u["dos"]), "value": v, "swe_mm": v, "depth_cm": None, "median": med,
-                     "pct_of_median": pct, "percentile": perc, "n_seasons": int(q["n_seasons"]) if q else None,
-                     "last_season_value": lastv.get((d.area_id, int(u["dos"])))}
-                base.update(station_id=None, station_name=None, station_source=None, station_elev_m=None, distance_km=None,
-                            measure="swe", unit="mm", below_lifts=False)
-            gc = g[g["season"] == CUR["N"]]
-            curve.append(pd.DataFrame({"area_id": d.area_id, "date": gc["date"], "season": gc["season"].astype(int), "dos": gc["dos"].astype(int),
-                                       "value": gc["swe_mm"].astype("float64"), "provisional": False}))
-        elif d.snow_source == "mountain_model":
-            g = mdl_g.get(d.area_id)
-            if g is not None:
-                g = g.assign(season=S.season_of(g["date"], hm), dos=S.dos_of(g["date"], hm).astype(int))
-                gs = g[g["season"] == CUR[hm]]
-                n = today_of(d.area_id, gs[["date", "depth_cm"]], "depth", hm, area_norm)
-                if n:
-                    n = dict(n, swe_mm=None, last_season_value=lastv.get((d.area_id, n["dos"])))
-                base.update(model_height_m=d.model_height_m, measure="depth", unit="cm")
-                curve.append(pd.DataFrame({"area_id": d.area_id, "date": gs["date"], "season": gs["season"], "dos": gs["dos"],
-                                           "value": gs["depth_cm"].astype("float64"), "provisional": gs["date"].dt.date > era5_end}))
-        if n:
-            if d.snow_source == "mountain_model":
-                base["provisional"] = n["as_of"] > era5_end
-            now_rows.append({**base, "as_of": n["as_of"], "dos": n["dos"], "value": n["value"], "swe_mm": n["swe_mm"],
-                             "depth_cm": n["depth_cm"], "median": n["median"], "pct_of_median": n["pct_of_median"],
-                             "percentile": n["percentile"], "n_seasons": n["n_seasons"], "last_season_value": n["last_season_value"]})
-    cols = ["area_id", "snow_source", "below_lifts", "station_id", "station_name", "station_source", "station_elev_m", "distance_km",
-            "measure", "unit", "as_of", "dos", "value", "swe_mm", "depth_cm", "median", "pct_of_median", "percentile", "n_seasons",
-            "last_season_value", "model_height_m", "checked_note", "provisional"]
-    an = pd.DataFrame(now_rows)[cols]
-    an["dos"] = an["dos"].astype("int32")
-    an["n_seasons"] = pd.array(an["n_seasons"], dtype="Int64")
-    tables["area_now"] = an
-    ac = pd.concat([c for c in curve if len(c)], ignore_index=True)
-    ac = ac[[CUR[hemi_of.get(a, "N")] == s for a, s in zip(ac["area_id"], ac["season"])]]
-    ac = S.one_per_dos(ac, ["area_id", "season", "dos"]).drop(columns="date")
-    tables["area_curve"] = ac.astype({"season": "int32", "dos": "int32", "provisional": "bool"}).sort_values(["area_id", "season", "dos"])
+                now.append({"station_id": f"mtn:{a}", **n, "swe_mm": None, "last_season_value": area_last.get((a, n["dos"]))})
+    scope += [f"mtn:{a}" for a in model["area_id"]]
 
-    # year_clock: the published normal shares, with this season's share from today's curves (pipeline/app/global.sql)
-    yc = rb("daily_year_clock")
-    y = drv.merge(card_area[["area_id", "hemisphere", "is_lost"]], on="area_id")
-    y = y[~y["is_lost"].fillna(False).astype(bool) & (y["snow_source"] != "relative_only")]
-    y = y.assign(start=np.where(y["hemisphere"] == "south", 31, 212), thr=np.where(y["measure"] == "swe", 100, 30),
-                 cur=np.where(y["hemisphere"] == "south", TODAY.year - int(TODAY.month < 2), CUR["N"]))
-    t = ac.merge(y[["area_id", "hemisphere", "start", "thr", "cur"]], on="area_id")
-    t = t[(t["season"] == t["cur"]) & (t["dos"] < 365) & t["value"].notna()]
-    t = t.assign(doy=((t["start"] + t["dos"]) % 365).astype(int), hit=(t["value"] >= t["thr"]).astype(float))
-    agg = t.groupby(["hemisphere", "doy"]).agg(this_share_ge_30=("hit", "mean"), n=("hit", "size")).reset_index()
-    agg = agg[agg["n"] >= 20].drop(columns="n")
-    yc = yc.drop(columns="this_share_ge_30").merge(agg, on=["hemisphere", "doy"], how="left")
-    tables["year_clock"] = yc[["hemisphere", "doy", "share_ge_30", "this_share_ge_30", "n_areas"]]
+    sn = pd.DataFrame(now, columns=NOW_COLS)
+    tables["series_now"] = pa.Table.from_pandas(sn, schema=NOW_SCHEMA, preserve_index=False)
+    pd.DataFrame({"station_id": sorted(set(scope))}).to_parquet(out / "series_now_scope.parquet", index=False)
 
-    # us_area_facts: the published facts, with today's percentile (pipeline/app/us.sql)
-    uf = rb("daily_us_area_facts")
-    a = an.set_index("area_id")
-    live = ~uf["is_lost"].fillna(False).astype(bool) & uf["area_id"].isin(a.index)
-    ns = uf["area_id"].map(a["n_seasons"]).astype("Float64").fillna(0)
-    uf["percentile_now"] = np.where(live & (ns >= 10), uf["area_id"].map(a["percentile"]), None)
-    uf["now_as_of"] = np.where(live, uf["area_id"].map(a["as_of"]), None)
-    uf["percentile_now"] = uf["percentile_now"].astype("float64")
-    tables["us_area_facts"] = uf
-
+    # this season's UA cell and satellite snow cover, as the steps wrote them
+    tables["ua_swe_area_daily"] = daily_rows("ua_swe_area_daily", START["N"])
+    tables["ims_area"] = daily_rows("ims_area", START["N"])
     # nh_snow_week, nh_snow_month: rutgers.py rebuilds them whole each run (ranks move as a season lands)
     for k in ("nh_snow_week", "nh_snow_month"):
         tables[k] = pd.read_parquet(T / f"{k}.parquet")
-
-    # ims_now: pipeline/app/ims.sql over this season's IMS rows
-    env = dict(os.environ, SNOWLINE_TABLES=str(T), SNOWLINE_WORK_APP=str(DAILY / "app"))
-    subprocess.run(["bash", str(PKG / "pipeline" / "app" / "build.sh"), "ims"], check=True, env=env, cwd=PKG, stdout=subprocess.DEVNULL)
-    tables["ims_now"] = pd.read_parquet(T / "ims_now.parquet")
-
-    tables["credits"] = credits()
+    ms = json.loads((DAILY / "model_status.json").read_text())
+    e5 = json.loads((DAILY / "era5_through.json").read_text())["era5_land_through"]
+    tables["snow_run"] = pa.table({"day": pa.array([TODAY.date()], pa.date32()),
+                                   "era5_end": pa.array([pd.Timestamp(ms["era5_end"]).date()], pa.date32()),
+                                   "era5_land_through": pa.array([pd.Timestamp(e5).date()], pa.date32()),
+                                   "gap_end": pa.array([pd.Timestamp(ms["gap_end"]) if ms["gap_end"] else None], pa.timestamp("us"))})
 
     # the store keeps one version per key and run, so a table whose key is missing or repeated is refused before any is written
-    for name, df in tables.items():
+    for name, t in tables.items():
         k = KEYS[name]
+        df = t.select([c for c in k if c in t.column_names]).to_pandas() if isinstance(t, pa.Table) else t
         missing = [c for c in k if c not in df.columns]
         if missing:
             raise SystemExit(f"{name}: no key column {missing}")
@@ -288,41 +198,16 @@ def build(out: Path):
         if null or dup:
             raise SystemExit(f"{name}: {null} rows with a null key and {dup} rows sharing a key {k}; nothing written")
     manifest = []
-    for name, df in tables.items():
+    for name, t in tables.items():
         f = out / f"{name}.parquet"
-        df.to_parquet(f, index=False)
-        manifest.append({"table": name, "key": KEYS[name], "file": f.name, "rows": int(len(df))})
+        t = t if isinstance(t, pa.Table) else pa.Table.from_pandas(t, preserve_index=False)
+        pq.write_table(t, f)
+        manifest.append({"table": name, "key": KEYS[name], "file": f.name, "rows": t.num_rows})
     (out / "manifest.json").write_text(json.dumps({"day": str(TODAY.date()), "tables": manifest}, indent=1))
     return manifest
-
-
-def credits():
-    """credits: the published rows, with the through date recomputed for every source the daily job fetched
-    (pipeline/app/credits.sh's expressions over this run's tables)."""
-    cr = rb("daily_credits")
-    cr["through"] = [None if pd.isna(v) else pd.Timestamp(v).date() for v in cr["through"]]
-    csv = pd.read_csv(PKG / "pipeline" / "app" / "credits.txt", dtype=str, keep_default_na=False)
-    extra = DAILY / "credits"
-    extra.mkdir(exist_ok=True)
-    e5 = json.loads((DAILY / "era5_through.json").read_text())["era5_land_through"]
-    pd.DataFrame({"data_through": [pd.Timestamp(e5).date()]}).to_parquet(extra / "cells.parquet")
-    ms = json.loads((DAILY / "model_status.json").read_text())
-    pd.DataFrame({"gap_end": [pd.Timestamp(ms["gap_end"]) if ms["gap_end"] else pd.NaT]}).to_parquet(extra / "mountain_gate.parquet")
-    con = duckdb.connect()
-    for r in csv.itertuples():
-        if not r.through_table:
-            continue
-        loc = extra / f"{r.through_table}.parquet"
-        if not loc.exists():
-            loc = T / f"{r.through_table}.parquet"
-        if not loc.exists() or r.through_table in ("ski_areas", "cells", "mountain_gate") and loc.parent == T:
-            continue
-        v = con.execute(f"SELECT ({r.through_expr})::DATE FROM '{loc}'").fetchone()[0]
-        cr.loc[cr["key"] == r.key, "through"] = v
-    return cr
 
 
 if __name__ == "__main__":
     m = build(Path(sys.argv[1]))
     for t in m:
-        print(f"{t['table']:16} {t['rows']:>8} rows  key {', '.join(t['key'])}")
+        print(f"{t['table']:18} {t['rows']:>8} rows  key {', '.join(t['key'])}")

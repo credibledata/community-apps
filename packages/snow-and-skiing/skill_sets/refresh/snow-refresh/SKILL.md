@@ -5,14 +5,14 @@ description: Use when running the snow-and-skiing package's daily refresh on the
 
 # Running the daily refresh
 
-The daily refresh rebuilds this winter's rows of the app's twelve daily tables for one day: today's snow at every
-ski area and station against its stored normal, this season's curves, the year clock, the US area facts, the
-satellite snow cover and the credits. It reads the normals, the tables it carries forward and the newest stored
-version of every row back from the published package, fetches this season from public sources that need no keys, and
-writes, per table, only the rows to add: new or changed rows, and a row marking each key that left the table, all
-stamped with this run's `built_at`. The run then appends each file to the `community` database. No stored row ever
-changes: the pages read the newest version of each key. It runs unattended: decide, and say what you assumed; never
-ask.
+The daily refresh brings the model's daily input tables up to one day: this season's readings at the stations,
+ERA5-Land cells, University of Arizona cells, the mountain model and the satellite snow cover, today's snow at every
+series against its stored normal, the Northern Hemisphere snow cover and the run's day. It reads the normals and the
+newest stored version of every row back from the published package, fetches this season from public sources that need
+no keys, and writes, per table, only the rows to add: new or changed rows, and a row marking each series that stopped
+reporting, all stamped with this run's `built_at`. The run then appends each file to the `community` database. No
+stored row ever changes: the model reads the newest version of each key, and Credible rebuilds the pages from the
+inputs on the package's schedule (09:30 UTC). It runs unattended: decide, and say what you assumed; never ask.
 
 ## Where things are
 
@@ -39,7 +39,7 @@ ask.
    remove more than a tenth of its stored keys (a source may have answered empty); 7 a refused day: the stored tables
    are as new as this run, so there is nothing to add. On any exit but 0, load nothing.
 4. **Append, in the plan's order.** Read `/workspace/jobs/<id>/work/load_plan.json`. Take each entry of `loads` in
-   order; `area_now` is last, because the app dates itself from it. A table listed under `nothing_to_add` had no
+   order; `snow_run` is last, because its day is the model's today. A table listed under `nothing_to_add` had no
    change: it is not loaded.
    - Call `load_database_table` on the `credible_modeling` server with `environment` set to the environment this
      run is in, and the entry's `database`, `table`, `key` and `files` exactly as the plan gives them. Do not recompute the
@@ -47,7 +47,7 @@ ask.
    - It answers `PENDING_UPLOAD` with one `curl`: run it from the entry's `dir`.
    - Call `load_database_table` again with the same arguments. `SUCCEEDED` with `rowsReplaced` and `rowsDeleted` both
      0: note its counts and go on. `LOADING`: call again. `FAILED`, any refusal, or a `SUCCEEDED` that replaced or
-     deleted any row: stop loading. Load no further table, `area_now` above all, so the app keeps the day it had, and
+     deleted any row: stop loading. Load no further table, `snow_run` above all, so the model keeps the day it had, and
      report the table and its counts. The tables loaded before it keep their new rows.
 5. **Report.** One short message: the day and `built_at`, each table's rows added (and, from the job's log, how many
    were new, changed and removed keys), the tables with nothing to add, anything refused or not loaded and why, and
@@ -61,12 +61,12 @@ ask.
   adds only what changed since the last run, stamped later; a run whose `built_at` is not newer than every stored one
   is refused (exit 7).
 - Each run adds rows; a person's full refresh replaces each table with one version per key, which compacts it.
-- The normals, the analogs and every table that is not daily change only with a person's full refresh.
+- The normals, the analogs and every input that is not daily change only with a person's full refresh.
 - The first keyed load of each table and the schedule are a person's. The preflight's read-back query answers only
   when every table the package names exists.
 
 ## What must never happen
 
-- A load after a job that did not exit 0, or a load of `area_now` before the other tables.
+- A load after a job that did not exit 0, or a load of `snow_run` before the other tables.
 - A replace or delete of any table, a load into any table the plan does not name, or a file the plan did not list.
 - A question to a person: decide and say what you assumed.

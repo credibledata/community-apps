@@ -1,8 +1,8 @@
 """The load plan for one daily run: checks every file of rows to add that the manifest names and writes, in load
 order, what each `load_database_table` call takes. Every load is a merge that only adds rows: each row carries this
 run's built_at, newer than every stored one, so no stored row shares its key. A table with nothing to add is not
-loaded. area_now loads last: the app dates itself from its newest as_of (snow_meta), so the pages never show a day
-whose other tables have not landed.
+loaded. snow_run loads last: its newest day is the model's today, so a run that stops part way leaves the model on
+the day before, with whatever rows did land.
 
   python -I load_plan.py OUT DAY > load_plan.json
 
@@ -27,7 +27,7 @@ import pyarrow.parquet as pq
 
 DATABASE = "community"
 SCHEMA = "snow_and_skiing"
-LAST = "area_now"  # dates the app (index.malloy snow_meta)
+LAST = "snow_run"  # the model's today (model/common.malloy run_day)
 MAX_REMOVED = 0.1  # of a table's stored keys: a source that answers empty would otherwise remove its whole network
 MIN_REMOVED = 25  # removals allowed whatever the table's size (a station or a few areas leaving)
 
@@ -48,7 +48,7 @@ def main(out: Path, day: str) -> int:
         faults.append(f"the manifest is for {man.get('day')}, not {day}")
     names = [t["table"] for t in man["tables"]]
     if LAST not in names:
-        faults.append(f"the manifest has no {LAST}, the table that dates the app")
+        faults.append(f"the manifest has no {LAST}, the table that dates the model")
     stamp, stored = man.get("built_at"), man.get("stored_built_at")
     if not stamp or (stored is not None and not dt.datetime.fromisoformat(stamp) > dt.datetime.fromisoformat(stored)):
         faults.append(f"this run's built_at {stamp} is not newer than the stored {stored}")

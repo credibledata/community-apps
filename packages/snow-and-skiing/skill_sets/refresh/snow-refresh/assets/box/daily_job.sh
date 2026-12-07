@@ -7,7 +7,7 @@
 # It runs the preflight, copies the package's pipeline/ from the mount into ./pkg, installs Python 3.12 and the pinned
 # libraries with uv (cache and interpreter under ./.uv), runs pipeline/daily/run.py for the day into ./out (the rows
 # each table must add: new or changed rows, and removed keys, all stamped with this run's built_at), and writes
-# ./load_plan.json: what each load_database_table call takes, area_now last. SNOWLINE_PUBLISHER and
+# ./load_plan.json: what each load_database_table call takes, snow_run last. SNOWLINE_PUBLISHER and
 # SNOWLINE_ENVIRONMENT name the read-back Publisher (default: this computer's own, http://127.0.0.1:4000, box).
 # Exit codes: 0 the rows and the plan are written; 2 refused (run inside the mount, not a day, or a day after today);
 # 3 the preflight failed (nothing installed or fetched); 4 the install failed (nothing fetched); 5 the refresh failed
@@ -61,4 +61,4 @@ if ! "$PY" -I "$ASSETS/box/load_plan.py" "$WORK/out" "$DAY" > "$WORK/load_plan.j
   rm -f "$WORK/load_plan.json.partial"; say "stopped at the file check (exit 6): load nothing"; exit 6
 fi
 mv "$WORK/load_plan.json.partial" "$WORK/load_plan.json"
-say "done in $(( $(date +%s) - T0 ))s: $WORK/load_plan.json lists the appends, area_now last"
+say "done in $(( $(date +%s) - T0 ))s: $WORK/load_plan.json lists the appends, snow_run last"

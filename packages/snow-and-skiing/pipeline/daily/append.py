@@ -1,6 +1,6 @@
-"""The daily refresh's appends: each daily table as built for the day (OUT/built, build.py) against the newest version
-stored of each of its keys (read back into data-local/work/daily/stored by run.py), written as only the rows that
-must be added. A stored row is never changed: every row written carries this run's built_at, which is newer than
+"""The daily refresh's appends: each daily input table as built for the day (OUT/built, build.py) against the newest
+version stored of each of its keys (read back into data-local/work/daily/stored by run.py), written as only the rows
+that must be added. A stored row is never changed: every row written carries this run's built_at, which is newer than
 every stored one, so its key (the table's key plus built_at) is one no stored row has.
 
   append.py OUT
@@ -8,9 +8,10 @@ every stored one, so its key (the table's key plus built_at) is one no stored ro
 Rows written per table: a built row whose key has no stored version, or whose stored newest version is removed, or
 differs from it in any column (removed false); and, for each stored key in the table's daily part that the build no
 longer has, a row with that key, every other column null and removed true. An unchanged row is not written, so a
-rerun with nothing new appends nothing. The daily part of a table is what the job builds: area_curve's rows of each
-area's current season (its own hemisphere's), station_curve's and hero_daily's of the current northern season, and
-every row of the other tables. Numbers count as equal within 1e-9 of their size, as in tooling/daily_check.py.
+rerun with nothing new appends nothing. The daily part of a table, whose stored keys the build can remove, is what the
+job builds whole: series_now's rows of the series it computed (OUT/built/series_now_scope.parquet: one with no reading
+in the last two weeks leaves the table, as in a full refresh), and every row of nh_snow_week and nh_snow_month. A
+daily reading is never removed: a source that stops answering for a station leaves its rows as they were. Numbers count as equal within 1e-9 of their size, as in tooling/daily_check.py.
 
 Writes OUT/<table>.parquet for each table with rows to add (the built table's columns, then built_at and removed) and
 OUT/manifest.json: the day, built_at, the newest stored built_at, and per table its load key, file, rows and how many
@@ -46,18 +47,13 @@ def stored_built_at() -> pd.Timestamp | None:
     return max(stamps) if stamps else None
 
 
-def daily_part(name: str, df: pd.DataFrame, day: pd.Timestamp) -> pd.DataFrame:
-    """The rows of a table the daily job builds (module docstring)."""
-    cur = {h: int(S.season_of([day], h)[0]) for h in ("N", "S")}
-    if name == "area_curve":
-        card = pd.read_parquet(READ / "daily_area_card.parquet", columns=["area_id", "hemisphere"])
-        south = df["area_id"].map(dict(zip(card["area_id"], card["hemisphere"]))) == "south"
-        return df[df["season"].astype("int64") == np.where(south, cur["S"], cur["N"])]
-    if name == "station_curve":
-        return df[df["season"].astype("int64") == cur["N"]]
-    if name == "hero_daily":
-        return df[(df["year"].astype("int64") - (df["dos"].astype("int64") >= S.md_dos(1, 1))) == cur["N"]]
-    return df
+def daily_part(name: str, df: pd.DataFrame, built: Path) -> pd.DataFrame:
+    """The stored rows of a table the daily job builds whole, so may remove (module docstring)."""
+    if name == "series_now":
+        return df[df["station_id"].isin(set(pd.read_parquet(built / "series_now_scope.parquet")["station_id"]))]
+    if name in ("nh_snow_week", "nh_snow_month"):
+        return df
+    return df.iloc[:0]
 
 
 def keys(df: pd.DataFrame, key: list[str]) -> pd.Series:
@@ -89,7 +85,7 @@ def differs(a: pd.Series, b: pd.Series) -> np.ndarray:
     return (xn != yn) | (~xn & ~yn & (x.astype(str).to_numpy() != y.astype(str).to_numpy()))
 
 
-def table_rows(name: str, key: list[str], built: pa.Table, stored: pd.DataFrame, day: pd.Timestamp, stamp: pd.Timestamp):
+def table_rows(name: str, key: list[str], built: pa.Table, stored: pd.DataFrame, out: Path, stamp: pd.Timestamp):
     """The rows to add to one table, as an Arrow table, and the counts (new, changed, removed, unchanged)."""
     b = built.to_pandas()
     lost = [c for c in stored.columns if c not in b.columns and c not in ("built_at", "removed")]
@@ -109,7 +105,7 @@ def table_rows(name: str, key: list[str], built: pa.Table, stored: pd.DataFrame,
                 raise SystemExit(f"{name}: column {c} is built but not stored; a new column needs a person's full refresh")
             changed[np.flatnonzero(has)] |= differs(b[c][has].reset_index(drop=True), s[c].reset_index(drop=True))
     write = ~has | changed
-    gone = daily_part(name, live.reset_index(drop=True), day) if len(live) else live
+    gone = daily_part(name, live.reset_index(drop=True), out / "built") if len(live) else live
     gone = gone[~keys(gone, key).isin(set(bk))] if len(gone) else gone
     rows = built.take(pa.array(np.flatnonzero(write), pa.int64()))
     tomb = pa.table({f.name: (pa.array(gone[f.name].tolist()).cast(f.type) if f.name in key else pa.nulls(len(gone), f.type))
@@ -133,7 +129,7 @@ def main(out: Path) -> list[dict]:
         name, key = t["table"], t["key"]
         built = pq.read_table(out / "built" / t["file"])
         stored = pd.read_parquet(STORED / f"{name}.parquet")
-        rows, n = table_rows(name, key, built, stored, day, stamp)
+        rows, n = table_rows(name, key, built, stored, out, stamp)
         f = None
         if rows.num_rows:
             f = f"{name}.parquet"

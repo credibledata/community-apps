@@ -1,12 +1,13 @@
-"""The daily refresh: this winter's rows of the app's daily tables, built in a tree whose data-local starts empty,
-and the rows a store that keeps versions must add for them.
+"""The daily refresh: today's rows of the model's daily input tables, built in a tree whose data-local starts empty,
+and the rows a store that keeps versions must add for them. Credible rebuilds the pages from the inputs on the
+package's schedule (publisher.json).
 
   python -I pipeline/daily/run.py OUT
 
 1. Reads the published tables back through a Publisher (readback.py: SNOWLINE_PUBLISHER, SNOWLINE_ENVIRONMENT),
-   and the newest stored version of every key of the daily tables (the daily_stored_* queries).
+   and the newest stored version of every key of the daily inputs this season (the daily_stored_* queries).
 2. Fetches this season's readings from the public sources, side by side, and builds their tables (steps.py).
-3. Builds the daily tables (build.py) into OUT/built (one Parquet per table and manifest.json: table, key, file, rows).
+3. Builds the daily inputs (build.py) into OUT/built (one Parquet per table and manifest.json: table, key, file, rows).
 4. Writes the rows to add (append.py): OUT/<table>.parquet and OUT/manifest.json.
 A failed step stops the run and OUT is not written. SNOWLINE_TODAY pins the day (default: today in UTC); every step
 reads the same day. The run's built_at is the day at the UTC time of day the run started (SNOWLINE_BUILT_AT pins
@@ -34,9 +35,10 @@ sys.path[:0] = [str(HERE), str(PKG / "pipeline")]
 from shared import seasons as S  # noqa: E402
 
 
-STORED_WHOLE = ("area_now", "station_card", "elev_now", "ims_now", "year_clock", "us_area_facts", "nh_snow_week",
-                "nh_snow_month", "credits")
-STORED_PARTS = ("area_curve", "station_curve", "hero_daily")  # read a range of days of season at a time
+STORED_WHOLE = ("series_now", "nh_snow_week", "nh_snow_month", "snow_run")
+# read as every stored version dated in this season (a range of days as YYYYMMDD at a time), the newest kept per key
+STORED_DAYS = {"station_daily": ["station_id", "date"], "cell_daily_recent": ["era5_cell", "date"],
+               "ua_swe_area_daily": ["area_id", "point", "date"], "ims_area": ["area_id", "date"], "mtn_daily": ["area_id", "date"]}
 
 
 def main(out: Path):
@@ -75,23 +77,25 @@ def main(out: Path):
     read.mkdir(parents=True, exist_ok=True)
     window = {"DAY_N_FROM": max(0, dos["N"] - S.STALE_DAYS), "DAY_N_TO": dos["N"], "DAY_S_FROM": max(0, dos["S"] - S.STALE_DAYS),
               "DAY_S_TO": dos["S"], "LAST_N": cur["N"] - 1, "LAST_S": cur["S"] - 1}
+    windowed = ("daily_area_normals", "daily_station_normals", "daily_series_normals", "daily_last_season", "daily_station_last_season")
     with open(LOGS / "readback.log", "w") as log:
-        for name in ("daily_area_driver", "daily_area_card", "daily_station_card", "daily_stations", "daily_us_area_facts",
-                     "daily_year_clock", "daily_credits", "daily_mountain_gate", "daily_area_normals", "daily_station_normals",
-                     "daily_series_normals", "daily_last_season"):
+        for name in ("daily_area_driver", "daily_area_card", "daily_stations", "daily_mountain_gate") + windowed:
             q0 = time.time()
-            df = R.query(name, window if name in ("daily_area_normals", "daily_station_normals", "daily_series_normals", "daily_last_season") else None)
+            df = R.query(name, window if name in windowed else None)
             df.to_parquet(read / f"{name}.parquet", index=False)
             print(f"{name}\t{len(df)} rows\t{time.time() - q0:.1f}s", file=log, flush=True)
         stored = DAILY / "stored"
         shutil.rmtree(stored, ignore_errors=True)
         stored.mkdir(parents=True)
-        for t in STORED_WHOLE + STORED_PARTS:
+        ymd = lambda d: int(d.strftime("%Y%m%d"))  # noqa: E731
+        for t in list(STORED_WHOLE) + list(STORED_DAYS):
             q0 = time.time()
             if t in STORED_WHOLE:
                 df = R.query(f"daily_stored_{t}")
-            else:
-                df = R.query_parts(f"daily_stored_{t}", {"THIS_N": cur["N"], "THIS_S": cur["S"]})
+            else:  # the days this run builds (build.py: the cells and the model from the southern season's start)
+                lo = grid_from if t in ("cell_daily_recent", "mtn_daily") else season_from
+                df = R.query_parts(f"daily_stored_{t}", {}, ymd(lo), ymd(today))
+                df = df.sort_values("built_at", kind="stable").drop_duplicates(STORED_DAYS[t], keep="last")
             df.to_parquet(stored / f"{t}.parquet", index=False)
             print(f"daily_stored_{t}\t{len(df)} rows\t{time.time() - q0:.1f}s", file=log, flush=True)
     record("readback", t0, True)

@@ -78,7 +78,7 @@ def publisher_answers() -> tuple[bool, str]:
     base = os.environ.get("SNOWLINE_PUBLISHER", "http://127.0.0.1:4000").rstrip("/")
     env = os.environ.get("SNOWLINE_ENVIRONMENT", "box")
     url = f"{base}/api/v0/environments/{env}/packages/{PACKAGE}/models/index.malloy/query"
-    body = json.dumps({"queryName": "daily_credits", "givens": {}}).encode()
+    body = json.dumps({"queryName": "daily_stored_snow_run", "givens": {}}).encode()
     try:
         req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=120) as r:
@@ -87,7 +87,7 @@ def publisher_answers() -> tuple[bool, str]:
         return False, f"{url}: HTTP {e.code} {e.read()[:200]!r}"
     except Exception as e:  # noqa: BLE001
         return False, f"{url}: {type(e).__name__}: {e}"[:300]
-    return (len(rows) > 0), f"daily_credits: {len(rows)} rows from {base}, environment {env}"
+    return (len(rows) > 0), f"daily_stored_snow_run: {len(rows)} rows from {base}, environment {env}"
 
 
 def main(argv=None) -> int:
@@ -116,8 +116,6 @@ def main(argv=None) -> int:
         err = reach(PYTHON_DOWNLOAD)
         add("Python 3.12", err is None, "none here; uv downloads it from GitHub, which answers" if err is None
             else f"none here, and uv cannot download it: {PYTHON_DOWNLOAD}: {err}")
-    duck = run(["duckdb", "--version"])
-    add("duckdb CLI (the IMS step, pipeline/app/build.sh)", duck, duck or "missing from PATH")
     ok, detail = publisher_answers()
     add("read-back Publisher answers a daily_* query", ok, detail)
     if not a.skip_network:

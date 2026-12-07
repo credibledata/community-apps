@@ -35,11 +35,9 @@ given: DAY_S_FROM :: number is 297
 given: DAY_S_TO :: number is 311
 given: LAST_N :: number is 2025
 given: LAST_S :: number is 2025
-// and the stored rows it compares its tables with: this season in each hemisphere, a day-of-season range at a time
-given: THIS_N :: number is 2026
-given: THIS_S :: number is 2026
-given: PART_FROM :: number is 0
-given: PART_TO :: number is 400
+// and the stored rows of the daily inputs it compares its rows with, a range of days (as YYYYMMDD) at a time
+given: PART_FROM :: number is 20260801
+given: PART_TO :: number is 20261231
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ski areas: the atlas, search and the fingerprint
@@ -539,9 +537,9 @@ query: plan_week is area_weekly_odds_t -> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The daily refresh (pipeline/daily/readback.py) reads these back from the published tables: the rows its tables
-// carry forward unchanged, and the normals and last season's values for today's window (DAY_*, LAST_*). No page
-// runs them.
+// The daily refresh (pipeline/daily/readback.py) reads these back from the published tables: the drivers and
+// stations it computes today for, the normals and last season's values for today's window (DAY_*, LAST_*), and the
+// stored rows of the inputs it appends to. No page runs them.
 
 #(doc) Daily refresh: every area's driver series, as the last full refresh chose it.
 query: daily_area_driver is area_driver_t -> { select: *; limit: 100000 }
@@ -553,20 +551,8 @@ query: daily_area_card is area_card_t -> {
   limit: 100000
 }
 
-#(doc) Daily refresh: the station cards as the last full refresh wrote them.
-query: daily_station_card is station_card_t -> { select: *; limit: 100000 }
-
 #(doc) Daily refresh: every station whose today it computes, with its main measure.
 query: daily_stations is daily_stations_t -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the US area facts as the last full refresh wrote them.
-query: daily_us_area_facts is us_area_facts_t -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the year clock's normal shares.
-query: daily_year_clock is year_clock_t -> { select: *; limit: 100000 }
-
-#(doc) Daily refresh: the credits as the last full refresh wrote them.
-query: daily_credits is credits_t -> { select: *; limit: 100000 }
 
 #(doc) Daily refresh: the gate's rows, which carry the mountain model's tuned parameters.
 query: daily_mountain_gate is mountain_gate_t -> { select: *; limit: 100000 }
@@ -596,5 +582,63 @@ query: daily_series_normals is daily_normals_t -> {
 query: daily_last_season is area_curve_t -> {
   where: (season = $LAST_N and dos >= $DAY_N_FROM and dos <= $DAY_N_TO) or (season = $LAST_S and dos >= $DAY_S_FROM and dos <= $DAY_S_TO)
   select: area_id, season, dos, value
+  limit: 100000
+}
+
+#(doc) Daily refresh: last season's station values in today's window (stations are all northern).
+query: daily_station_last_season is station_curve_t -> {
+  where: season = $LAST_N and dos >= $DAY_N_FROM and dos <= $DAY_N_TO
+  select: station_id, season, dos, value
+  limit: 100000
+}
+
+// The stored rows of the inputs the daily refresh appends to (removed ones included, with built_at), which it compares
+// its rows with so a run appends only rows that are new or changed: the newest version of each key of the whole
+// tables, and every version of the daily ones dated PART_FROM to PART_TO (YYYYMMDD), so no answer reaches the row limit.
+
+#(doc) Daily refresh: the stored rows of series_now (today against normal per series).
+query: daily_stored_series_now is series_now_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of nh_snow_week.
+query: daily_stored_nh_snow_week is nh_snow_week_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of nh_snow_month.
+query: daily_stored_nh_snow_month is nh_snow_month_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of snow_run (one per run's day).
+query: daily_stored_snow_run is snow_run_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: every stored version of the station readings dated PART_FROM to PART_TO.
+query: daily_stored_station_daily is station_daily_versions -> {
+  where: year(`date`) * 10000 + month(`date`) * 100 + day(`date`) >= $PART_FROM and year(`date`) * 10000 + month(`date`) * 100 + day(`date`) <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: every stored version of the ERA5-Land cell depths dated PART_FROM to PART_TO.
+query: daily_stored_cell_daily_recent is cell_daily_recent_versions -> {
+  where: year(`date`) * 10000 + month(`date`) * 100 + day(`date`) >= $PART_FROM and year(`date`) * 10000 + month(`date`) * 100 + day(`date`) <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: every stored version of the UA cell snow water dated PART_FROM to PART_TO.
+query: daily_stored_ua_swe_area_daily is ua_swe_area_daily_versions -> {
+  where: year(`date`) * 10000 + month(`date`) * 100 + day(`date`) >= $PART_FROM and year(`date`) * 10000 + month(`date`) * 100 + day(`date`) <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: every stored version of the satellite snow cover days dated PART_FROM to PART_TO.
+query: daily_stored_ims_area is ims_area_versions -> {
+  where: year(`date`) * 10000 + month(`date`) * 100 + day(`date`) >= $PART_FROM and year(`date`) * 10000 + month(`date`) * 100 + day(`date`) <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: every stored version of the mountain-model depths dated PART_FROM to PART_TO.
+query: daily_stored_mtn_daily is mtn_daily_versions -> {
+  where: year(`date`) * 10000 + month(`date`) * 100 + day(`date`) >= $PART_FROM and year(`date`) * 10000 + month(`date`) * 100 + day(`date`) <= $PART_TO
+  select: *
   limit: 100000
 }

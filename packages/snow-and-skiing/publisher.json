@@ -2,6 +2,10 @@
   "name": "snow-and-skiing",
   "version": "0.0.1",
   "description": "Snow and skiing around the world: every ski area's terrain, today's snow against its own normal, the odds of a good base and a powder day by week, and how sixty winters of snow cover have changed. From OpenSkiMap, national snow networks and gridded snow records.",
+  "materialization": {
+    "scope": "version",
+    "schedule": "30 9 * * *"
+  },
   "skillSets": {
     "refresh": {
       "path": "skill_sets/refresh",
@@ -10,7 +14,7 @@
   },
   "workflows": {
     "daily-refresh": {
-      "description": "Brings the app's daily tables up to today from public sources by appending rows to the community database: today's snow against normal, this season's curves, snow cover and the credits.",
+      "description": "Brings the model's daily input tables up to today from public sources by appending rows to the community database: this season's readings, today's snow against normal and snow cover. Credible rebuilds the pages from them on the package's schedule.",
       "instructions": "workflows/daily-refresh/instructions.md",
       "skillSets": [
         "refresh"
