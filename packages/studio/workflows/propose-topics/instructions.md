@@ -20,9 +20,9 @@ conversation first, then hunt for the open data that settles it.
 
 - **People are talking about it now.** It is in this week's news and in at least one place people argue or search:
   a trending topic, a forum's front page, a fact check. Link both.
-- **A claim to check, or something to look up.** At least one of: a **claim** in circulation, a sentence with a
-  number in it that people are repeating ("gas is near a record", "data centers are raising power bills") that
-  open data can confirm or break; or a **lookup**, something a reader finds about themselves (their state, city,
+- **A claim to check, or something to look up.** At least one of: a **claim** or debate in circulation, a
+  sentence with a number in it that people are repeating ("gas is near a record", "data centers are raising power
+  bills", "the playoff is rigged against small schools") that open data can confirm or break, in any subject; or a **lookup**, something a reader finds about themselves (their state, city,
   employer, car, bank, team). A topic with both ranks first.
 - **A date.** It peaks this week, or an event or scheduled release falls in the next two weeks. An app built after
   the moment has passed is late: a topic whose data will not cover the moment until months later is dropped.
@@ -30,7 +30,7 @@ conversation first, then hunt for the open data that settles it.
   would stop on and repost. Money, companies, technology and AI, sport, culture, science and space, travel and
   places count as much as weather, health or policy: no subject is favoured and none is ruled out. Mix them, so no
   two topics on the list share a subject.
-- **Open data that settles it.** The core dataset from the body that collects it, under a license `dataset-scout`
+- **Open data that settles it.** The core dataset from the body that collects or curates it, under a license `dataset-scout`
   accepts, that a script can fetch (see `data-fetch`). No login or terms to accept. A source that needs a free API
   key is allowed when the key goes in a request header, as `dataset-scout` says: name the key (below), and say
   whether the app can open without it. A subject can be about companies or pay and still rest on public records:
@@ -67,7 +67,7 @@ conversation first, then hunt for the open data that settles it.
    - What people search and post: Google's daily trending searches, https://trends.google.com/trending/rss?geo=US;
      Bluesky's trending topics, https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrendingTopics; the Hacker
      News front page, https://hnrss.org/frontpage.
-   - Claims with numbers in them: the fact checks at https://www.factcheck.org/feed/ and
+   - Claims fact checkers are checking, one place among the sections above: https://www.factcheck.org/feed/ and
      https://www.politifact.com/rss/factchecks/.
    - What is coming: the releases and events of the next two weeks, from https://www.census.gov/economic-indicators/calendar-listview.html,
      https://www.bea.gov/news/schedule, https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm and
@@ -77,11 +77,13 @@ conversation first, then hunt for the open data that settles it.
    talked about, the claim or the lookup, and the date. A subject that only one outlet carries, or that is only a name trending for a day (a game's score, a
    celebrity), is not a candidate.
 4. **Then hunt for its data.** For the best candidates first, use `dataset-scout` far enough to name the core
-   dataset that settles the claim or answers the lookup, and the supplemental ones, each with its license confirmed
-   on the publisher's own page and the question it answers. Judge the size and fields from that page or the first
-   rows; never download a whole dataset here. A dataset whose license page you could not read is not a topic's
-   core. A candidate with no open data that settles it is dropped, and named in the pull request description with
-   the reason.
+   dataset that settles the claim or answers the lookup, and the supplemental ones, each with where its license is
+   stated and the question it answers. Judge the size and fields from that page or the first
+   rows; never download a whole dataset here. A source `dataset-scout`'s `portals.md` lists with its license needs
+   no license fetch here; any other gets one look at its license page, and one whose license you could not read is
+   not a topic's core. The builder confirms every license before it fetches, so spend this turn's minutes on
+   finding topics across subjects, not on a second check of one. A candidate with no open data that settles it is
+   dropped, and named in the pull request description with the reason.
 5. **Rank and write.** Put the person's topics first, then yours, best first by the tests above, the conversation
    before the data. Write `topics.md` in the shape below.
 6. **Publish it** with `publish_package`, which opens the pull request on `studio`: summary "propose topics for
@@ -104,7 +106,7 @@ add a topic with `Added by:` your name.
 
 - Package: `<name>` (lowercase, hyphens, at most 40 characters, not taken)
 - Talked about: <one sentence>, <link to a recent article>, <link to where people discuss or search it: a trending topic, a thread, a fact check>
-- Claim: <the claim in circulation, attributed ("Posts say ...", "The White House said ..."), with a link>, or none
+- Claim: <the claim or debate in circulation, attributed ("Posts say ...", "The White House said ..."), with a link>, or none
 - Look up: <what a reader finds about themselves: their state, city, employer, car>, or none
 - Date: <the event or release it is timed to, and its date, or "this week" and why>
 - Data: <dataset> from <publisher>, <link>, <license as the page names it>, <rough size in rows>
