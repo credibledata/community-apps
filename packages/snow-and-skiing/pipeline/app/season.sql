@@ -33,6 +33,8 @@ COPY (
   FROM read_parquet('data-local/tables/station_daily/*.parquet', union_by_name=true) d
   JOIN sm USING (station_id) JOIN shown USING (station_id)
   WHERE d.season >= year(current_date) - (month(current_date) < 8)::INT - 1 AND CASE sm.measure WHEN 'swe' THEN d.swe_mm ELSE d.depth_cm END IS NOT NULL
+  -- one row per dos: a leap year's 29 Feb shares 28 Feb's dos and stays only when 28 Feb has no value (seasons.one_per_dos)
+  QUALIFY row_number() OVER (PARTITION BY d.station_id, d.season, d.dos ORDER BY month(d.date) = 2 AND day(d.date) = 29) = 1
   ORDER BY 1, 2, 3
 ) TO 'data-local/tables/station_curve.parquet' (FORMAT parquet, ROW_GROUP_SIZE 50000);
 -- station_card: what a page says about a station (name, height, network, its measure, today's value against normal)

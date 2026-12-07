@@ -34,6 +34,8 @@ COPY (
   SELECT d.station_id, s.name, year(d.date) AS year, d.dos::INT AS dos, d.depth_cm::DOUBLE AS depth_cm
   FROM read_parquet('data-local/tables/station_daily/*.parquet', union_by_name=true) d JOIN sm s USING (station_id)
   WHERE s.is_hero AND d.depth_cm IS NOT NULL AND s.hemisphere = 'north'
+  -- one row per dos: a leap year's 29 Feb shares 28 Feb's dos and stays only when 28 Feb has no value (seasons.one_per_dos)
+  QUALIFY row_number() OVER (PARTITION BY d.station_id, year(d.date), d.dos ORDER BY month(d.date) = 2 AND day(d.date) = 29) = 1
   ORDER BY d.dos, d.station_id, year
 ) TO 'data-local/tables/hero_daily.parquet' (FORMAT parquet, ROW_GROUP_SIZE 20000);
 -- white_christmas: the chance of 2.5 cm (1 inch) or more on the ground on 25 December, 1991-2020, at the station

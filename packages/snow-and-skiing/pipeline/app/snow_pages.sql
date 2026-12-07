@@ -57,19 +57,23 @@ COPY (
 
 -- area_curve: this season and last, day by day, for the fan chart
 CREATE TEMP TABLE daily AS
-SELECT station_id, season::INT AS season, dos::INT AS dos, swe_mm::DOUBLE AS swe_mm, depth_cm::DOUBLE AS depth_cm
+SELECT station_id, date, season::INT AS season, dos::INT AS dos, swe_mm::DOUBLE AS swe_mm, depth_cm::DOUBLE AS depth_cm
 FROM read_parquet('data-local/tables/station_daily/*.parquet', union_by_name=true)
 WHERE season >= cur_season() - 1
 UNION ALL
-SELECT 'era5:' || era5_cell, season::INT, dos::INT, NULL, depth_cm::DOUBLE
+SELECT 'era5:' || era5_cell, date, season::INT, dos::INT, NULL, depth_cm::DOUBLE
 FROM 'data-local/tables/cell_daily/2020s.parquet'
 WHERE season >= cur_season() - 1 AND 'era5:' || era5_cell IN (SELECT station_id FROM drv WHERE snow_source = 'era5');
 COPY (
-  SELECT d.area_id, x.season, x.dos, CASE d.measure WHEN 'swe' THEN x.swe_mm ELSE x.depth_cm END AS value
-  FROM drv d JOIN daily x USING (station_id) WHERE d.snow_source IN ('station', 'era5')
-    AND CASE d.measure WHEN 'swe' THEN x.swe_mm ELSE x.depth_cm END IS NOT NULL
-  UNION ALL
-  SELECT area_id, season, dos, v FROM ua WHERE season >= cur_season() - 1
+  SELECT area_id, season, dos, value FROM (
+    SELECT d.area_id, x.date, x.season, x.dos, CASE d.measure WHEN 'swe' THEN x.swe_mm ELSE x.depth_cm END AS value
+    FROM drv d JOIN daily x USING (station_id) WHERE d.snow_source IN ('station', 'era5')
+      AND CASE d.measure WHEN 'swe' THEN x.swe_mm ELSE x.depth_cm END IS NOT NULL
+    UNION ALL
+    SELECT area_id, date, season, dos, v FROM ua WHERE season >= cur_season() - 1
+  )
+  -- one row per dos: a leap year's 29 Feb shares 28 Feb's dos and stays only when 28 Feb has no value (seasons.one_per_dos)
+  QUALIFY row_number() OVER (PARTITION BY area_id, season, dos ORDER BY value IS NULL, month(date) = 2 AND day(date) = 29) = 1
   ORDER BY 1, 2, 3
 ) TO 'data-local/tables/area_curve.parquet' (FORMAT parquet);
 

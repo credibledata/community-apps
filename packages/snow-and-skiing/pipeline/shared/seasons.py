@@ -31,6 +31,9 @@ COORDINATION (read before editing; the na and global builders both import this m
   (pipeline/daily) uses, so both give the same numbers. It was an exact rank among the normal winters, which the
   daily refresh cannot repeat from the stored tables. process_series gained clim_digits (cells and the mountain model
   round their normals to 0.1 before today is read against them). Noted in design/tables-na.md.
+- 2026-12-06: one_per_dos (bottom of the file) keeps one row per dos in a day-by-day table, where a leap year's
+  29 Feb shares 28 Feb's dos: the row with a value, and of two, 28 Feb's, as to_matrices fills the normals. The
+  daily refresh uses it, and the full refresh's SQL for area_curve, station_curve and hero_daily does the same.
 - Entry point: `process_series(series_id, daily, hemisphere, as_of)` returns the rows for
   station_season, station_climatology, station_now and station_weekly_odds for one station or cell.
   `daily` is a DataFrame with a `date` column and any of swe_mm, depth_cm, snowfall_cm, precip_mm.
@@ -628,3 +631,14 @@ def vs_normal(value, q, measure: str):
     perc = percentile_from_quantiles(value, q)
     return (round(float(p50), 1), None if pct is None else round(float(pct), 1),
             None if perc is None else round(float(perc), 1))
+
+
+def one_per_dos(df: pd.DataFrame, key: list[str], value: str = "value", date: str = "date") -> pd.DataFrame:
+    """One row per key in a day-by-day table whose key holds dos: a leap year's 29 Feb shares 28 Feb's dos, so the
+    row with a value wins, and of two with values 28 Feb's, as to_matrices fills the normals. The full refresh's
+    SQL does the same: QUALIFY row_number() OVER (PARTITION BY key ORDER BY value IS NULL, 29 Feb) = 1."""
+    d = pd.to_datetime(df[date])
+    rank = df[key].reset_index(drop=True).assign(_null=df[value].isna().to_numpy(),
+                                                 _feb29=((d.dt.month == 2) & (d.dt.day == 29)).to_numpy())
+    keep = rank.sort_values(["_null", "_feb29"], kind="stable").drop_duplicates(key).index
+    return df.iloc[np.sort(keep.to_numpy())]

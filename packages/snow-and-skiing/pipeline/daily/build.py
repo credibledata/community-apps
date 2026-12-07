@@ -141,10 +141,11 @@ def build(out: Path):
     sd["value"] = np.where(sd["measure"] == "swe", sd["swe_mm"], sd["depth_cm"])  # as season.sql: depth unless swe
     sd["season"] = S.season_of(sd["date"], "N")
     sd["dos"] = S.dos_of(sd["date"], "N").astype(int)
-    c = sd[sd["value"].notna()]
+    c = S.one_per_dos(sd[sd["value"].notna()], ["station_id", "season", "dos"])
     tables["station_curve"] = pd.DataFrame({"station_id": c["station_id"], "season": c["season"].astype("int32"),
                                             "dos": c["dos"].astype("int32"), "value": c["value"].astype("float64")})
     h = sd[sd["is_hero"].fillna(False) & (sd["hemisphere"] == "north") & sd["depth_cm"].notna()]
+    h = S.one_per_dos(h.assign(year=h["date"].dt.year), ["station_id", "year", "dos"], value="depth_cm")
     tables["hero_daily"] = pd.DataFrame({"station_id": h["station_id"], "name": h["name"], "year": h["date"].dt.year.astype("int64"),
                                          "dos": h["dos"].astype("int32"), "depth_cm": h["depth_cm"].astype("float64")})
 
@@ -179,7 +180,7 @@ def build(out: Path):
             g = st_g.get(d.station_id, sdaily.iloc[:0])
             col = "swe_mm" if d.measure == "swe" else "depth_cm"
             g = g[g[col].notna()]
-            curve.append(pd.DataFrame({"area_id": d.area_id, "season": S.season_of(g["date"], "N"), "dos": S.dos_of(g["date"], "N"),
+            curve.append(pd.DataFrame({"area_id": d.area_id, "date": g["date"], "season": S.season_of(g["date"], "N"), "dos": S.dos_of(g["date"], "N"),
                                        "value": g[col].astype("float64"), "provisional": False}))
         elif d.snow_source in ("era5_checked", "relative_only"):
             cid = d.station_id[5:]
@@ -193,7 +194,7 @@ def build(out: Path):
                     if n:
                         n = dict(n, last_season_value=lastv.get((d.area_id, n["dos"])))
                     gc = gs[gs["depth_cm"].notna()]
-                    curve.append(pd.DataFrame({"area_id": d.area_id, "season": gc["season"], "dos": gc["dos"],
+                    curve.append(pd.DataFrame({"area_id": d.area_id, "date": gc["date"], "season": gc["season"], "dos": gc["dos"],
                                                "value": gc["depth_cm"].astype("float64"), "provisional": False}))
                 elif n:
                     n = dict(n, value=None, swe_mm=None, depth_cm=None, median=None, last_season_value=None)
@@ -210,7 +211,7 @@ def build(out: Path):
                 base.update(station_id=None, station_name=None, station_source=None, station_elev_m=None, distance_km=None,
                             measure="swe", unit="mm", below_lifts=False)
             gc = g[g["season"] == CUR["N"]]
-            curve.append(pd.DataFrame({"area_id": d.area_id, "season": gc["season"].astype(int), "dos": gc["dos"].astype(int),
+            curve.append(pd.DataFrame({"area_id": d.area_id, "date": gc["date"], "season": gc["season"].astype(int), "dos": gc["dos"].astype(int),
                                        "value": gc["swe_mm"].astype("float64"), "provisional": False}))
         elif d.snow_source == "mountain_model":
             g = mdl_g.get(d.area_id)
@@ -221,7 +222,7 @@ def build(out: Path):
                 if n:
                     n = dict(n, swe_mm=None, last_season_value=lastv.get((d.area_id, n["dos"])))
                 base.update(model_height_m=d.model_height_m, measure="depth", unit="cm")
-                curve.append(pd.DataFrame({"area_id": d.area_id, "season": gs["season"], "dos": gs["dos"],
+                curve.append(pd.DataFrame({"area_id": d.area_id, "date": gs["date"], "season": gs["season"], "dos": gs["dos"],
                                            "value": gs["depth_cm"].astype("float64"), "provisional": gs["date"].dt.date > era5_end}))
         if n:
             if d.snow_source == "mountain_model":
@@ -238,6 +239,7 @@ def build(out: Path):
     tables["area_now"] = an
     ac = pd.concat([c for c in curve if len(c)], ignore_index=True)
     ac = ac[[CUR[hemi_of.get(a, "N")] == s for a, s in zip(ac["area_id"], ac["season"])]]
+    ac = S.one_per_dos(ac, ["area_id", "season", "dos"]).drop(columns="date")
     tables["area_curve"] = ac.astype({"season": "int32", "dos": "int32", "provisional": "bool"}).sort_values(["area_id", "season", "dos"])
 
     # year_clock: the published normal shares, with this season's share from today's curves (pipeline/app/global.sql)
@@ -275,14 +277,20 @@ def build(out: Path):
 
     tables["credits"] = credits()
 
+    # a merge replaces a stored row by its key, so a file whose key is missing or repeated is refused before any is written
+    for name, df in tables.items():
+        k = KEYS[name]
+        missing = [c for c in k if c not in df.columns]
+        if missing:
+            raise SystemExit(f"{name}: no key column {missing}")
+        null, dup = int(df[k].isna().any(axis=1).sum()), int(df.duplicated(k).sum())
+        if null or dup:
+            raise SystemExit(f"{name}: {null} rows with a null key and {dup} rows sharing a key {k}; nothing written")
     manifest = []
     for name, df in tables.items():
         f = out / f"{name}.parquet"
         df.to_parquet(f, index=False)
         manifest.append({"table": name, "key": KEYS[name], "file": f.name, "rows": int(len(df))})
-        dup = df.duplicated(KEYS[name]).sum()
-        if dup:
-            raise SystemExit(f"{name}: {dup} rows share a key {KEYS[name]}")
     (out / "manifest.json").write_text(json.dumps({"day": str(TODAY.date()), "tables": manifest}, indent=1))
     return manifest
 

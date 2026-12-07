@@ -205,6 +205,8 @@ COPY (
   SELECT x.area_id, x.season::INT AS season, x.dos::INT AS dos, x.depth_cm::DOUBLE AS value, x.date > DATE '{ERA5_END}' AS provisional
   FROM read_parquet('{W}/area_daily/*.parquet') x JOIN drv d USING (area_id)
   WHERE d.snow_source = 'mountain_model' AND x.season >= year(current_date) - (month(current_date) < 8)::INT - 1
+  -- one row per dos: a leap year's 29 Feb shares 28 Feb's dos and stays only when 28 Feb has no value (seasons.one_per_dos)
+  QUALIFY row_number() OVER (PARTITION BY x.area_id, x.season, x.dos ORDER BY x.depth_cm IS NULL, month(x.date) = 2 AND day(x.date) = 29) = 1
   ORDER BY 1, 2, 3
 ) TO '{C}/area_curve.parquet' (FORMAT parquet);
 

@@ -48,6 +48,10 @@ for t in $(node tooling/published.mjs --tables); do
   fi
   rows=$(duckdb -noheader -list -c "SELECT count(*) FROM '$f'")
   key=$(awk -v t="$t" '$1 == t {print $2}' tooling/tables.txt)
+  # a keyed table's merges replace rows by key, so its first load needs every key present and once
+  if [ -n "$key" ] && [ "$(duckdb -noheader -list -c "SELECT count(*) - count(DISTINCT ($key)) + count(*) FILTER (WHERE ${key//,/ IS NULL OR } IS NULL) FROM '$f'")" != 0 ]; then
+    echo "STOP   $t has rows with a repeated or null key ($key): rerun tooling/refresh.sh" >&2; exit 1
+  fi
   PLAN="$PLAN$t $f $rows $(stat -f %z "$f") ${key:--}
 "
 done
