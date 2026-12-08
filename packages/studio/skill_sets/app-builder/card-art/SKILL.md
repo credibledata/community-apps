@@ -1,37 +1,79 @@
 ---
 name: card-art
-description: Draw a community app's card art, card.svg - a 320 x 200 SVG miniature of the app's lead view in its own palette, drawn with plain shapes only - and check it with the studio's card_art.py before hand-over. Use when an app is done and its community-card.json is written.
+description: Draw a community app's card picture, card.svg - a 240 x 110 drawing of what the app is about, with no words, which the community site frames with the data's source above and the app's name below - by weighing three ideas first, then drawing the strongest in the app's palette, checking it with the studio's card_art.py and looking at it in its frame. Use when an app is done and its community-card.json is written.
 ---
 
-# Drawing the card art
+# Drawing the card picture
 
-The community site shows each app as a card, and the card's top is a small picture of the app. Draw it as
-`card.svg` in the package root. When the app is listed, the workflow checks it and copies a rebuilt drawing to the
-site; if it fails the check, the card is drawn from the app's name and colour instead, which is plainer.
+The community site lists each app as a card. The site draws the card's frame: a dark band across the top with the
+data's source (`source` in `community-card.json`), a ground tinted with the app's accent, and the app's name in the
+site's own typeface below. You draw the picture in the middle, as `card.svg` in the package root. When the app is
+listed, the workflow checks it and copies a rebuilt drawing to the site; if it fails the check, the site draws a row
+of bars in the app's accent instead, which every app without a picture shares.
 
-## What to draw
+The picture is the first thing a visitor sees of the app, so give it the care of the lead chart.
 
-The card should look like the app a visitor is about to open, at a glance and at half size on a phone.
+## The bar: the hand-drawn cards
 
-- **The app's lead view, in miniature.** The chart a visitor sees first, and the one nothing else in the catalogue
-  looks like: a hex map of where the fires started, a county map shaded by share, an aspect rose, a chamber's odds
-  as dots. When the app is about a thing more than a chart (a bird at a feeder), draw the thing. When the page
-  opens with numbers rather than a chart, draw the chart that carries the app's story, the one its lead question
-  is answered by; and pick one view, since two side by side are both too small on a phone.
-- **The real shape, simplified.** Take the shape from the app's own data: which bars are long, where the map is dark,
-  how the line moves. Round it and drop detail. Computing a measure from the data files the way the model does (a
-  share, a rate) is expected; check it against a number the app shows. It is a picture of the app, not a chart of
-  live data, so it never needs updating.
-- **The app's palette, nothing else.** Use its theme's light colours, the `:root[data-theme="<theme>"]` block in
-  `public/themes.css` (and any override in `public/styles.css`): its background, its ink, its `--accent`, its ramp. Echo the header the page actually shows (its `data-masthead` in `index.html` says which:
-  a stylesheet can define a dark band the page does not use): a dark band becomes a band of that colour across the
-  top (about 34 units); a light header with an accent rule becomes a thin accent strip.
-- **Fill the frame.** A background `rect` of 320 x 200 first. Keep the drawing about 16 units in from the edges. No
-  border: the card has its own.
-- **Bold enough to read at 160 x 100.** In the 320 x 200 units you draw in, no line under 1.5 and no shape under 4. Fewer, larger marks beat many
-  small ones.
-- **No words or numbers.** Fonts do not load inside an image, so text renders in a fallback face. The card's name
-  and blurb sit right under the picture.
+Every listed card sits beside these, and should look like it belongs with them:
+
+| App | Picture | Why it works |
+|---|---|---|
+| 2026 Midterms | 100 dots in five rows, 46 blue then red | the unit the app counts (a chamber's seats), arranged as the data says |
+| 2026 Wildfire Season | the US as hexagons, darkest in the West, in a fire ramp | the place, shaded by the data |
+| New York EVs | New York's counties in a teal ramp, with a round accent badge holding a lightning bolt | the place, plus one symbol that names the subject |
+| FeederWatch | a northern cardinal on a tube feeder | the thing the app is about, not a chart at all |
+| Colorado Avalanche | the app's aspect rose: wedges by compass direction | a chart, but one nothing else looks like and that only this subject has |
+
+What they share:
+
+- **Each names its subject at a glance**, with no words: you know what the app is about before reading the title.
+- **One subject, drawn large.** It fills most of the box's height. One small accent detail at most (a badge, a dot).
+- **The app's own colours**, two to five of them, and the same ones the app uses.
+- **Shape from the data** where the data shapes it: which counties are dark, how many dots are blue.
+- **No chart furniture**: no gridlines, axes, ticks, legends or frames.
+
+## Think before drawing
+
+1. **Name the subject as a thing in the world**, in one line: not "capex by quarter" but "five companies pouring
+   money into data centres"; not "play-by-play efficiency" but "a football season's race to the playoffs".
+2. **Write three ideas**, one of each kind, each in a sentence:
+   - **The thing:** an object, animal, building, machine or tool the subject is about (a server rack, a football,
+     a bird, a turbine).
+   - **The place:** the shape of where it happens, shaded or marked by the data (a state, a coastline, a field, a
+     night sky).
+   - **The unit, arranged by the data:** what the app counts, drawn as that thing and in the data's proportions
+     (seats as dots, teams as helmets in standings order, stacks of chips growing quarter by quarter).
+3. **Pick one** by asking, for each:
+   - Would a visitor who has not opened the app know the subject from it, at half size?
+   - Is it unlike every other card? A plain line or bar chart is like all of them.
+   - Can the data give it its shape, so it is true as well as apt?
+
+   A chart is allowed only when its shape is the story and only this subject has it (an aspect rose, a chamber).
+   When the lead chart is a line or a bar, turn its shape into the subject: the rising line as a skyline of server
+   racks of growing height, the bars as stacks of coins.
+4. **Note the three ideas and your pick in one line each** in the README, under a heading `## The card`, so a reviewer
+   sees what was weighed.
+
+## Draw it
+
+- **The box is 240 x 110**, `viewBox="0 0 240 110"`, and transparent: draw no background, since the site's ground
+  shows through. Centre the subject and let it fill about 90 of the 110 units of height; keep 6 units clear at
+  each edge.
+- **The app's palette and nothing else.** Read its theme's light colours, the `:root[data-theme="<theme>"]` block
+  in `public/themes.css` (and any override in `public/styles.css`): its ink, its `--accent`, its ramp. The ground
+  behind the picture is a very light tint of the accent, so avoid near-white fills that vanish into it; give a
+  light shape a darker outline or a darker neighbour.
+- **Bold enough to read at half size.** On a phone the picture is about 120 pixels wide. In your 240 units: no line
+  under 3, no shape under 6, gaps of at least 2. Ten large marks beat a hundred small ones. Round what you can
+  (`rx`, `stroke-linejoin="round"`).
+- **Depth with restraint.** Flat fills in two or three tones of a colour read as polished; one soft shadow (an
+  ellipse at low opacity under the subject) grounds an object. No gradients across the whole picture, no
+  glows or outlines on everything.
+- **No words or numbers.** The frame carries them in the site's typeface; text in the picture would render in a
+  fallback face.
+- **Draw it with a short script** that reads the app's data and writes the coordinates when the data shapes it
+  (a map, dots, stacks), or by hand when it is an object. Check any number it encodes against a number the app shows.
 
 ## What the file may hold
 
@@ -39,20 +81,29 @@ Only drawing: `svg`, `g`, `defs`, `rect`, `circle`, `ellipse`, `line`, `polyline
 `linearGradient`, `radialGradient`, `stop` and `clipPath`, with their geometry, `fill`, `stroke`, opacity,
 `transform`, `id` and `clip-path` attributes. Colours as `#rrggbb` (or `none`), with any transparency in
 `fill-opacity`, `stroke-opacity` or `opacity` rather than in the colour; a gradient or clip referred to as
-`url(#its-id)`. The root is `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">`.
+`url(#its-id)`. The root is `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 110">`.
 
-Anything else makes the whole file unusable, so the card is drawn without it: no `text`, `image`, `use`, `a`, `style`, `script` or `foreignObject`; no `style` or `class`
-attribute; no link or URL to anything outside the file; no DOCTYPE. Under 64 KB and 4,000 elements; most cards are under
-20 KB (merge shapes of one colour into one `path`).
+Anything else makes the whole file unusable: no `text`, `image`, `use`, `a`, `style`, `script` or
+`foreignObject`; no `style` or `class` attribute; no link or URL to anything outside the file; no DOCTYPE. Under
+64 KB and 4,000 elements; most pictures are under 15 KB (merge shapes of one colour into one `path`).
 
-Draw it by writing the SVG by hand, or with a short script that reads the app's data and writes coordinates: either
-way, the numbers come from the app.
+## The band: `source`
 
-## Check it, then look at it
+Add `"source"` to `community-card.json`: who publishes the data and what it is, at most 40 characters, with
+` · ` between them, such as `SEC EDGAR · company facts`, `nflverse · play by play`, `NOAA · storm events`. The site
+writes it in capitals. Without it the band shows the card's tag, which says nothing about the app.
 
-1. From the package folder, `python3 /workspace/siblings/studio/scripts/card_art.py card.svg` prints `OK` or each reason the card would be
-   drawn without it. Fix every reason; the workflow runs the same check.
-2. Open `card.svg` in the browser at 320 x 200 and at 160 x 100, screenshot both with the agent computer's
-   screenshot tool, as for the app, and look. Ask: would someone who
-   has seen the app recognise it from this? Is anything too thin, too small or too busy at the small size? Fix and
-   look again.
+## Check it, then look at it in its frame
+
+1. From the package folder, `python3 /workspace/siblings/studio/scripts/card_art.py card.svg` prints `OK` or each
+   reason the picture would not be used. Fix every reason; the workflow runs the same check.
+2. Copy `assets/frame-preview.html` from this skill next to `card.svg`, open
+   `frame-preview.html?name=<the card's name>&source=<its source>&accent=<its accent, without the #>` in the
+   browser, and screenshot it with the agent computer's screenshot tool. It shows the card at full size and at
+   phone size, beside a hand-drawn card for comparison. Delete the copy afterwards; it is not part of the app.
+3. Look, and ask:
+   - Would someone who has not seen the app know its subject from the small card?
+   - Does it sit with the hand-drawn card, or look like a screenshot of a chart beside an illustration?
+   - Is anything too thin, too small or too busy at phone size? Does anything vanish into the ground?
+
+   Fix and look again. If after two rounds the idea still reads poorly, draw the next of your three ideas.

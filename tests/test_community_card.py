@@ -33,9 +33,9 @@ export const apps: CommunityApp[] = [
   },
 ]
 """
-ART = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid meet">'
+ART = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 110" preserveAspectRatio="xMidYMid meet">'
        '<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4520"/></linearGradient>'
-       '</defs><rect width="320" height="200" fill="#f4f1ec"/><path d="M 10 190 L 80 120 L 160 140 L 310 30" '
+       '</defs><rect x="20" y="20" width="200" height="70" fill="#f4f1ec"/><path d="M 10 100 L 60 60 L 120 70 L 230 15" '
        'stroke="url(#g1)" stroke-width="4" fill="none" transform="translate(0, -2)"/></svg>')
 CARD = {"name": "The price of coffee", "blurb": "A pound of coffee's price, since 1980.", "tag": "Explore"}
 
@@ -44,12 +44,14 @@ class CardTest(unittest.TestCase):
     def test_a_card_within_its_limits_has_no_problems(self):
         self.assertEqual(card_problems(CARD), [])
         self.assertEqual(card_problems({**CARD, "tag": "Simulate", "accent": "#7A4520"}), [])
+        self.assertEqual(card_problems({**CARD, "source": "SEC EDGAR · company facts"}), [])
 
     def test_a_card_out_of_its_limits_is_refused(self):
         self.assertEqual(len(card_problems({"name": "x" * 41, "blurb": "word " * 61, "tag": "News"})), 3)
         self.assertEqual(card_problems([]), ["the card is not a JSON object"])
         for bad in ({**CARD, "name": "  "}, {**CARD, "name": 7}, {**CARD, "blurb": " "}, {**CARD, "accent": "red"},
-                    {**CARD, "Thumb": "x"}):
+                    {**CARD, "Thumb": "x"}, {**CARD, "source": " "}, {**CARD, "source": "x" * 41},
+                    {**CARD, "source": 7}):
             with self.subTest(card=bad):
                 self.assertEqual(len(card_problems(bad)), 1)
 
@@ -65,6 +67,12 @@ class CardTest(unittest.TestCase):
                                "art": "/thumbnails/coffee-prices-2026.svg", "listedAt": "2026-11-20T18:04:00Z"})
         self.assertNotIn("accent", json.loads(listing("x", CARD, None, False, "2026-11-20T18:04:00Z")))
         self.assertNotIn("art", json.loads(listing("x", CARD, None, False, "2026-11-20T18:04:00Z")))
+        self.assertNotIn("source", json.loads(listing("x", CARD, None, False, "2026-11-20T18:04:00Z")))
+
+    def test_the_source_reaches_the_listing_on_one_line(self):
+        out = json.loads(listing("x", {**CARD, "source": "USDA ·\n coffee prices"}, None, False, "2026-11-20T18:04:00Z"))
+        self.assertEqual(out["source"], "USDA · coffee prices")
+        self.assertEqual(list(out), ["name", "blurb", "tag", "source", "listedAt"])
 
     def test_a_themed_app_takes_its_themes_light_accent(self):
         css = (Path(__file__).resolve().parents[1] / "packages/studio/templates/data-app/themes.css").read_text()
@@ -83,7 +91,7 @@ class ArtTest(unittest.TestCase):
         self.assertTrue(clean.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
 
     def test_size_and_ids_are_plain(self):
-        clean, problems = clean_art(ART.replace('viewBox="0 0 320 200"', 'viewBox="0 0 320 200" width="640" height="400"')
+        clean, problems = clean_art(ART.replace('viewBox="0 0 240 110"', 'viewBox="0 0 240 110" width="480" height="220"')
                                     .replace('id="g1"', 'id="grad_1"').replace("url(#g1)", "url(#grad_1)"))
         self.assertEqual(problems, [])
         self.assertNotIn("width=\"640\"", clean)
@@ -106,7 +114,8 @@ class ArtTest(unittest.TestCase):
             "doctype": '<!DOCTYPE svg [<!ENTITY a "b">]>' + ART,
             "stylesheet": '<?xml-stylesheet href="https://x.test/a.css"?>' + ART,
             "other namespace": ART.replace("</svg>", '<x:rect xmlns:x="urn:x"/></svg>'),
-            "viewBox": ART.replace("0 0 320 200", "0 0 100 100"),
+            "viewBox": ART.replace("0 0 240 110", "0 0 100 100"),
+            "the old full-card viewBox": ART.replace("0 0 240 110", "0 0 320 200"),
             "not svg": "<html/>",
             "broken": ART[:-6],
             "too big": ART.replace("</svg>", "<g/>" * 20000 + "</svg>"),
@@ -119,7 +128,7 @@ class ArtTest(unittest.TestCase):
             "too deep": ART.replace("</svg>", "<g>" * 1000 + "</g>" * 1000 + "</svg>"),
             "too many elements": ART.replace("</svg>", "<g/>" * 4500 + "</svg>"),
             "bad id": ART.replace("<rect ", '<rect id="1g" '),
-            "too many bytes": ART.replace('d="M 10 190', 'd="M 10 190' + " L 1 1" * 12000),
+            "too many bytes": ART.replace('d="M 10 100', 'd="M 10 100' + " L 1 1" * 12000),
         }
         for name, text in hostile.items():
             with self.subTest(name=name):

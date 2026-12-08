@@ -80,8 +80,8 @@ def clean_art(text: str) -> tuple[str | None, list[str]]:
     if name_of(root.tag) != "svg":
         return None, ["its root is not <svg>"]
     clean = build(root)
-    if root.get("viewBox", "").split() != ["0", "0", "320", "200"]:
-        problems.append("its viewBox is not 0 0 320 200")
+    if root.get("viewBox", "").split() != ["0", "0", "240", "110"]:
+        problems.append("its viewBox is not 0 0 240 110: the picture is the middle of the card, which the site frames")
     if count > ART_MAX_ELEMENTS:
         problems.append(f"it has over {ART_MAX_ELEMENTS} elements")
     if problems or clean is None:

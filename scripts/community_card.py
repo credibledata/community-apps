@@ -10,13 +10,16 @@ Without --pr it only writes the file into the checkout, so the site can be built
 
 The card, written by whoever builds the app:
 
-    {"name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "accent": "#7a4520"}
+    {"name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "accent": "#7a4520",
+     "source": "at most 40 characters"}
 
-`tag` is one of TAGS. `accent` is optional; without it the card takes the app's own colour: the light `--accent` of
+`tag` is one of TAGS. `source`, optional, names the data for the dark band across the top of the card (the site
+shows the tag without it). `accent` is optional; without it the card takes the app's own colour: the light `--accent` of
 the theme its public/index.html names (`<html data-theme="…">`), from public/themes.css, or for an app without a
 theme the `--accent` in public/styles.css. Without either, the site draws the card in grey.
 
-Card art, also optional, is the package's `card.svg`: a 320 x 200 drawing the builder makes of the app. The site never
+Card art, also optional, is the package's `card.svg`: a 240 x 110 picture the builder draws of the app, which the site
+places in the frame every listed card shares, between the band and the app's name. The site never
 gets the file as written. It is parsed, and only drawing elements and attributes with plain values are written into a
 fresh SVG at public/thumbnails/<name>.svg on the site; anything else, and the card is drawn from its name, tag and
 accent instead. The site serves the file from its own domain, where a script in it would run.
@@ -57,7 +60,10 @@ def card_problems(card: object) -> list[str]:
         problems.append(f"tag must be one of {', '.join(TAGS)}")
     if accent is not None and not (isinstance(accent, str) and HEX.fullmatch(accent)):
         problems.append("accent, when given, must be a colour such as #7a4520")
-    unknown = sorted(set(card) - {"name", "blurb", "tag", "accent"})
+    source = card.get("source")
+    if source is not None and not (isinstance(source, str) and source.strip() and len(" ".join(source.split())) <= 40):
+        problems.append("source, when given, must be text of at most 40 characters")
+    unknown = sorted(set(card) - {"name", "blurb", "tag", "accent", "source"})
     if unknown:
         problems.append(f"unknown keys: {', '.join(unknown)}")
     return problems
@@ -85,11 +91,13 @@ def theme_accent(index_html: str, themes_css: str) -> str | None:
 
 
 def listing(slug: str, card: dict, accent: str | None, art: bool, listed_at: str) -> str:
-    """The app's listing file, as the site reads it: the card's text on one line each, the accent lowercase, the art
+    """The app's listing file, as the site reads it: the card's text (and source) on one line each, the accent lowercase, the art
     always the package's own path, and when it was listed, which orders the site's cards."""
     data = {"name": " ".join(card["name"].split()), "blurb": " ".join(card["blurb"].split()), "tag": card["tag"]}
     if accent:
         data["accent"] = accent.lower()
+    if card.get("source"):
+        data["source"] = " ".join(card["source"].split())
     if art:
         data["art"] = f"/thumbnails/{slug}.svg"
     data["listedAt"] = listed_at
