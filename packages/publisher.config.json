@@ -27,6 +27,10 @@
         {
           "name": "studio",
           "location": "./studio"
+        },
+        {
+          "name": "wow-forever-market",
+          "location": "./wow-forever-market"
         }
       ],
       "connections": []

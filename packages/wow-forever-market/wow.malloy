@@ -1,0 +1,833 @@
+// WoW: Forever auction house market, US region.
+//
+// Tables live in the `forever` database (a Credible-managed DuckLake). scripts/sync.py
+// writes them every hour; the history tables are keyed and only ever appended to:
+//   history.market_snapshots  every hourly snapshot: per auction house and per scope, the
+//                             lowest, 10th-percentile and median unit price (weighted by
+//                             quantity, in copper), quantity and listings. Nov 23-29, 2026
+//                             hold Forever AH's daily history as "All rulesets" rows.
+//   latest_market             the newest snapshot alone, for "now" views
+//   history.items             item details (Blizzard's item API)
+//   houses                    house_id -> faction and ruleset; the scopes are faction 'All':
+//                             0 = "All rulesets", 1000 + ruleset id = one ruleset's houses
+//   tsm_latest                today's TradeSkillMaster region values and sale signals
+//   history.tsm_region, history.tsm_realm   TradeSkillMaster files, one per day
+//   events                    launches and raid openings, for chart markers
+//
+// Views group by `area` (a ruleset's houses combined, or one house), so an unfiltered query
+// shows each side by side and never adds them together; refine with where: area = 'PvP' or
+// where: area = 'Normal · Horde'.
+// Prices are stored in copper; the *_gold dimensions divide by 10,000. "Median" prices in
+// the views are typical_unit: the median, unless joke listings at the price cap make it
+// more than 20 times the 10th percentile, then the 10th percentile.
+// Views that list every item set limit: 50000, above Publisher's default of 1,000 rows.
+
+source: items is forever.table('history.items') extend {
+  primary_key: item_id
+  dimension:
+    vendor_gold is vendor_sell_price / 10000
+}
+
+source: houses is forever.table('houses') extend {
+  primary_key: house_id
+}
+
+source: events is forever.table('events') extend {
+  #(doc) Event markers for charts, newest first
+  view: timeline is {
+    group_by: event_date, kind, title, url
+    order_by: event_date desc
+  }
+}
+
+source: latest is forever.table('latest_market') extend {
+  join_one: items with item_id
+  join_one: houses with house_id
+
+  dimension:
+    #(doc) "All rulesets" or a ruleset's name for the combined rows; null for a single house
+    scope is pick houses.ruleset when houses.faction = 'All' else null
+    #(doc) Where a row's prices are from: a ruleset's houses combined ("Normal", or "All rulesets"
+    #(doc) for every house), or one house ("Normal · Horde"). Views group by it; refine with
+    #(doc) where: area = 'Normal' or area = 'Normal · Horde'.
+    area is pick houses.ruleset when houses.faction = 'All' else concat(houses.ruleset, ' · ', houses.faction)
+    is_house is houses.faction != 'All'
+    #(doc) The item's typical unit price, copper: the quantity-weighted median, or the 10th
+    #(doc) percentile when the median is more than 20 times it. A few joke listings at the
+    #(doc) auction house's 9,999,999g cap can hold most of an item's units, and then they are
+    #(doc) the median (Deep Fried Candybar in Normal on Dec 7, 2026).
+    typical_unit is pick p10_unit when median_unit > 20 * p10_unit else median_unit
+    median_gold is typical_unit / 10000
+    p10_gold is p10_unit / 10000
+    min_gold is min_unit / 10000
+    listed_gold is quantity * typical_unit / 10000
+
+  measure:
+    median_price is median_gold.avg()
+    p10_price is p10_gold.avg()
+    min_price is min_gold.min()
+    quantity_listed is quantity.sum()
+    gold_listed is listed_gold.sum()
+    snapshot_time is snapshot_at.max()
+    alliance_price is median_gold.avg() { where: houses.faction = 'Alliance' }
+    horde_price is median_gold.avg() { where: houses.faction = 'Horde' }
+    blackwater_price is median_gold.avg() { where: houses.faction = 'Blackwater' }
+    alliance_listed is quantity.sum() { where: houses.faction = 'Alliance' }
+    horde_listed is quantity.sum() { where: houses.faction = 'Horde' }
+    blackwater_listed is quantity.sum() { where: houses.faction = 'Blackwater' }
+    #(doc) 10th-percentile price in each faction's house, gold: with a ruleset picked, one house each
+    alliance_p10 is p10_gold.avg() { where: houses.faction = 'Alliance' }
+    horde_p10 is p10_gold.avg() { where: houses.faction = 'Horde' }
+    blackwater_p10 is p10_gold.avg() { where: houses.faction = 'Blackwater' }
+    #(doc) Horde median over Alliance median, minus 1: positive = cheaper on Alliance
+    horde_premium is horde_price / nullif(alliance_price, 0) - 1
+    normal_price is median_gold.avg() { where: houses.ruleset = 'Normal' }
+    pvp_price is median_gold.avg() { where: houses.ruleset = 'PvP' }
+    roleplay_price is median_gold.avg() { where: houses.ruleset = 'Roleplay' }
+    roleplay_pvp_price is median_gold.avg() { where: houses.ruleset = 'Roleplay PvP' }
+
+  #(doc) When the newest snapshot was taken
+  view: freshness is {
+    aggregate: snapshot_time, item_count is count(item_id)
+  }
+
+  #(doc) Every item listed now per scope, for the item picker; refine with where: area = '...'
+  view: catalog is {
+    group_by: area, item_id, items.name, items.item_class, items.quality
+    aggregate: quantity_listed, median_price
+    order_by: quantity_listed desc
+    limit: 50000
+  }
+
+  #(doc) The market now by item class per area; refine with where: area = '...'
+  view: class_overview is {
+    group_by: area, items.item_class
+    aggregate:
+      item_count is count()
+      gold_listed
+      quantity_listed
+    order_by: gold_listed desc
+  }
+
+  #(doc) Listings per auction house now
+  view: house_overview is {
+    where: is_house
+    group_by: houses.ruleset, houses.faction, house_id
+    aggregate:
+      item_count is count()
+      quantity_listed
+      listing_count is listings.sum()
+      gold_listed
+    order_by: ruleset, faction
+  }
+
+  #(doc) One item now in every auction house; refine with where: item_id = N
+  view: item_by_house is {
+    where: is_house
+    group_by: houses.ruleset, houses.faction, house_id
+    aggregate: min_price, p10_price, median_price, quantity_listed
+    order_by: ruleset, faction
+  }
+
+  #(doc) Alliance against Horde now, items with at least 20 listed on each side.
+  #(doc) Refine with where: houses.ruleset = 'PvP' for one ruleset.
+  view: faction_prices is {
+    where: is_house
+    group_by: item_id, items.name, items.item_class, items.quality
+    aggregate: alliance_price, horde_price, blackwater_price, horde_premium, alliance_listed, horde_listed
+    having: alliance_listed >= 20 and horde_listed >= 20
+    limit: 50000
+  }
+
+  #(doc) Each item's 10th-percentile price and units listed in each of a ruleset's three houses
+  #(doc) now, for trades through the Blackwater (neutral) house: the only one both factions use.
+  #(doc) Refine with where: houses.ruleset = 'Normal'; across rulesets the prices average.
+  view: trade_prices is {
+    where: is_house
+    group_by: item_id, items.name, items.item_class, items.quality, items.vendor_gold
+    aggregate: alliance_p10, horde_p10, blackwater_p10, alliance_listed, horde_listed, blackwater_listed
+    limit: 50000
+  }
+
+  #(doc) Each ruleset's median price now, items with at least 20 listed in Normal
+  view: ruleset_prices is {
+    where: is_house
+    group_by: item_id, items.name, items.item_class, items.quality
+    aggregate:
+      normal_price
+      pvp_price
+      roleplay_price
+      roleplay_pvp_price
+      normal_listed is quantity.sum() { where: houses.ruleset = 'Normal' }
+    having: normal_price > 0 and normal_listed >= 20
+    limit: 50000
+  }
+}
+
+#(doc) One row per snapshot (hourly) per house or scope per item. Quantities are stock: what
+#(doc) was listed at that moment. A listing that stays up for ten hours is in ten snapshots,
+#(doc) so never sum a quantity across snapshots; the measures here average over them.
+source: snapshots is forever.table('history.market_snapshots') extend {
+  join_one: items with item_id
+  join_one: houses with house_id
+  rename:
+    #(doc) Units listed at this snapshot. Average it across snapshots, never sum it.
+    quantity_at_snapshot is quantity
+    #(doc) Listings at this snapshot. Average it across snapshots, never sum it.
+    listings_at_snapshot is listings
+
+  dimension:
+    scope is pick houses.ruleset when houses.faction = 'All' else null
+    #(doc) Where a row's prices are from: a ruleset's houses combined ("Normal", or "All rulesets"
+    #(doc) for every house), or one house ("Normal · Horde"). Views group by it; refine with
+    #(doc) where: area = 'Normal' or area = 'Normal · Horde'.
+    area is pick houses.ruleset when houses.faction = 'All' else concat(houses.ruleset, ' · ', houses.faction)
+    price_date is snapshot_at.day
+    #(doc) The item's typical unit price, copper: the quantity-weighted median, or the 10th
+    #(doc) percentile when the median is more than 20 times it. A few joke listings at the
+    #(doc) auction house's 9,999,999g cap can hold most of an item's units, and then they are
+    #(doc) the median (Deep Fried Candybar in Normal on Dec 7, 2026).
+    typical_unit is pick p10_unit when median_unit > 20 * p10_unit else median_unit
+    median_gold is typical_unit / 10000
+    p10_gold is p10_unit / 10000
+    min_gold is min_unit / 10000
+    listed_gold is quantity_at_snapshot * typical_unit / 10000
+
+  measure:
+    #(doc) Average over the snapshots in the group: a day's value is the mean of its hours
+    median_price is median_gold.avg()
+    p10_price is p10_gold.avg()
+    min_price is min_gold.avg()
+    #(doc) Units listed, averaged over the group's snapshots
+    quantity_listed is quantity_at_snapshot.avg()
+    #(doc) Gold listed, averaged over the group's snapshot hours
+    gold_listed is listed_gold.sum() / count(snapshot_at)
+    price_now is median_gold.avg() { where: snapshot_at > now - 24 hours }
+    price_7d_ago is median_gold.avg() { where: snapshot_at ? now - 8 days to now - 7 days }
+    quantity_now is quantity_at_snapshot.avg() { where: snapshot_at > now - 24 hours }
+    #(doc) Change in median price, the last 24 hours against the same 24 hours a week before
+    change_7d is price_now / nullif(price_7d_ago, 0) - 1
+    #(doc) The same change in gold per item
+    change_7d_gold is price_now - price_7d_ago
+
+  #(doc) How reliably each item is listed over the last 7 days: the share of the snapshot hours
+  #(doc) it had any listed (hours the query covers, every item together), and the units listed
+  #(doc) on average in those hours. A snapshot row exists only while an item is listed. Refine
+  #(doc) to one house: where: houses.ruleset = 'Normal' and houses.faction = 'Blackwater', or
+  #(doc) a ruleset's houses side by side: where: houses.ruleset = 'Normal'; group_by: houses.faction
+  #(doc) (every house has a snapshot every hour, so the hours are the same for each).
+  view: stock is {
+    where: snapshot_at > now - 7 days
+    group_by: item_id
+    aggregate:
+      in_stock_share is count(snapshot_at) / nullif(all(count(snapshot_at)), 0)
+      listed_when_in_stock is quantity_at_snapshot.avg()
+      #(doc) Its 10th-percentile price, gold, averaged over the hours it was listed
+      p10_week is p10_gold.avg()
+    limit: 50000
+  }
+
+  #(doc) First and last snapshot per scope
+  view: coverage is {
+    group_by: area
+    aggregate:
+      first_snapshot is snapshot_at.min()
+      latest_snapshot is snapshot_at.max()
+      snapshot_count is count(snapshot_at)
+  }
+
+  #(doc) One item's price per day per area; refine with where: item_id = N and scope = '...'
+  view: item_history is {
+    group_by: area, price_date, data_source
+    aggregate: median_price, p10_price, min_price, quantity_listed
+    order_by: price_date
+  }
+
+  #(doc) One item's price per hour over the last 7 days; refine with where: item_id = N and scope = '...'
+  view: item_hourly is {
+    where: snapshot_at > now - 7 days
+    group_by: area, snapshot_at
+    aggregate: median_price, p10_price, min_price, quantity_listed
+    order_by: snapshot_at
+  }
+
+  #(doc) One item's price in each auction house of a ruleset, by day (single houses only:
+  #(doc) from Nov 30, 2026). Refine with where: item_id = N and houses.ruleset = 'Normal'.
+  view: item_history_by_house is {
+    where: houses.faction != 'All'
+    group_by: price_date, houses.faction
+    aggregate: median_price, p10_price
+    order_by: price_date
+  }
+
+  #(doc) The same by hourly snapshot over the last 7 days
+  view: item_hourly_by_house is {
+    where: houses.faction != 'All' and snapshot_at > now - 7 days
+    group_by: snapshot_at, houses.faction
+    aggregate: median_price, p10_price
+    order_by: snapshot_at
+  }
+
+  #(doc) Gold listed per day by item class, Blizzard snapshots only: the Forever AH days
+  #(doc) cover just the 200 most-sold items, so summing them would show coverage, not the market.
+  view: class_trend is {
+    where: data_source = 'Blizzard snapshot'
+    group_by: area, price_date, items.item_class
+    aggregate: gold_listed
+    order_by: price_date
+  }
+
+  #(doc) The last 24 hours against the same 24 hours a week before, items with 20+ listed
+  view: movers is {
+    group_by: area, item_id, items.name, items.item_class, items.quality
+    aggregate: price_now, price_7d_ago, change_7d, change_7d_gold, quantity_now
+    having: price_now > 0 and price_7d_ago > 0 and quantity_now >= 20
+  }
+
+  #(doc) Biggest moves by percentage
+  view: risers is movers + { order_by: change_7d desc; limit: 25 }
+  view: fallers is movers + { order_by: change_7d asc; limit: 25 }
+  #(doc) Biggest moves in gold per item
+  view: risers_gold is movers + { order_by: change_7d_gold desc; limit: 25 }
+  view: fallers_gold is movers + { order_by: change_7d_gold asc; limit: 25 }
+}
+
+source: tsm is forever.table('tsm_latest') extend {
+  join_one: items with item_id
+
+  dimension:
+    market_gold is market_value / 10000
+    sale_gold is avg_sale_price / 10000
+    #(doc) Gold traded per day: sold per day times average sale price
+    traded_gold is sold_per_day * avg_sale_price / 10000
+
+  measure:
+    market_price is market_gold.avg()
+    sale_price is sale_gold.avg()
+    daily_sales is sold_per_day.sum()
+    gold_traded is traded_gold.sum()
+    avg_sale_rate is sale_rate.avg()
+
+  #(doc) Most sold items, from TradeSkillMaster users' sales, all rulesets
+  view: top_sellers is {
+    group_by: item_id, items.name, items.item_class, items.quality
+    aggregate: daily_sales, sale_price, market_price, avg_sale_rate, gold_traded
+    order_by: daily_sales desc
+    limit: 50
+  }
+
+  #(doc) Gold traded per day by item class, from TradeSkillMaster users' sales, all rulesets
+  view: class_sales is {
+    group_by: items.item_class
+    aggregate: gold_traded, daily_sales
+    order_by: gold_traded desc
+  }
+}
+
+source: tsm_history is forever.table('history.tsm_region') extend {
+  dimension:
+    market_gold is market_value / 10000
+    sale_gold is avg_sale_price / 10000
+
+  measure:
+    market_price is market_gold.avg()
+    sale_price is sale_gold.avg()
+    daily_sales is sold_per_day.sum()
+    avg_sale_rate is sale_rate.avg()
+
+  #(doc) One item's TradeSkillMaster values per day; refine with where: item_id = N
+  view: item_tsm is {
+    group_by: snapshot_date
+    aggregate: market_price, sale_price, daily_sales, avg_sale_rate
+    order_by: snapshot_date
+  }
+}
+
+source: tsm_realm is forever.table('history.tsm_realm') extend {
+  dimension:
+    market_gold is market_value / 10000
+
+  measure:
+    market_price is market_gold.avg()
+
+  #(doc) One item's TradeSkillMaster market value per ruleset and faction per day; refine with where: item_id = N
+  view: item_tsm_by_ruleset is {
+    group_by: snapshot_date, ruleset, faction
+    aggregate: market_price
+    order_by: snapshot_date
+  }
+}
+
+// Where a recipe is learned (recipes.learned_from): 'automatic', 'trainer' (with its fee),
+// 'vendor' (a vendor sells its pattern), 'pattern' (a drop, quest or other source) or
+// 'unknown' (most are new in Forever). Trainers and vendors are Classic Era's, from the
+// CMaNGOS classic-db dump; learn_skill moves with the recipe's thresholds in Forever.
+// ---------------------------------------------------------------------------------------
+// Crafting: what each recipe costs to make and what its product sells for, per house.
+//
+// Tables (scripts/sync.py reloads them when Blizzard's static data changes build):
+//   recipes          one row per recipe: profession, skill tier, product and quantity made
+//   recipe_reagents  one row per reagent of a recipe
+//   vendor_reagents  reagents a vendor sells, at the vendor's unit price (vendor_reagents.csv)
+//   craft_lines      recipe_reagents once per auction house, so a reagent's price is
+//                    looked up in the house the recipe is crafted in
+//
+// Prices are the house's 10th-percentile unit price now (latest_market), for buying the
+// reagents and for selling the product. A reagent a vendor sells costs the vendor's price
+// when that is no more than the auction house's. Selling pays the auction house cut: 5% in
+// the faction houses, 15% in Blackwater (the neutral house).
+//
+// Vendor discounts (Bartering, reputation) apply to vendor_cost only, and the data app
+// applies them in the page. Vendor-or-auction is chosen at the full vendor price, so with a
+// discount a reagent listed just under the vendor's price stays on the auction house side:
+// the discounted profit can be a little low, never high.
+// ---------------------------------------------------------------------------------------
+
+#(doc) One row per recipe, with its skill thresholds (from the game client's SkillLineAbility):
+#(doc) below yellow_skill a craft always gives a skill point, from yellow to gray the chance
+#(doc) falls to zero, and from gray_skill it gives none.
+source: recipes is forever.table('recipes') extend {
+  primary_key: recipe_id
+  dimension:
+    #(doc) Where the chance of a skill point starts to fall below certain: (yellow + gray) / 2
+    green_skill is floor((yellow_skill + gray_skill) / 2)
+    #(doc) The trainer's fee, gold (Classic Era's trainers, CMaNGOS classic-db)
+    trainer_fee_gold is trainer_fee / 10000
+    #(doc) What a vendor charges for the recipe's pattern, gold
+    pattern_vendor_gold is pattern_vendor_price / 10000
+    #(doc) A recipe with a cooldown of an hour or more (game data: SpellCooldowns): its profit
+    #(doc) is per cooldown, not per craft you can repeat. Recipes in one cooldown_group (every
+    #(doc) transmute) share it: making one starts it for all.
+    has_cooldown is cooldown_hours >= 1
+    #(doc) How many times a day it can be made, at most
+    crafts_per_day is 24 / cooldown_hours
+}
+
+#(doc) Each profession's ranks: what a trainer charges for Apprentice, Journeyman, Expert and
+#(doc) Artisan (copper, before reputation discounts), the skill and character level each needs,
+#(doc) and the skill cap it raises to. Classic Era's trainers (CMaNGOS classic-db); a rank no
+#(doc) trainer teaches (Cooking's Expert and Artisan come from a book and a quest) is absent.
+source: profession_ranks is forever.table('profession_ranks') extend {
+  dimension:
+    trainer_fee_gold is trainer_fee / 10000
+  #(doc) One profession's ranks in order; refine with where: profession = 'Tailoring'
+  view: ranks is {
+    group_by: profession, rank_order, rank_name, required_skill, required_level, max_skill, trainer_fee_gold
+    order_by: profession, rank_order
+  }
+}
+
+source: vendor_reagents is forever.table('vendor_reagents') extend {
+  primary_key: item_id
+}
+
+#(doc) One row per recipe reagent per auction house. Group by recipe_id and house_id for a
+#(doc) recipe's cost and profit in that house.
+source: craft is forever.table('craft_lines') extend {
+  join_one: recipes with recipe_id
+  join_one: houses with house_id
+  join_one: vendor is vendor_reagents with reagent_item_id
+  join_one: reagent_market is latest on reagent_market.house_id = house_id and reagent_market.item_id = reagent_item_id
+  join_one: product_market is latest on product_market.house_id = house_id and product_market.item_id = recipes.product_item_id
+  join_one: product is items on product.item_id = recipes.product_item_id
+  join_one: product_sales is tsm on product_sales.item_id = recipes.product_item_id
+  join_one: pattern_market is latest on pattern_market.house_id = house_id and pattern_market.item_id = recipes.recipe_item_id
+  #(doc) The Blackwater house of this house's ruleset, and the reagent's market there
+  join_one: bw_house is houses on bw_house.ruleset_id = houses.ruleset_id and bw_house.faction = 'Blackwater'
+  join_one: bw_market is latest on bw_market.house_id = bw_house.house_id and bw_market.item_id = reagent_item_id
+
+  dimension:
+    #(doc) "Normal · Alliance": the house's ruleset and faction
+    house_name is concat(houses.ruleset, ' · ', houses.faction)
+    #(doc) The reagent's 10th-percentile unit price in this house now, copper
+    ah_unit is reagent_market.p10_unit
+    #(doc) The vendor's unit price, copper; null when no vendor sells it
+    vendor_unit is vendor.vendor_unit_price
+    #(doc) Buy this reagent from the vendor: a vendor sells it for no more than the auction house
+    buy_from_vendor is vendor_unit is not null and (ah_unit is null or vendor_unit <= ah_unit)
+    #(doc) No price anywhere: not listed in this house and no vendor sells it
+    unpriced is not buy_from_vendor and ah_unit is null
+    line_ah_gold is quantity * ah_unit / 10000
+    line_vendor_gold is quantity * vendor_unit / 10000
+    #(doc) With Blackwater too: the reagent's price in Blackwater, and the cheaper of the two
+    bw_unit is bw_market.p10_unit
+    ah_unit_bw is pick bw_unit when bw_unit is not null and (ah_unit is null or bw_unit < ah_unit) else ah_unit
+    buys_in_blackwater is bw_unit is not null and (ah_unit is null or bw_unit < ah_unit)
+    buy_from_vendor_bw is vendor_unit is not null and (ah_unit_bw is null or vendor_unit <= ah_unit_bw)
+    unpriced_bw is not buy_from_vendor_bw and ah_unit_bw is null
+    line_ah_gold_bw is quantity * ah_unit_bw / 10000
+    #(doc) The auction house's cut of a sale: 15% in Blackwater, 5% in a faction house
+    ah_cut is pick 0.15 when houses.faction = 'Blackwater' else 0.05
+
+  measure:
+    reagent_count is count()
+    #(doc) Reagents with no price in this house: the recipe's cost is unknown
+    unpriced_reagents is count() { where: unpriced }
+    #(doc) Gold for the reagents bought on the auction house, one craft
+    ah_cost is line_ah_gold.sum() { where: not buy_from_vendor }
+    #(doc) Gold for the reagents bought from a vendor, one craft, before vendor discounts
+    vendor_cost is line_vendor_gold.sum() { where: buy_from_vendor }
+    #(doc) Gold for every reagent of one craft, before vendor discounts
+    craft_cost is ifnull(ah_cost, 0) + ifnull(vendor_cost, 0)
+    #(doc) The same costs when reagents may also be bought in the ruleset's Blackwater house,
+    #(doc) wherever each is cheaper (the product still sells in this house)
+    unpriced_reagents_bw is count() { where: unpriced_bw }
+    ah_cost_bw is line_ah_gold_bw.sum() { where: not buy_from_vendor_bw }
+    vendor_cost_bw is line_vendor_gold.sum() { where: buy_from_vendor_bw }
+    craft_cost_bw is ifnull(ah_cost_bw, 0) + ifnull(vendor_cost_bw, 0)
+    #(doc) Reagents of one craft that are cheaper in Blackwater
+    blackwater_reagents is count() { where: buys_in_blackwater and not buy_from_vendor_bw }
+    #(doc) Units one craft makes (an average for recipes that make a range)
+    units_made is recipes.quantity_made.max()
+    #(doc) The product's 10th-percentile unit price in this house now, gold
+    product_price is product_market.p10_unit.max() / 10000
+    #(doc) Units of the product listed in this house now
+    product_listed is product_market.quantity.max()
+    #(doc) Gold one craft sells for after the auction house cut
+    sale_value is product_price * units_made * (1 - ah_cut.max())
+    #(doc) Gold one craft earns on the auction house, before vendor discounts
+    profit is sale_value - craft_cost
+    #(doc) Profit over cost
+    roi is profit / nullif(craft_cost, 0)
+    #(doc) Gold one craft's product sells to a vendor for
+    vendor_value is product.vendor_sell_price.max() * units_made / 10000
+    #(doc) Units of the product sold per day across the region (TradeSkillMaster users' sales)
+    sold_per_day is product_sales.sold_per_day.max()
+    #(doc) Share of the product's listings that sell (TradeSkillMaster)
+    sale_rate is product_sales.sale_rate.max()
+    #(doc) The recipe's pattern on this house's auction house now: 10th-percentile price, gold
+    pattern_ah_price is pattern_market.p10_unit.max() / 10000
+    #(doc) Copies of the recipe's pattern listed in this house now
+    pattern_listed is pattern_market.quantity.max()
+
+  #(doc) Every recipe whose reagents and product all have a price in the house, with its
+  #(doc) cost, sale value and profit for one craft. Refine with where: houses.ruleset = 'Normal'
+  #(doc) and houses.faction = 'Horde', or recipes.profession = 'Tailoring'.
+  view: opportunities is {
+    where: recipes.product_item_id is not null
+    group_by:
+      house_id, house_name, houses.ruleset, houses.faction
+      recipe_id, recipes.recipe_name, recipes.profession, recipes.skill_tier, recipes.has_cooldown
+      recipes.learned_from, recipes.learn_skill, recipes.trainer_fee_gold, recipes.pattern_vendor_gold
+      recipes.pattern_vendors, recipes.pattern_limited, recipes.recipe_item_id, recipes.recipe_item_name
+      recipes.cooldown_hours, recipes.cooldown_group
+      product_item_id is recipes.product_item_id, product_name is recipes.product_name
+      product_quality is product.quality
+    aggregate:
+      units_made, reagent_count, ah_cost, vendor_cost, craft_cost
+      product_price, sale_value, profit, roi, product_listed, sold_per_day, sale_rate, vendor_value
+      pattern_ah_price, pattern_listed
+      #(doc) For a cooldown recipe: its profit times the times a day it can be made
+      profit_per_day is profit * recipes.crafts_per_day.max()
+      unpriced_reagents, unpriced_reagents_bw, ah_cost_bw, vendor_cost_bw, craft_cost_bw, blackwater_reagents
+      crafts_per_day is recipes.crafts_per_day.max()
+    // Every reagent priced here, or here and in Blackwater: unpriced_reagents = 0 for the
+    // first. Products not listed here now are kept (product_price, sale_value and profit null):
+    // they may sell in another house, or here at their usual price.
+    having: unpriced_reagents_bw = 0
+    order_by: profit desc
+    limit: 50000
+  }
+
+  #(doc) The most profitable crafts now without a cooldown, products that sell at least once a
+  #(doc) day in the region
+  view: top_crafts is opportunities + {
+    where: not recipes.has_cooldown
+    having: sold_per_day >= 1 and profit > 0
+    limit: 25
+  }
+
+  #(doc) One recipe's reagents in one house: where to buy each and what it costs.
+  #(doc) Refine with where: recipe_id = N and house_id = H
+  view: shopping_list is {
+    group_by:
+      recipe_id, reagent_item_id, reagent_name, quantity
+      buy_at is pick 'Vendor' when buy_from_vendor pick 'Auction house' when ah_unit is not null else 'No price'
+      ah_price is ah_unit / 10000
+      vendor_price is vendor_unit / 10000
+      listed is reagent_market.quantity
+      #(doc) With Blackwater too: where to buy it, its price and what Blackwater has listed
+      buy_at_bw is pick 'Vendor' when buy_from_vendor_bw pick 'Blackwater' when buys_in_blackwater pick 'Auction house' when ah_unit is not null else 'No price'
+      ah_price_bw is ah_unit_bw / 10000
+      listed_bw is bw_market.quantity
+    order_by: quantity desc
+  }
+
+  #(doc) Every recipe of a profession in one house with its thresholds, how it is learned and
+  #(doc) what one craft costs, for planning the cheapest route up a profession. Includes recipes
+  #(doc) that make no item (enchants) and products with no auction house price. Refine with
+  #(doc) where: recipes.profession = 'Tailoring' and house_id = 111.
+  view: leveling is {
+    group_by:
+      house_id, recipe_id, recipes.recipe_name, recipes.profession, recipes.has_cooldown
+      recipes.cooldown_hours, recipes.cooldown_group
+      recipes.yellow_skill, recipes.green_skill, recipes.gray_skill, recipes.skill_ups
+      recipes.learned_from, recipes.learn_skill, recipes.trainer_fee_gold, recipes.pattern_vendor_gold
+      recipes.pattern_vendors, recipes.pattern_limited, recipes.recipe_item_id, recipes.recipe_item_name
+      product_item_id is recipes.product_item_id, product_name is recipes.product_name
+      product_quality is product.quality
+    aggregate:
+      units_made, reagent_count, unpriced_reagents, ah_cost, vendor_cost, craft_cost
+      product_price, sale_value, vendor_value, product_listed, pattern_ah_price, pattern_listed, sold_per_day
+      unpriced_reagents_bw, ah_cost_bw, vendor_cost_bw, craft_cost_bw, blackwater_reagents
+    order_by: yellow_skill
+    limit: 5000
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Sales estimates (scripts/sales.py): what disappeared from each house between two
+// snapshots while too much time was left for it to have expired. Sold or cancelled;
+// reposts (same item and quantity listed again under a new id) are counted apart.
+// They miss what is listed and bought between snapshots and what sells in its last
+// 30 minutes to 2 hours, so they count low; they include cancellations, so they count
+// high. Collected from 2026-12-07, and being checked against TradeSkillMaster's sales
+// before the data app uses them. Sales are flows: sum them across hours and houses.
+// ---------------------------------------------------------------------------------------
+
+#(doc) One row per auction house per item per snapshot: listings that disappeared since the
+#(doc) previous snapshot (sold or cancelled), stacks that shrank, and what was eligible.
+source: sales is forever.table('history.sales_estimates') extend {
+  join_one: items with item_id
+  join_one: houses with house_id
+  join_one: tsm on tsm.item_id = item_id
+  #(doc) Blackwater listings that left priced half again over both faction houses: likely alt
+  #(doc) transfers, not sales (scripts/sales.py)
+  join_one: transfers is forever.table('history.sales_transfers') on transfers.data_at = data_at and transfers.house_id = house_id and transfers.item_id = item_id
+
+  dimension:
+    sale_date is data_at.day
+    #(doc) Likely alt transfers, except ammunition: hunters buy whole stacks wherever they
+    #(doc) are, markup or not, and nobody hands ammunition to an alt
+    transfer_units_counted is pick 0 when items.item_class = 'Projectile' else ifnull(transfers.transfer_units, 0)
+    #(doc) Units gone or partly sold, reposts and likely alt transfers left out
+    units_out is gone_units - reposted_units + partial_units - transfer_units_counted
+
+  measure:
+    #(doc) Units that left the auction house: gone listings and shrunk stacks, including reposts
+    units_gone is sum(gone_units + partial_units)
+    #(doc) Units that left, less those listed again under a new id: the likelier sales
+    units_sold is units_out.sum()
+    #(doc) Gold those units were listed for
+    gold_gone is sum(gone_copper + partial_copper) / 10000
+    #(doc) Snapshot hours the rows cover (a skipped hour makes the next gap two hours)
+    hours_covered is count(data_at.hour)
+    #(doc) units_sold per day over every hour the query covers (not just the hours this
+    #(doc) item had rows), so items seen only now and then are not inflated
+    sold_per_day_est is units_sold / nullif(all(hours_covered), 0) * 24
+    #(doc) Estimated units sold per day in each faction's house, over every hour the query covers
+    alliance_sold_per_day is units_out.sum() { where: houses.faction = 'Alliance' } / nullif(all(hours_covered), 0) * 24
+    horde_sold_per_day is units_out.sum() { where: houses.faction = 'Horde' } / nullif(all(hours_covered), 0) * 24
+    blackwater_sold_per_day is units_out.sum() { where: houses.faction = 'Blackwater' } / nullif(all(hours_covered), 0) * 24
+    #(doc) Likely alt transfers a day in the Blackwater house, apart from its sales
+    blackwater_transfers_per_day is transfer_units_counted.sum() { where: houses.faction = 'Blackwater' } / nullif(all(hours_covered), 0) * 24
+    #(doc) Share of eligible listings that disappeared
+    gone_rate is gone_listings.sum() / nullif(eligible_listings.sum(), 0)
+    #(doc) Share of gone listings that were reposted
+    repost_rate is reposted_listings.sum() / nullif(gone_listings.sum(), 0)
+
+  #(doc) Hours and houses collected so far
+  view: coverage is {
+    aggregate:
+      first_hour is data_at.min()
+      latest_hour is data_at.max()
+      hours_covered
+      house_count is count(house_id)
+      units_gone, units_sold, gold_gone, gone_rate, repost_rate
+  }
+
+  #(doc) Our estimate of sales per day across all houses against TradeSkillMaster's
+  #(doc) region-wide sold per day (from TSM users' own sales), items TSM sees selling.
+  view: vs_tsm is {
+    group_by: item_id, items.name, items.item_class
+    aggregate:
+      sold_per_day_est
+      units_gone_per_day is units_gone / nullif(all(hours_covered), 0) * 24
+      tsm_sold_per_day is tsm.sold_per_day.max()
+      repost_rate
+    having: tsm_sold_per_day > 0
+    order_by: tsm_sold_per_day desc
+    limit: 50000
+  }
+
+  #(doc) Each item's estimated units sold per day in each faction's house over the last 7 days.
+  #(doc) Refine with where: houses.ruleset = 'Normal'.
+  view: faction_sales is {
+    where: data_at > now - 7 days
+    group_by: item_id
+    aggregate: alliance_sold_per_day, horde_sold_per_day, blackwater_sold_per_day, blackwater_transfers_per_day
+    limit: 50000
+  }
+
+  #(doc) One item's estimated sales per day per house; refine with where: item_id = N
+  view: item_sales is {
+    group_by: sale_date, houses.ruleset, houses.faction
+    aggregate: units_sold, units_gone, gold_gone
+    order_by: sale_date
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// World events. calendar: every occurrence of the game client's holidays (scripts/events.py)
+// from a year back to three years ahead, in realm time. event_items: what each event's
+// quests ask for, and the reagents of the crafted ones (scripts/recipe_sources.py, from
+// Classic Era's quests in CMaNGOS classic-db): what an event is likely to move.
+// ---------------------------------------------------------------------------------------
+
+#(doc) One row per occurrence of a world event: the Darkmoon Faire (it alternates between
+#(doc) Elwynn Forest and Mulgore, the first Monday of the month for a week), the seasonal
+#(doc) festivals, battleground weekends and the weekly Stranglethorn fishing tournament.
+#(doc) Times are realm time, as the game client gives them.
+source: calendar is forever.table('calendar') extend {
+  dimension:
+    is_active is starts_at <= now and ends_at > now
+    #(doc) Whole days until it starts (0 or less: started)
+    days_until is days(now to starts_at)
+    #(doc) The weekly fishing tournament and battleground weekends: frequent, rarely market-moving
+    is_routine is event_name ~ r'^(Stranglethorn|Call to Arms)'
+
+  #(doc) Events on now or starting in the next 60 days, soonest first, routine ones left out
+  view: upcoming is {
+    where: ends_at > now and starts_at < now + 60 days and not is_routine
+    group_by: holiday_id, event_name, location, starts_at, ends_at, is_active, days_until
+    order_by: starts_at
+  }
+
+  #(doc) Event starts as chart markers, in the same shape as events -> timeline
+  view: markers is {
+    where: not is_routine
+    group_by: event_date is starts_at.day, kind is 'world event', title is event_name, url is concat('', '')
+    order_by: event_date desc
+  }
+}
+
+#(doc) What a world event's quests ask for (role 'turn-in'), and the reagents of the ones
+#(doc) someone crafts (role 'reagent', via_item_id the turn-in it makes): the items an
+#(doc) event is likely to move. Join on holiday_id to calendar for when.
+source: event_items is forever.table('event_items') extend {
+  join_one: items with item_id
+  join_one: via is items on via.item_id = via_item_id
+  join_many: market is latest on market.item_id = item_id
+
+  measure:
+    #(doc) This item's 10th-percentile price now; refine with where: market.scope = 'Normal' or market.house_id = 114
+    price_now is market.p10_gold.avg()
+    #(doc) Units listed now in the houses or scope refined to
+    listed_now is market.quantity.sum()
+
+  #(doc) The items an event moves with their price and supply now. Refine with
+  #(doc) where: holiday_id = 264 and market.house_id = 114 (one house) or market.scope = 'Normal'.
+  view: demand is {
+    group_by: holiday_id, role, item_id, items.name, items.quality, via_name is via.name, quest
+    aggregate: qty is qty.max(), price_now, listed_now
+    order_by: role desc, quest
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Dungeon farming (scripts/dungeons.py): every Classic dungeon and raid's creatures, gold
+// drops and loot, from Classic Era's loot tables in CMaNGOS classic-db, read as the server
+// rolls them (independent drops, one-of groups, nested reference tables; quest drops left
+// out). The dungeons new in Forever are not in it yet. A "run" kills every spawn once.
+// ---------------------------------------------------------------------------------------
+
+#(doc) One row per creature type in a dungeon or raid: how many spawn, its levels and rank,
+#(doc) and the gold it drops per kill (copper, the mean of its range). is_boss: the boss rank
+#(doc) (raids), or a single-spawn elite whose loot has a green or better item at 10% or more
+#(doc) (dungeon bosses carry the plain elite rank): approximate.
+source: dungeon_mobs is forever.table('dungeon_mobs') extend {
+  measure:
+    #(doc) Gold from killing every spawn once
+    gold_per_run is sum(spawns * gold_per_kill) / 10000
+    boss_count is count() { where: is_boss }
+    mob_count is spawns.sum()
+
+  #(doc) Each dungeon and raid: level range, group size, bosses, creatures and gold per run
+  view: overview is {
+    group_by: map_id, dungeon, instance_type, low_level, high_level, group_size
+    aggregate: boss_count, mob_count, gold_per_run
+    order_by: low_level
+  }
+}
+
+#(doc) One row per item a creature in a dungeon can drop: expected count per kill and per run
+#(doc) (every spawn killed once), with the item's binding and vendor price. Soulbound loot
+#(doc) (binding 'on pickup') is worth its vendor price; the rest can sell on the auction house.
+#(doc) Prices here are every house's combined 10th percentile (house 0); for one house, extend
+#(doc) the query with a join to latest on house_id.
+source: dungeon_drops is forever.table('dungeon_drops') extend {
+  join_one: px is latest on px.item_id = item_id and px.house_id = 0
+
+  dimension:
+    #(doc) An item seen less than once in ten runs (from every mob in the dungeon together):
+    #(doc) worth its share on average, rarely in one run
+    is_long_shot is item_per_run < 0.1
+    #(doc) Can be sold on the auction house: not soulbound, not a quest item
+    tradeable is binding = 'none' or binding = 'on equip' or binding = 'on use'
+    #(doc) What one drop is worth, copper: its auction house 10th percentile when it can be
+    #(doc) sold there, is listed and beats the vendor, else its vendor price
+    unit_value is pick px.p10_unit when tradeable and px.p10_unit > sell_price else sell_price
+
+  measure:
+    expected_per_run is per_run.sum()
+    #(doc) Gold a run's drops are worth (auction house where they sell there, vendor otherwise)
+    loot_value is sum(per_run * unit_value) / 10000
+    #(doc) Of that, from the auction house
+    ah_value is sum(per_run * px.p10_unit) { where: tradeable and px.p10_unit > sell_price } / 10000
+    #(doc) Of loot_value, from drops seen at least once in ten runs: what a run usually brings
+    steady_value is loot_value { where: not is_long_shot }
+    #(doc) Of loot_value, from long shots: rare drops, the average of many runs
+    long_shot_value is loot_value { where: is_long_shot }
+
+  #(doc) Each dungeon's loot per run at every house's combined prices
+  view: run_value is {
+    group_by: map_id, dungeon
+    aggregate: loot_value, steady_value, long_shot_value, ah_value
+    order_by: loot_value desc
+  }
+
+  #(doc) One dungeon's most valuable drops per run; refine with where: map_id = 36
+  view: top_drops is {
+    group_by: item_id, item_name, quality, binding
+    aggregate: expected_per_run, loot_value
+    order_by: loot_value desc
+    limit: 25
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Forever's dungeon loot as players recorded it with Efficient Games' EG Link addon
+// (scripts/forever_loot.py; Data from Efficient Games, https://efficient.games, licensed
+// under CC BY 4.0, every Forever build's counts added together). Per creature: each item's
+// expected drops per kill and the kills behind it; for a boss, need/greed rolls where
+// enough were seen. No spawn counts, so a new dungeon's value is its bosses' alone.
+// ---------------------------------------------------------------------------------------
+
+#(doc) One row per creature per item EG Link players saw it drop in a dungeon or raid
+source: forever_drops is forever.table('forever_drops') extend {
+  join_one: px is latest on px.item_id = item_id and px.house_id = 0
+  dimension:
+    #(doc) Can be sold on the auction house (an item Forever added may have no binding on
+    #(doc) record yet: then whether it is listed decides)
+    tradeable is binding is null or binding = 'none' or binding = 'on equip' or binding = 'on use'
+    #(doc) What one drop is worth, copper: the auction house 10th percentile when it can be
+    #(doc) sold there for more than a vendor pays, else the vendor price
+    unit_value is pick px.p10_unit when tradeable and px.p10_unit > ifnull(sell_price, 0) else ifnull(sell_price, 0)
+  measure:
+    #(doc) Gold a kill's drops are worth on average
+    loot_per_kill is sum(chance * unit_value) / 10000
+
+  #(doc) Each boss's loot value per kill; refine with where: map_id = 2974
+  view: boss_value is {
+    where: is_boss
+    group_by: map_id, dungeon, npc_id, creature_name
+    aggregate: loot_per_kill, fewest_kills is kills.min(), most_kills is kills.max()
+    order_by: loot_per_kill desc
+  }
+}
+
+#(doc) One row per creature EG Link players killed in a dungeon or raid: kills and gold per kill
+source: forever_mobs is forever.table('forever_mobs') extend {
+  measure:
+    gold_per_kill_gold is gold_per_kill.sum() / 10000
+}
