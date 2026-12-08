@@ -1,0 +1,5 @@
+{
+  "name": "ai-spending-race",
+  "version": "0.0.1",
+  "description": "Quarterly capex of Microsoft, Alphabet, Amazon, Meta and Oracle against revenue, cash flow and financing, from SEC EDGAR, for any large public company."
+}

@@ -35,8 +35,8 @@ this package, since its agent computer mounts it.
   build the topic, naming its package ("Build the next topic: measles-2026"). Then start the work it staged in that
   chat. A build takes several turns of up to 10 minutes each; when one ends with a **Progress:** note and nothing
   queued, send "continue". It ends by opening the app's pull request.
-- **Propose topics** (workflow `propose-topics`) refreshes `topics.md` here: three to five topics people are
-  talking about this week, each with a claim to check or something a reader can look up, and the open data that
+- **Propose topics** (workflow `propose-topics`) refreshes `topics.md` here: three to six topics people are
+  talking about this week, one per news section, each with a claim to check or something a reader can look up, and the open data that
   settles it, ranked, each with the package name it would get. It runs on a schedule. Each run opens a pull
   request on this package; reorder or edit the list there, add your own with `Added by:`, and merge. While that
   pull request is open, later runs stop.
