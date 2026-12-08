@@ -1,0 +1,4 @@
+// The app's sources, the headline question first.
+import "ai_spending_race.malloy"
+
+export { big_five, company_quarters, companies, company_metric_quarters, construction_months, electricity_months, bls_months, imports }
