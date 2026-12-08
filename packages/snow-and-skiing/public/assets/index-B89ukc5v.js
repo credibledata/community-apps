@@ -623,7 +623,7 @@ query: daily_stored_cell_daily_recent is cell_daily_recent_versions -> {
 }
 
 #(doc) Daily refresh: every stored version of the UA cell snow water dated PART_FROM to PART_TO.
-query: daily_stored_ua_swe_area_daily is ua_swe_area_daily_versions -> {
+query: daily_stored_ua_swe_area_daily_recent is ua_swe_area_daily_recent_versions -> {
   where: year(\`date\`) * 10000 + month(\`date\`) * 100 + day(\`date\`) >= $PART_FROM and year(\`date\`) * 10000 + month(\`date\`) * 100 + day(\`date\`) <= $PART_TO
   select: *
   limit: 100000
