@@ -35,23 +35,23 @@ What they share:
 
 ## Think before drawing
 
-1. **Name the subject as a thing in the world**, in one line: not "capex by quarter" but "five companies pouring
-   money into data centres"; not "play-by-play efficiency" but "a football season's race to the playoffs".
+1. **Name the subject as a thing in the world**, in one line: not "acres by week" but "a country's fire season,
+   worst in the West"; not "observations by aspect" but "which mountain slopes let go".
 2. **Write three ideas**, one of each kind, each in a sentence:
-   - **The thing:** an object, animal, building, machine or tool the subject is about (a server rack, a football,
-     a bird, a turbine).
+   - **The thing:** an object, animal, building, machine or tool the subject is about (a football, a bird, a
+     turbine, a ship).
    - **The place:** the shape of where it happens, shaded or marked by the data (a state, a coastline, a field, a
      night sky).
    - **The unit, arranged by the data:** what the app counts, drawn as that thing and in the data's proportions
-     (seats as dots, teams as helmets in standings order, stacks of chips growing quarter by quarter).
+     (seats as dots, teams as helmets in standings order, trees in a forest thinning year by year).
 3. **Pick one** by asking, for each:
    - Would a visitor who has not opened the app know the subject from it, at half size?
    - Is it unlike every other card? A plain line or bar chart is like all of them.
    - Can the data give it its shape, so it is true as well as apt?
 
    A chart is allowed only when its shape is the story and only this subject has it (an aspect rose, a chamber).
-   When the lead chart is a line or a bar, turn its shape into the subject: the rising line as a skyline of server
-   racks of growing height, the bars as stacks of coins.
+   When the lead chart is a line or a bar, turn its shape into the subject: rising home prices as a row of houses
+   of growing height, a fishery's falling catch as fish of shrinking size.
 4. **Note the three ideas and your pick in one line each** in the README, under a heading `## The card`, so a reviewer
    sees what was weighed.
 
