@@ -8,6 +8,8 @@ model's gate (tooling/refresh.sh), into SNOWLINE_TABLES (default data-local/tabl
 - station_daily_history, station_daily_recent: every station reading, split at 1 August of the northern season
   before the run's: the history loads whole (a keyed load refuses that many rows); the recent part, this season and
   last, loads keyed, and the daily refresh appends to it.
+- ua_swe_area_daily_history, ua_swe_area_daily_recent: the UA cell's days, split the same way (a build reading every
+  stored version of 11M days runs out of memory).
 - series_analogs: those lists, one row per series and analog season, with its place in the list (pos).
 - area_gate, mtn_climatology, mtn_season, mtn_weekly_odds: the gate's choice per model area and the model's tables,
   from data-local/work/mountain (SNOWLINE_WORK_MOUNTAIN); mountain_gate: the gate's scores by region. With
@@ -57,13 +59,16 @@ def main():
     sd = f"read_parquet('{T}/station_daily/*.parquet', union_by_name=true)"
     con.execute(f"COPY (SELECT * FROM {sd} WHERE date < DATE '{split}') TO '{T}/station_daily_history.parquet' (FORMAT parquet)")
     con.execute(f"COPY (SELECT * FROM {sd} WHERE date >= DATE '{split}') TO '{T}/station_daily_recent.parquet' (FORMAT parquet)")
+    ua = f"'{T}/ua_swe_area_daily.parquet'"
+    con.execute(f"COPY (SELECT * FROM {ua} WHERE date < DATE '{split}') TO '{T}/ua_swe_area_daily_history.parquet' (FORMAT parquet)")
+    con.execute(f"COPY (SELECT * FROM {ua} WHERE date >= DATE '{split}') TO '{T}/ua_swe_area_daily_recent.parquet' (FORMAT parquet)")
     con.execute(f"""COPY (SELECT DATE '{day}' AS day, DATE '{status['era5_end']}' AS era5_end,
         (SELECT max(data_through) FROM '{T}/cells.parquet') AS era5_land_through,
         (SELECT max(gap_end) FROM '{T}/mountain_gate.parquet') AS gap_end) TO '{T}/snow_run.parquet' (FORMAT parquet)""")
     con.execute(f"""COPY (SELECT * FROM read_csv('{PKG}/pipeline/app/credits.txt', header=true, all_varchar=true, quote='"'))
         TO '{T}/credits_list.parquet' (FORMAT parquet)""")
     for f in ("series_now", "series_analogs", "mtn_daily", "cell_daily_recent", "station_daily_history", "station_daily_recent",
-              "snow_run", "credits_list"):
+              "ua_swe_area_daily_history", "ua_swe_area_daily_recent", "snow_run", "credits_list"):
         print(f, con.execute(f"SELECT count(*) FROM '{T}/{f}.parquet'").fetchone()[0], "rows", flush=True)
 
 

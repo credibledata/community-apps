@@ -95,13 +95,14 @@ source: station_daily_recent_t is station_daily_recent_versions extend {
 source: station_season_t is community.table('snow_and_skiing__station_season')
 source: station_weekly_odds_t is community.table('snow_and_skiing__station_weekly_odds')
 source: stations_t is community.table('snow_and_skiing__stations')
-source: ua_swe_area_daily_versions is community.table('snow_and_skiing.ua_swe_area_daily')
-source: ua_swe_area_daily_latest is ua_swe_area_daily_versions -> { group_by: `area_id`, `point`, `date`; aggregate: built_at is max(built_at) }
-source: ua_swe_area_daily_newest is ua_swe_area_daily_versions extend {
-  join_one: newest is ua_swe_area_daily_latest on `area_id` = newest.`area_id` and `point` = newest.`point` and `date` = newest.`date` and built_at = newest.built_at
+source: ua_swe_area_daily_history_t is community.table('snow_and_skiing__ua_swe_area_daily_history')
+source: ua_swe_area_daily_recent_versions is community.table('snow_and_skiing.ua_swe_area_daily_recent')
+source: ua_swe_area_daily_recent_latest is ua_swe_area_daily_recent_versions -> { group_by: `area_id`, `point`, `date`; aggregate: built_at is max(built_at) }
+source: ua_swe_area_daily_recent_newest is ua_swe_area_daily_recent_versions extend {
+  join_one: newest is ua_swe_area_daily_recent_latest on `area_id` = newest.`area_id` and `point` = newest.`point` and `date` = newest.`date` and built_at = newest.built_at
 } -> { where: newest.built_at is not null; select: * }
-source: ua_swe_area_daily_t is ua_swe_area_daily_versions extend {
-  join_one: newest is ua_swe_area_daily_latest on `area_id` = newest.`area_id` and `point` = newest.`point` and `date` = newest.`date` and built_at = newest.built_at
+source: ua_swe_area_daily_recent_t is ua_swe_area_daily_recent_versions extend {
+  join_one: newest is ua_swe_area_daily_recent_latest on `area_id` = newest.`area_id` and `point` = newest.`point` and `date` = newest.`date` and built_at = newest.built_at
 } -> { where: newest.built_at is not null and not removed; select: `area_id`, `point`, `date`, `season`, `dos`, `swe_mm`, `depth_cm`, `ua_label` }
 source: ua_swe_area_points_t is community.table('snow_and_skiing__ua_swe_area_points')
 source: wikidata_links_t is community.table('snow_and_skiing__wikidata_links')

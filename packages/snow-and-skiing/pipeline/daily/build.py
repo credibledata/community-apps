@@ -10,7 +10,7 @@ Tables, each with the stored input table's columns:
   derive) at every station the daily refresh reads, every ERA5-Land cell an area reads and every mountain-model
   area ('mtn:<area>'), with last season's value that day where a page shows it. Its scope (series_now_scope.parquet)
   is every series the run computed: a stored one with no reading in the last two weeks is removed.
-- station_daily_recent, cell_daily_recent, ua_swe_area_daily, ims_area, mtn_daily: this season's daily rows (each series'
+- station_daily_recent, cell_daily_recent, ua_swe_area_daily_recent, ims_area, mtn_daily: this season's daily rows (each series'
   own hemisphere's season for the cells and the model).
 - nh_snow_week, nh_snow_month: as rutgers.py rebuilds them, whole.
 - snow_run: the run's day, the model's last ERA5 day, ERA5-Land's last day and the IFS gap fill's last day.
@@ -49,7 +49,7 @@ NOW_SCHEMA = pa.schema([("station_id", pa.string()), ("as_of", pa.date32()), ("d
 # the input tables the daily job appends to, and each one's key: one row per key (the stored key adds built_at)
 KEYS = {
     "series_now": ["station_id"], "station_daily_recent": ["station_id", "date"], "cell_daily_recent": ["era5_cell", "date"],
-    "ua_swe_area_daily": ["area_id", "point", "date"], "ims_area": ["area_id", "date"], "mtn_daily": ["area_id", "date"],
+    "ua_swe_area_daily_recent": ["area_id", "point", "date"], "ims_area": ["area_id", "date"], "mtn_daily": ["area_id", "date"],
     "nh_snow_week": ["region", "season", "week_of_season"], "nh_snow_month": ["region", "year", "month"], "snow_run": ["day"],
 }
 
@@ -175,7 +175,7 @@ def build(out: Path):
     pd.DataFrame({"station_id": sorted(set(scope))}).to_parquet(out / "series_now_scope.parquet", index=False)
 
     # this season's UA cell and satellite snow cover, as the steps wrote them
-    tables["ua_swe_area_daily"] = daily_rows("ua_swe_area_daily", START["N"])
+    tables["ua_swe_area_daily_recent"] = daily_rows("ua_swe_area_daily", START["N"])
     tables["ims_area"] = daily_rows("ims_area", START["N"])
     # nh_snow_week, nh_snow_month: rutgers.py rebuilds them whole each run (ranks move as a season lands)
     for k in ("nh_snow_week", "nh_snow_month"):

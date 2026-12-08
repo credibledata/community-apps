@@ -61,9 +61,10 @@ source: station_daily_recent_t is duckdb.table('data-local/tables/station_daily_
 source: station_season_t is duckdb.table('data-local/tables/station_season/*.parquet')
 source: station_weekly_odds_t is duckdb.table('data-local/tables/station_weekly_odds/*.parquet')
 source: stations_t is duckdb.sql("""SELECT * FROM read_parquet('data-local/tables/stations/*.parquet', union_by_name=true)""")
-source: ua_swe_area_daily_versions is duckdb.table('data-local/tables/ua_swe_area_daily.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
-source: ua_swe_area_daily_latest is ua_swe_area_daily_versions -> { group_by: `area_id`, `point`, `date`; aggregate: built_at is max(built_at) }
-source: ua_swe_area_daily_newest is ua_swe_area_daily_versions
-source: ua_swe_area_daily_t is duckdb.table('data-local/tables/ua_swe_area_daily.parquet')
+source: ua_swe_area_daily_history_t is duckdb.table('data-local/tables/ua_swe_area_daily_history.parquet')
+source: ua_swe_area_daily_recent_versions is duckdb.table('data-local/tables/ua_swe_area_daily_recent.parquet') extend { dimension: built_at is @2026-12-07 00:00:00, removed is false }
+source: ua_swe_area_daily_recent_latest is ua_swe_area_daily_recent_versions -> { group_by: `area_id`, `point`, `date`; aggregate: built_at is max(built_at) }
+source: ua_swe_area_daily_recent_newest is ua_swe_area_daily_recent_versions
+source: ua_swe_area_daily_recent_t is duckdb.table('data-local/tables/ua_swe_area_daily_recent.parquet')
 source: ua_swe_area_points_t is duckdb.table('data-local/tables/ua_swe_area_points.parquet')
 source: wikidata_links_t is duckdb.table('data-local/tables/wikidata_links.parquet')

@@ -8,7 +8,7 @@ source: through_dates is ski_areas_t extend {
   join_cross: w is nh_snow_week_t -> { aggregate: d is max(week_end) }
   join_cross: n is nsaa_season_t -> { aggregate: s is max(season) }
   join_cross: c is april1_courses_t -> { aggregate: d is max(survey_date) }
-  join_cross: u is ua_swe_area_daily_t -> { aggregate: d is max(`date`) }
+  join_cross: u is ua_swe_area_daily_recent_t -> { aggregate: d is max(`date`) }
   join_cross: h is nohrsc_area_daily_t -> { aggregate: d is max(`date`) }
   join_cross: i is ims_area_t -> { aggregate: d is max(`date`) }
   join_cross: rd is run_day

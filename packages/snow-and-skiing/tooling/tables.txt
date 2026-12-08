@@ -8,6 +8,7 @@ runs
 run_profiles
 wikidata_links
 station_daily_history
+ua_swe_area_daily_history
 april1_courses
 credits_list
 stations
@@ -37,7 +38,7 @@ snowline_decade
 station_daily_recent station_id,date
 series_now station_id
 cell_daily_recent era5_cell,date
-ua_swe_area_daily area_id,point,date
+ua_swe_area_daily_recent area_id,point,date
 ims_area area_id,date
 mtn_daily area_id,date
 nh_snow_week region,season,week_of_season

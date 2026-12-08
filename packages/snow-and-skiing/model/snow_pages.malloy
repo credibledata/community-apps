@@ -21,15 +21,29 @@ source: ua_area_no is ua_swe_area_points_t -> {
   group_by: area_id, point is pick 'mid' when best = 0 pick 'base' when best = 1 else null
   calculate: area_no is row_number() { order_by: area_id }
 }
-// (the newest stored version of each day read here, as ua_swe_area_daily_t would, one level shallower: Publisher
-// checks a page's sources only 16 levels deep)
-#(materialize)
-source: ua is ua_swe_area_daily_versions extend {
-  join_one: newest is ua_swe_area_daily_latest on area_id = newest.area_id and point = newest.point and `date` = newest.`date` and built_at = newest.built_at
-  join_one: p is ua_area_no on area_id = p.area_id
+// The history's days and the recent part's, side by side on the two-row spine, each at the area's best point. The
+// recent part is read at its newest stored version of each day by a window (a few hundred thousand rows), not by a
+// join to ua_swe_area_daily_recent_latest: Publisher checks a page's sources only 16 levels deep.
+source: ua_recent_days is ua_swe_area_daily_recent_versions -> {
+  group_by: area_id, point, `date`, built_at, removed, season, dos, swe_mm
+  calculate: rn is row_number() { partition_by: area_id, point, `date`; order_by: built_at desc }
 } -> {
-  where: newest.built_at is not null and not removed and point = p.point
-  select: area_id, area_no is p.area_no, season, dos, `date`, v is swe_mm
+  where: rn = 1 and not removed
+  select: area_id, point, `date`, season, dos, swe_mm, two is 2
+}
+#(materialize)
+source: ua is two_rows extend {
+  join_many: h is ua_swe_area_daily_history_t extend { dimension: one is 1 } on k = h.one
+  join_many: r is ua_recent_days on k = r.two
+} -> {
+  where: h.area_id is not null or r.area_id is not null
+  select:
+    area_id is coalesce(h.area_id, r.area_id), point is coalesce(h.point, r.point), season is coalesce(h.season, r.season)
+    dos is coalesce(h.dos, r.dos), `date` is coalesce(h.`date`, r.`date`), v is coalesce(h.swe_mm, r.swe_mm)
+} -> {
+  extend: { join_one: p is ua_area_no on area_id = p.area_id }
+  where: point = p.point
+  select: area_id, area_no is p.area_no, season, dos, `date`, v
 }
 
 // 1991-2020 percentiles per area and day of season, interpolated as DuckDB's quantile_cont: each value's rank
