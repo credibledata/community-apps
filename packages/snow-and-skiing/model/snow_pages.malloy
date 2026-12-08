@@ -31,7 +31,6 @@ source: ua_recent_days is ua_swe_area_daily_recent_versions -> {
   where: rn = 1 and not removed
   select: area_id, point, `date`, season, dos, swe_mm, two is 2
 }
-#(materialize)
 source: ua is two_rows extend {
   join_many: h is ua_swe_area_daily_history_t extend { dimension: one is 1 } on k = h.one
   join_many: r is ua_recent_days on k = r.two
@@ -100,7 +99,6 @@ source: ua_ext_season is ua extend {
   group_by: area_no, dos
   aggregate: min_season is min(season) { where: v = e.lo }, max_season is min(season) { where: v = e.hi }
 }
-#(materialize)
 source: ua_clim is ua_norm extend {
   join_one: a is ua_area_no on area_no = a.area_no
   join_one: q is ua_quantiles on area_no = q.area_no and dos = q.dos
@@ -117,8 +115,7 @@ source: mtn_depth_climatology is mtn_climatology_t -> { where: measure = 'depth'
 // ---------------------------------------------------------------------------------------------------------------
 // area_climatology: the history fan for each area's driver series (none for an area read only against its normal)
 
-#(materialize)
-source: area_climatology_t is area_driver_t extend {
+source: area_climatology_live is area_driver_live extend {
   // join keys: each series joins only where the driver reads it (a key, not a condition, so each join hashes)
   dimension:
     k_station is pick station_id when snow_source = 'station' else null
@@ -159,7 +156,6 @@ source: ua_latest is ua_recent extend { join_one: l is ua_last_day on area_no = 
   select: area_id, `date`, season, dos, v
 }
 // each UA area's latest day with its normals that day and last season's value the same day
-#(materialize)
 source: ua_now is ua_latest extend {
   join_one: q is ua_clim on area_id = q.area_id and dos = q.dos
   join_one: l is ua_recent on area_id = l.area_id and season - 1 = l.season and dos = l.dos
@@ -168,7 +164,7 @@ source: ua_now is ua_latest extend {
     q_max is q.`max`, q_n is q.n_seasons, last_v is l.v
 }
 
-source: area_now_rows is area_driver_t extend {
+source: area_now_rows is area_driver_live extend {
   join_one: n is series_now_t on station_id = n.station_id
   dimension: k_ua is pick area_id when snow_source = 'ua_swe' else null
   join_one: u is ua_now on k_ua = u.area_id
@@ -222,8 +218,7 @@ source: area_now_rows is area_driver_t extend {
 }
 // round(x, 1) as Python rounds a float: to the nearest tenth of x's exact value, half to even on an exact tie. With
 // k = floor(10x), 10x - (k + 0.5) has the sign of (8x - (k + 0.5)) + 2x, and 8x - (k + 0.5) is exact near a tie.
-#(materialize)
-source: area_now_t is area_now_rows extend {
+source: area_now_live is area_now_rows extend {
   dimension:
     m_k is floor(raw_median * 10)
     m_d is raw_median * 8 - (floor(raw_median * 10) + 0.5)
@@ -254,8 +249,7 @@ source: recent_cell_daily is cell_daily_recent_t extend { join_cross: rd is run_
 source: recent_ua is ua_recent extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
 source: recent_mtn_daily is mtn_daily_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
 
-#(materialize)
-source: area_curve_t is area_driver_t extend {
+source: area_curve_live is area_driver_live extend {
   join_cross: rd is run_day
   // join keys: each series joins only where the driver reads it (a key, not a condition, so each join hashes)
   dimension:
@@ -333,7 +327,6 @@ source: ua_melt is ua extend {
   group_by: area_no, season
   aggregate: off_dos is min(dos)
 }
-#(materialize)
 source: ua_season is ua_peak extend {
   join_one: a is ua_area_no on area_no = a.area_no
   join_one: pd is ua_peak_day on area_no = pd.area_no and season = pd.season
@@ -366,8 +359,7 @@ source: complete_station_season is station_season_t extend {
 source: complete_cell_season is cell_season_t -> { where: complete; select: * }
 source: complete_mtn_season is mtn_season_t -> { where: complete; select: * }
 
-#(materialize)
-source: area_season_t is area_driver_t extend {
+source: area_season_live is area_driver_live extend {
   // join keys: each series joins only where the driver reads it (a key, not a condition, so each join hashes)
   dimension:
     k_station is pick station_id when snow_source = 'station' else null
@@ -423,7 +415,6 @@ source: ua_season_melt is ua -> {
   aggregate: melt is min(`date`)
 }
 source: ua_history is ua extend { join_cross: rd is run_day } -> { where: season >= 1981 and season <= rd.cur_n - 1; select: * }
-#(materialize)
 source: ua_analogs is ua extend {
   join_cross: rd is run_day
   join_many: h is ua_history on area_id = h.area_id and dos = h.dos
@@ -441,7 +432,7 @@ source: ua_analogs is ua extend {
   calculate: `rank` is row_number() { partition_by: area_id; order_by: rmse, season }
 } -> { where: `rank` <= 5; select: * }
 
-source: area_analogs_rows is area_driver_t extend {
+source: area_analogs_rows is area_driver_live extend {
   dimension:
     k_series is pick station_id when snow_source != 'ua_swe' else null
     k_ua is pick area_id when snow_source = 'ua_swe' else null
@@ -460,8 +451,7 @@ source: area_analogs_rows is area_driver_t extend {
     melt_out is coalesce(a.melt_out, ua_a.melt_out)
   calculate: rn is row_number() { partition_by: area_id; order_by: rmse, pos }
 }
-#(materialize)
-source: area_analogs_t is area_analogs_rows -> {
+source: area_analogs_live is area_analogs_rows -> {
   select:
     area_id
     `rank` is coalesce(ua_rank, rn)
@@ -483,7 +473,6 @@ source: area_analogs_t is area_analogs_rows -> {
 
 source: season_weeks is station_weekly_odds_t -> { group_by: week_of_season }
 
-#(materialize)
 source: ua_base is ua extend { join_cross: s is run_day } -> {
   where: season >= 1991 and season <= s.cur_n - 1
   select: area_no, season, dos, v
@@ -499,10 +488,10 @@ source: ua_base is ua extend { join_cross: s is run_day } -> {
 }
 
 source: powder_ok is station_weekly_odds_t -> { where: n_seasons_powder >= 10; group_by: station_id }
-source: powder_rank is area_station_t extend {
+source: powder_rank is area_station_live extend {
   join_one: ok is powder_ok on station_id = ok.station_id
 } -> { where: ok.station_id is not null; group_by: area_id; aggregate: best is min(`rank`) }
-source: powder_station is area_station_t extend {
+source: powder_station is area_station_live extend {
   join_one: r is powder_rank on area_id = r.area_id
   join_one: m is station_main on station_id = m.station_id
 } -> { where: `rank` = r.best and m.station_id is not null; select: area_id, station_id, station_name is m.name }
@@ -523,8 +512,7 @@ source: nohrsc_week is nohrsc_area_daily_t extend {
   aggregate: p_powder is avg(any_powder), n_seasons_powder is count()
 }
 
-#(materialize)
-source: area_weekly_odds_t is pages_driver extend {
+source: area_weekly_odds_live is pages_driver extend {
   join_cross: w is season_weeks
   join_one: so is station_weekly_odds_t on station_id = so.station_id and w.week_of_season = so.week_of_season
   join_one: co is cell_weekly_odds_t on station_id = co.station_id and w.week_of_season = co.week_of_season
@@ -555,3 +543,18 @@ source: area_weekly_odds_t is pages_driver extend {
     powder_source is pick 'station' when sp.station_id is not null pick 'nohrsc' when np.area_id is not null else null
     powder_station is pick ps.station_name when sp.station_id is not null else null
 }
+
+// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
+// that is not (a query on such a join answers live)
+#(materialize)
+source: area_climatology_t is area_climatology_live extend { }
+#(materialize)
+source: area_now_t is area_now_live extend { }
+#(materialize)
+source: area_curve_t is area_curve_live extend { }
+#(materialize)
+source: area_season_t is area_season_live extend { }
+#(materialize)
+source: area_analogs_t is area_analogs_live extend { }
+#(materialize)
+source: area_weekly_odds_t is area_weekly_odds_live extend { }

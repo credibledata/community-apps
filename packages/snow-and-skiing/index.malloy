@@ -304,7 +304,7 @@ query: still_waiting is snow_now -> {
 query: area_now_one is area_now_t -> {
   extend: {
     join_one: d is area_driver_t on area_id = d.area_id
-    join_one: g is mountain_gate_t on d.gate_region = g.gate_region
+    join_one: g is mountain_gate_stored on d.gate_region = g.gate_region
   }
   where: area_id = $AREA
   select: *, gate_region is d.gate_region, gate_basis is d.gate_basis, gate_n is g.n, check_stations is d.check_stations

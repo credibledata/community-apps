@@ -10,8 +10,7 @@ source: first_wikidata is wikidata_links_t -> {
   calculate: rn is row_number() { partition_by: area_id; order_by: wikidata }
 } -> { where: rn = 1; select: area_id, wikipedia_en, opened_year is coalesce(opening_year, inception_year) }
 
-#(materialize)
-source: area_card_t is ski_areas_t extend {
+source: area_card_live is ski_areas_t extend {
   join_one: g is ski_areas_t on part_of_area_id = g.area_id
   join_one: w is first_wikidata on area_id = w.area_id
   // the first comma-separated part with two Latin letters in a row, else the first part
@@ -59,8 +58,7 @@ source: run_roles is ski_areas_t extend {
     pick 'steepest;' when steepest is not null else ''), ';')
 }
 
-#(materialize)
-source: notable_runs_t is runs_t extend {
+source: notable_runs_live is runs_t extend {
   join_many: o is run_roles on run_id = o.run_id
   dimension: run_name is coalesce(name, '')
 } -> {
@@ -86,13 +84,15 @@ source: notable_runs_t is runs_t extend {
     max_pitch_pct, top_m, bottom_m, lit, profile_reason
 }
 
-// area_profiles: elevation every 25 m along the notable runs, as the builder wrote it.
-source: area_profiles_t is run_profiles_t
+// area_profiles: elevation every 25 m along the notable runs, as the builder wrote it (stored, as the pages are, since
+// the app's queries join it to notable_runs_t)
+#(materialize)
+source: area_profiles_t is run_profiles_t extend { }
 
 // region_alive_lost: per ski region, living and lost areas and the median base and summit of each (lost areas
 // often lack mapped lifts, so the count with a base is kept beside the median). A median is the middle of the
 // region's sorted values, between the two middle ones on an even count, as DuckDB's median.
-source: region_areas is area_card_t -> { where: ski_region != 'other'; select: * }
+source: region_areas is area_card_live -> { where: ski_region != 'other'; select: * }
 source: region_base_ranked is region_areas -> {
   where: base_m is not null
   group_by: ski_region, is_lost, area_id, v is base_m
@@ -120,8 +120,7 @@ source: region_summit_median is region_summit_ranked extend {
   aggregate: med is max(pick v when rn = floor(pos) else null) + (max(pos) - floor(max(pos))) * (max(pick v when rn = ceil(pos) else null) - max(pick v when rn = floor(pos) else null))
 }
 
-#(materialize)
-source: region_alive_lost_t is region_areas extend {
+source: region_alive_lost_live is region_areas extend {
   join_one: lb is region_base_median on ski_region = lb.ski_region and lb.is_lost = false
   join_one: db is region_base_median on ski_region = db.ski_region and db.is_lost = true
   join_one: ls is region_summit_median on ski_region = ls.ski_region and ls.is_lost = false
@@ -139,3 +138,12 @@ source: region_alive_lost_t is region_areas extend {
     living_summit is max(ls.med)
     lost_summit is max(ds.med)
 }
+
+// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
+// that is not (a query on such a join answers live)
+#(materialize)
+source: area_card_t is area_card_live extend { }
+#(materialize)
+source: notable_runs_t is notable_runs_live extend { }
+#(materialize)
+source: region_alive_lost_t is region_alive_lost_live extend { }

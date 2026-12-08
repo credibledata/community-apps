@@ -10,8 +10,8 @@ import "snow_pages.malloy"
 // mountain model or the checked raw cell) is 30 cm or more (100 mm of snow water), and the same for this season so far
 // (days with 20 or more areas reporting). Areas read only against their own normal have no depth and are left out,
 // so a hemisphere with no checked area has no rows.
-source: clock_areas is area_driver_t extend {
-  join_one: a is area_card_t on area_id = a.area_id
+source: clock_areas is area_driver_live extend {
+  join_one: a is area_card_live on area_id = a.area_id
   join_cross: rd is run_day
 } -> {
   where: not a.is_lost and snow_source != 'relative_only'
@@ -23,7 +23,7 @@ source: clock_areas is area_driver_t extend {
     cur is pick rd.cur_s when a.hemisphere = 'south' else rd.cur_n
 }
 source: clock_normal is clock_areas extend {
-  join_many: c is area_climatology_t on area_id = c.area_id and measure = c.measure
+  join_many: c is area_climatology_live on area_id = c.area_id and measure = c.measure
 } -> {
   where: c.dos < 365 and c.p50 is not null
   group_by: area_id, hemisphere, doy is (start_doy + c.dos) % 365, hit is pick 1 when c.p50 >= thr else 0
@@ -32,7 +32,7 @@ source: clock_normal is clock_areas extend {
   aggregate: share_ge_30 is avg(hit), n_areas is count()
 }
 source: clock_this is clock_areas extend {
-  join_many: v is area_curve_t on area_id = v.area_id and cur = v.season
+  join_many: v is area_curve_live on area_id = v.area_id and cur = v.season
 } -> {
   where: v.dos < 365 and v.value is not null
   group_by: area_id, hemisphere, doy is (start_doy + v.dos) % 365, hit is pick 1 when v.value >= thr else 0
@@ -41,8 +41,7 @@ source: clock_this is clock_areas extend {
   aggregate: this_share_ge_30 is avg(hit), n is count()
   having: n >= 20
 }
-#(materialize)
-source: year_clock_t is clock_normal extend {
+source: year_clock_live is clock_normal extend {
   join_one: t is clock_this on hemisphere = t.hemisphere and doy = t.doy
 } -> {
   select: hemisphere, doy, share_ge_30, this_share_ge_30 is t.this_share_ge_30, n_areas
@@ -55,8 +54,7 @@ source: ims_latest_day is ims_area_t extend { join_one: l is ims_latest on area_
   where: `date` = l.as_of
   select: area_id, snow
 }
-#(materialize)
-source: ims_now_t is ims_area_t extend {
+source: ims_now_live is ims_area_t extend {
   join_one: l is ims_latest_day on area_id = l.area_id
   join_cross: rd is run_day
   dimension: this_season is year(`date`) > rd.cur_n or (year(`date`) = rd.cur_n and month(`date`) >= 10)
@@ -68,3 +66,10 @@ source: ims_now_t is ims_area_t extend {
     days_seen is count() { where: snow is not null and this_season }
     first_snow is min(pick `date` when snow and this_season else null)
 } -> { select: area_id, as_of, snow_today, days_snow, days_seen, first_snow }
+
+// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
+// that is not (a query on such a join answers live)
+#(materialize)
+source: year_clock_t is year_clock_live extend { }
+#(materialize)
+source: ims_now_t is ims_now_live extend { }

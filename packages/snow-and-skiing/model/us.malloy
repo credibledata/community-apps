@@ -8,8 +8,7 @@ import "trends.malloy"
 
 // normals over complete 1991-2020 seasons of the area's own series: the medians of snow-on, melt-out, peak and
 // days with a skiable base (30 cm of depth, or 100 mm of snow water at pillows and the UA cell), 10 seasons or more
-#(materialize)
-source: us_norm is area_season_t -> {
+source: us_norm is area_season_live -> {
   where: season >= 1991 and season <= 2020 and complete
   group_by: area_id, season, on_dos, off_dos, peak, base_days
   calculate:
@@ -50,12 +49,12 @@ source: powder_median is powder_ranked extend { dimension: pos is 0.5 * (n_value
     n is max(n)
   having: n >= 10
 }
-source: us_powder_best is area_station_t extend { join_one: st is powder_median on station_id = st.station_id } -> {
+source: us_powder_best is area_station_live extend { join_one: st is powder_median on station_id = st.station_id } -> {
   where: st.station_id is not null
   group_by: area_id
   aggregate: best is min(`rank`)
 }
-source: us_powder is area_station_t extend {
+source: us_powder is area_station_live extend {
   join_one: b is us_powder_best on area_id = b.area_id
   join_one: st is powder_median on station_id = st.station_id
 } -> {
@@ -67,7 +66,7 @@ source: us_powder is area_station_t extend {
 // Unknown is null, never 0. us_region: the ski region, with "other" split into Southeast US, Alaska and Other US.
 // nsaa_region: NSAA's five reporting regions by state (Pacific South and North folded into Pacific West).
 // each US area's NSAA reporting region, by state (Pacific South and North folded into Pacific West)
-source: us_regions is area_card_t extend { dimension: state_code is replace(admin_code, 'US-', '') } -> {
+source: us_regions is area_card_live extend { dimension: state_code is replace(admin_code, 'US-', '') } -> {
   where: country = 'US'
   select: area_id, is_lost
     nsaa_region is
@@ -79,15 +78,14 @@ source: us_regions is area_card_t extend { dimension: state_code is replace(admi
       else null
 }
 
-#(materialize)
-source: us_area_facts_t is area_card_t extend {
+source: us_area_facts_live is area_card_live extend {
   dimension: state_code is replace(admin_code, 'US-', '')
   join_one: ur is us_regions on area_id = ur.area_id
-  join_one: d is area_driver_t on area_id = d.area_id
+  join_one: d is area_driver_live on area_id = d.area_id
   join_one: nm is us_norm on area_id = nm.area_id
   join_one: pw is us_powder on area_id = pw.area_id
-  join_one: an is area_now_t on area_id = an.area_id
-  join_one: mt is melt_trends_t on d.station_id = mt.station_id
+  join_one: an is area_now_live on area_id = an.area_id
+  join_one: mt is melt_trends_live on d.station_id = mt.station_id
 } -> {
   where: country = 'US'
   select:
@@ -128,7 +126,7 @@ source: us_area_facts_t is area_card_t extend {
 // (from each area's normals to its seasons, so the seasons are read once on the way to the page)
 source: snow_index is us_norm extend {
   join_one: f is us_regions on area_id = f.area_id
-  join_many: s is area_season_t on area_id = s.area_id
+  join_many: s is area_season_live on area_id = s.area_id
 } -> {
   where: s.complete and peak_median > 0 and not f.is_lost
   group_by: nsaa_region is f.nsaa_region, season is s.season, area_id, v is 100 * s.peak / peak_median
@@ -148,9 +146,8 @@ source: nsaa_regions is nsaa_season_t -> { where: region_level = 'region'; selec
 source: region_names is nsaa_regions -> { group_by: region }
 source: last_nsaa_season is nsaa_regions -> { aggregate: s is max(season) }
 // the spine's last season: the newest either side could have (the snow index's seasons are area_season's)
-source: last_index_season is area_season_t -> { aggregate: s is max(season) }
-#(materialize)
-source: us_region_season_t is numbers extend {
+source: last_index_season is area_season_live -> { aggregate: s is max(season) }
+source: us_region_season_live is numbers extend {
   join_cross: ln is last_nsaa_season
   join_cross: li is last_index_season
   join_cross: r is region_names
@@ -161,3 +158,10 @@ source: us_region_season_t is numbers extend {
   where: season <= greatest(ln.s, li.s) and (v.region is not null or i.nsaa_region is not null)
   select: nsaa_region is r.region, season, visits is v.visits, snow_index is i.snow_index, n_areas is i.n_areas
 }
+
+// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
+// that is not (a query on such a join answers live)
+#(materialize)
+source: us_area_facts_t is us_area_facts_live extend { }
+#(materialize)
+source: us_region_season_t is us_region_season_live extend { }

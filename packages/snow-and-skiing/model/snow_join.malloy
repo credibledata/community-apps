@@ -14,7 +14,6 @@ source: clim_n is station_climatology_t -> {
     n_depth is max(n_seasons) { where: measure = 'depth' }, all_depth is max(n_seasons_all) { where: measure = 'depth' }
 }
 
-#(materialize)
 source: station_main is stations_t extend {
   join_one: n is series_now_t on station_id = n.station_id
   join_one: c is clim_n on station_id = c.station_id
@@ -48,7 +47,7 @@ source: station_main is stations_t extend {
 //      page says "measured below the lifts")
 // Within a tier: reporting now with a 1991-2020 normal first, then with a normal, then nearest in distance and
 // height (50 m of height counts as 1 km).
-source: station_pairs is area_card_t extend {
+source: station_pairs is area_card_live extend {
   join_many: s is station_main on abs(s.lat - lat) < 0.5 and abs(s.lon - lon) < 0.5 / greatest(cos(lat * (pi() / 180)), 0.2)
   dimension:
     a_mid is coalesce(mid_m, (base_m + summit_m) / 2)
@@ -60,8 +59,7 @@ source: station_pairs is area_card_t extend {
         and distance_km <= (pick 50 when vertical_m < 300 or ski_region = 'Midwest US' else 30))
 }
 // (each source is one query of several stages where it can be: Publisher checks a page's sources only 16 levels deep)
-#(materialize)
-source: area_station_t is station_pairs -> {
+source: area_station_live is station_pairs -> {
   where: not is_lost and base_m is not null and lat is not null and within
   group_by:
     area_id
@@ -86,7 +84,7 @@ source: area_station_t is station_pairs -> {
 // unless the cell is glacier-like; else a station below the base with a normal (below_lifts = true).
 // per area, in one pass over its stations with a normal: the first-ranked station of tier 1 to 3 (st), the first of
 // tier 4 (low), and the gate's tier 4 station (t4)
-source: driver_stations is area_station_t extend { join_one: s is station_main on station_id = s.station_id } -> {
+source: driver_stations is area_station_live extend { join_one: s is station_main on station_id = s.station_id } -> {
   where: s.n_norm >= 10
   group_by: area_id, station_id, distance_km, tier, `rank`, measure is s.measure, name is s.name, `source` is s.`source`, elev_m is s.elev_m
     grp is pick 'st' when tier <= 3 pick 'low' when tier = 4 else null
@@ -119,14 +117,14 @@ source: ua_point_best is ua_swe_area_points_t -> {
   aggregate: best is min(pick 0 when point = 'mid' pick 1 when point = 'base' else 2)
 } -> { select: area_id, point is pick 'mid' when best = 0 pick 'base' when best = 1 else null }
 source: cell_normals is cell_climatology_t -> { where: n_seasons >= 10; group_by: station_id }
-source: area_cell is area_card_t extend {
+source: area_cell is area_card_live extend {
   join_one: c is cells_t on era5_cell = c.era5_cell
   join_one: cc is cell_normals on concat('era5:', era5_cell) = cc.station_id
 } -> {
   where: not is_lost and not c.glacier_like and cc.station_id is not null
   select: area_id, station_id is concat('era5:', c.era5_cell), cell_elev_m is c.cell_elev_m
 }
-source: driver_base is area_card_t extend {
+source: driver_base is area_card_live extend {
   join_one: st is driver_stations on area_id = st.area_id
   join_one: ua is ua_point_best on area_id = ua.area_id
   join_one: cell is area_cell on area_id = cell.area_id
@@ -160,7 +158,6 @@ source: area_driver_plain is driver_base -> {
 // (pipeline/mountain/gate_apply.py), and the gate's path for each model area (gate_path; null elsewhere). The
 // area_* pages are built from it, then laid over by gate_path: the mountain model, the checked raw cell, or the
 // raw cell read only against its own normal (relative_only).
-#(materialize)
 source: pages_driver is driver_base -> {
   where: in_driver
   select:
@@ -180,8 +177,7 @@ source: pages_driver is driver_base -> {
 // area_driver: the gated driver every page reads: snow_source is the gate's path for each model area
 // (mountain_model, era5_checked, relative_only), else station or ua_swe; a mountain-model area's series is the model
 // at its height, and a "measured below the lifts" area's the gate's station (as pages_driver).
-#(materialize)
-source: area_driver_t is driver_base -> {
+source: area_driver_live is driver_base -> {
   where: in_driver
   select:
     area_id
@@ -203,3 +199,14 @@ source: area_driver_t is driver_base -> {
     checked_note is g.checked_note
     check_stations is g.check_stations
 }
+
+// the gate's scores by region, stored for the app's area query, which joins them to two stored pages
+#(materialize)
+source: mountain_gate_stored is mountain_gate_t extend { }
+
+// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
+// that is not (a query on such a join answers live)
+#(materialize)
+source: area_station_t is area_station_live extend { }
+#(materialize)
+source: area_driver_t is area_driver_live extend { }
