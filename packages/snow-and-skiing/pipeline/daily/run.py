@@ -94,7 +94,11 @@ def main(out: Path):
                 df = R.query(f"daily_stored_{t}")
             else:  # the days this run builds (build.py: the cells and the model from the southern season's start)
                 lo = grid_from if t in ("cell_daily_recent", "mtn_daily") else season_from
-                df = R.query_parts(f"daily_stored_{t}", {}, ymd(lo), ymd(today))
+                # ten days a query, each split further only if it reaches the row limit: an answer near the limit
+                # costs the box's Publisher memory, and a season's cells in one range put it under memory pressure
+                days = pd.date_range(lo, today, freq="10D")
+                df = pd.concat([R.query_parts(f"daily_stored_{t}", {}, ymd(a), ymd(min(a + pd.Timedelta(days=9), today)))
+                                for a in days], ignore_index=True)
                 df = df.sort_values("built_at", kind="stable").drop_duplicates(STORED_DAYS[t], keep="last")
             df.to_parquet(stored / f"{t}.parquet", index=False)
             print(f"daily_stored_{t}\t{len(df)} rows\t{time.time() - q0:.1f}s", file=log, flush=True)
