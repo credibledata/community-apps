@@ -14,8 +14,8 @@ model's gate (tooling/refresh.sh), into SNOWLINE_TABLES (default data-local/tabl
 - area_gate, mtn_climatology, mtn_season, mtn_weekly_odds: the gate's choice per model area and the model's tables,
   from data-local/work/mountain (SNOWLINE_WORK_MOUNTAIN); mountain_gate: the gate's scores by region. With
   SNOWLINE_UNGATED=1 (tooling/refresh.sh --no-mountain) area_gate is empty: every model area shows its raw cell.
-- mtn_daily, cell_daily_recent: the mountain model's and the ERA5-Land cells' daily depth since 2020 (the curves
-  read this season and last).
+- mtn_daily, cell_daily_recent: the mountain model's and the ERA5-Land cells' daily depth from 1 February of the
+  year of the split, the start of last southern season (the curves read this season and last, nothing older).
 - snow_run: the run's day (SNOWLINE_TODAY, else today), the model's last ERA5 day, ERA5-Land's last day and the IFS
   gap fill's last day. The model's "today" is the newest run's day.
 - credits_list: pipeline/app/credits.txt.
@@ -49,13 +49,15 @@ def main():
     con.execute(f"""COPY (SELECT station_id, pos, a.season, a.rmse, a.peak, a.peak_date, a.melt_out
         FROM (SELECT station_id, unnest(analogs) AS a, generate_subscripts(analogs, 1) AS pos FROM {nows}) ORDER BY station_id, pos)
         TO '{T}/series_analogs.parquet' (FORMAT parquet)""")
-    con.execute(f"""COPY (SELECT * FROM read_parquet('{W}/area_daily/*.parquet') WHERE date >= DATE '2020-01-01'
-        ORDER BY area_id, date) TO '{T}/mtn_daily.parquet' (FORMAT parquet)""")
-    shutil.copyfile(T / "cell_daily" / "2020s.parquet", T / "cell_daily_recent.parquet")
     status = json.loads((W / "met_status.json").read_text())
     day = os.environ.get("SNOWLINE_TODAY") or dt.date.today().isoformat()
     d = dt.date.fromisoformat(day)
     split = dt.date(d.year - (1 if d.month < 8 else 0) - 1, 8, 1)  # the start of last northern season
+    since = dt.date(split.year, 2, 1)  # the start of last southern season
+    con.execute(f"""COPY (SELECT * FROM read_parquet('{W}/area_daily/*.parquet') WHERE date >= DATE '{since}'
+        ORDER BY area_id, date) TO '{T}/mtn_daily.parquet' (FORMAT parquet)""")
+    con.execute(f"""COPY (SELECT * FROM '{T}/cell_daily/2020s.parquet' WHERE date >= DATE '{since}')
+        TO '{T}/cell_daily_recent.parquet' (FORMAT parquet)""")
     sd = f"read_parquet('{T}/station_daily/*.parquet', union_by_name=true)"
     con.execute(f"COPY (SELECT * FROM {sd} WHERE date < DATE '{split}') TO '{T}/station_daily_history.parquet' (FORMAT parquet)")
     con.execute(f"COPY (SELECT * FROM {sd} WHERE date >= DATE '{split}') TO '{T}/station_daily_recent.parquet' (FORMAT parquet)")

@@ -45,6 +45,12 @@ source: ua is two_rows extend {
   where: point = p.point
   select: area_id, area_no is p.area_no, season, dos, `date`, v
 }
+// the recent part alone (this season and last), for the latest day and the curves: a build that hashes every UA day
+// runs out of memory
+source: ua_recent is ua_recent_days extend { join_one: p is ua_area_no on area_id = p.area_id } -> {
+  where: point = p.point
+  select: area_id, area_no is p.area_no, season, dos, `date`, v is swe_mm
+}
 
 // 1991-2020 percentiles per area and day of season, interpolated as DuckDB's quantile_cont: each value's rank
 // range (equal values counted once, with their count), then read between the ranks around 1 + p x (n - 1)
@@ -78,8 +84,11 @@ source: ua_norm is ua -> {
   aggregate: n_seasons is count()
 }
 // the record low and high since 1981, each with its season (the earliest of a tie)
+// (the run's day filters in a stage of its own: an aggregate beside a join counts each row by a key, which costs memory)
 source: ua_ext is ua extend { join_cross: rd is run_day } -> {
   where: season >= 1981 and season <= rd.cur_n - 1
+  select: area_no, dos, v
+} -> {
   group_by: area_no, dos
   aggregate: lo is min(v), hi is max(v), n_seasons_all is count()
 }
@@ -144,8 +153,8 @@ source: area_climatology_t is area_driver_t extend {
 // percent of median and percentile are read off its normals as pipeline/shared/seasons.py's vs_normal does (each
 // rounded to 0.1, Python's way: half to even on an exact tie).
 
-source: ua_last_day is ua -> { group_by: area_no; aggregate: d is max(`date`) }
-source: ua_latest is ua extend { join_one: l is ua_last_day on area_no = l.area_no } -> {
+source: ua_last_day is ua_recent -> { group_by: area_no; aggregate: d is max(`date`) }
+source: ua_latest is ua_recent extend { join_one: l is ua_last_day on area_no = l.area_no } -> {
   where: `date` = l.d
   select: area_id, `date`, season, dos, v
 }
@@ -153,7 +162,7 @@ source: ua_latest is ua extend { join_one: l is ua_last_day on area_no = l.area_
 #(materialize)
 source: ua_now is ua_latest extend {
   join_one: q is ua_clim on area_id = q.area_id and dos = q.dos
-  join_one: l is ua on area_id = l.area_id and season - 1 = l.season and dos = l.dos
+  join_one: l is ua_recent on area_id = l.area_id and season - 1 = l.season and dos = l.dos
 } -> {
   select: area_id, `date`, dos, v, q_min is q.`min`, q10 is q.p10, q25 is q.p25, q50 is q.p50, q75 is q.p75, q90 is q.p90,
     q_max is q.`max`, q_n is q.n_seasons, last_v is l.v
@@ -242,7 +251,7 @@ source: recent_cell_daily is cell_daily_recent_t extend { join_cross: rd is run_
   where: season >= rd.cur_n - 1
   select: era5_cell, `date`, season, dos, depth_cm, station_id is concat('era5:', era5_cell)
 }
-source: recent_ua is ua extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
+source: recent_ua is ua_recent extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
 source: recent_mtn_daily is mtn_daily_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
 
 #(materialize)
@@ -305,6 +314,8 @@ source: ua_runs is ua extend { join_cross: rd is run_day } -> {
 // each season's peak and its days with 100 mm or more; the peak's first day; the first day after it under 5 mm
 source: ua_peak is ua extend { join_cross: rd is run_day } -> {
   where: season >= 1981 and season <= rd.cur_n - 1
+  select: area_no, season, v
+} -> {
   group_by: area_no, season
   aggregate: peak is max(v), base_days is count() { where: v >= 100 }
 }
@@ -475,6 +486,8 @@ source: season_weeks is station_weekly_odds_t -> { group_by: week_of_season }
 #(materialize)
 source: ua_base is ua extend { join_cross: s is run_day } -> {
   where: season >= 1991 and season <= s.cur_n - 1
+  select: area_no, season, dos, v
+} -> {
   group_by: area_no, season, week_of_season is floor(dos / 7)
   aggregate: hits is sum(pick 1 when v >= 200 else 0), n_days is count() { where: v is not null }
 } -> {
