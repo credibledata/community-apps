@@ -21,7 +21,7 @@ theme the `--accent` in public/styles.css. Without either, the site draws the ca
 Card art, also optional, is the package's `card.svg`: a 240 x 110 picture the builder draws of the app, which the site
 places in the frame every listed card shares, between the band and the app's name. The site never
 gets the file as written. It is parsed, and only drawing elements and attributes with plain values are written into a
-fresh SVG at public/thumbnails/<name>.svg on the site; anything else, and the card is drawn from its name, tag and
+fresh SVG at public/thumbnails/<name>.svg on the site; anything else, and the site draws its card with a row of bars in the
 accent instead. The site serves the file from its own domain, where a script in it would run.
 """
 from __future__ import annotations
@@ -171,7 +171,7 @@ def open_pr(site: Path, slug: str, card: dict, source: str, art: bool = False, a
         f"> {' '.join(card['blurb'].split())}\n\n"
         f"The card opens the data app at {APP_URL.format(package=slug)}. "
         + ("Its art is the app's own card.svg, rebuilt from its drawing elements: look at it in Files changed. " if art
-           else "It is drawn from the app's name, tag and accent. " + (f"(Its card.svg was not used: {art_note}.) " if art_note else ""))
+           else "The site draws its picture as a row of bars in the app's accent. " + (f"(Its card.svg was not used: {art_note}.) " if art_note else ""))
         + "Merging deploys the site: merge once that page opens the published app."
     )
     return subprocess.run(["gh", "pr", "create", "--head", branch, "--title", f"List {card['name']} on the Apps page",

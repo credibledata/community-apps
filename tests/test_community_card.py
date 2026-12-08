@@ -50,10 +50,16 @@ class CardTest(unittest.TestCase):
         self.assertEqual(len(card_problems({"name": "x" * 41, "blurb": "word " * 61, "tag": "News"})), 3)
         self.assertEqual(card_problems([]), ["the card is not a JSON object"])
         for bad in ({**CARD, "name": "  "}, {**CARD, "name": 7}, {**CARD, "blurb": " "}, {**CARD, "accent": "red"},
-                    {**CARD, "Thumb": "x"}, {**CARD, "source": " "}, {**CARD, "source": "x" * 41},
-                    {**CARD, "source": 7}):
+                    {**CARD, "Thumb": "x"}):
             with self.subTest(card=bad):
                 self.assertEqual(len(card_problems(bad)), 1)
+        for bad in ({**CARD, "source": " "}, {**CARD, "source": "x" * 41}, {**CARD, "source": 7}):
+            with self.subTest(card=bad):
+                self.assertEqual(card_problems(bad), ["source, when given, must be text of at most 40 characters"])
+
+    def test_a_source_is_measured_as_it_is_listed(self):
+        # The listing collapses runs of spaces, so the limit counts the collapsed text, as the site does.
+        self.assertEqual(card_problems({**CARD, "source": "x" * 20 + "    " + "y" * 19}), [])
 
     def test_the_accent_is_read_only_as_a_hex_colour(self):
         self.assertEqual(accent_of(":root {\n  --accent: #7A4520;\n  --accent-soft: #f3e8dd;\n}"), "#7a4520")
@@ -116,6 +122,8 @@ class ArtTest(unittest.TestCase):
             "other namespace": ART.replace("</svg>", '<x:rect xmlns:x="urn:x"/></svg>'),
             "viewBox": ART.replace("0 0 240 110", "0 0 100 100"),
             "the old full-card viewBox": ART.replace("0 0 240 110", "0 0 320 200"),
+            "a background": ART.replace("<defs>", '<rect width="240" height="110" fill="#ffffff"/><defs>'),
+            "a background from the origin": ART.replace("<defs>", '<rect x="0" y="0" width="240" height="110" fill="#ffffff"/><defs>'),
             "not svg": "<html/>",
             "broken": ART[:-6],
             "too big": ART.replace("</svg>", "<g/>" * 20000 + "</svg>"),

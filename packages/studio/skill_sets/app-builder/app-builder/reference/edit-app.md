@@ -56,8 +56,8 @@ Then read it as a stranger who opens it from a post, knowing nothing but the pos
 
 9. **Is the headline the best true finding?** Read every card's finding.
    When a card holds a sharper finding than the headline (a record, a bigger gap, a claim it breaks, a place far
-   from the rest), that finding becomes the headline and its chart the lead chart, and `card.svg` is drawn again
-   from it with `card-art`. The headline names its number
+   from the rest), that finding becomes the headline and its chart the lead chart. Draw `card.svg` again with `card-art` only if the
+   app's subject has changed, since the picture is of the subject, not the lead chart. The headline names its number
    and what it is compared with, and says nothing more than its rows do: "highest since" needs the years, "most"
    needs the whole ranking.
 10. **Does the first screen stand on its own?** Shoot it with `--viewport 390x844` and `--viewport 1280x800`,

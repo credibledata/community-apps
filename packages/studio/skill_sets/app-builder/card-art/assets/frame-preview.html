@@ -6,7 +6,8 @@
 <title>Card preview</title>
 <!--
   The card-art skill's preview: card.svg in the frame the community site draws around it (CardFrame in
-  credibledata/community), at full size and at phone size, beside a hand-drawn card. Open it next to card.svg:
+  credibledata/community), at full size and at its smallest (two across, just above phone width), beside a hand-drawn card.
+  It copies CardFrame's numbers by hand: change both together. Open it next to card.svg:
   frame-preview.html?name=The%20app%27s%20name&source=Publisher%20%C2%B7%20dataset&accent=2457d6
   The site uses its own typefaces; this page uses the system's, so the words differ slightly. The picture does not.
 -->
@@ -17,7 +18,7 @@
   figcaption { margin-top: 6px; font-size: 12px; color: #78716c; }
   .card { display: block; border: 1px solid #e7e5e4; border-radius: 14px; overflow: hidden; background: #fff; }
   .full { width: 320px; height: 200px; }
-  .phone { width: 160px; height: 100px; border-radius: 8px; }
+  .phone { width: 285px; height: 178px; }
 </style>
 </head>
 <body>
@@ -62,12 +63,12 @@
     return f
   }
   const cards = document.getElementById('cards')
-  cards.append(figure(card('full'), 'Your card, full size'), figure(card('phone'), 'Your card, phone size'))
+  cards.append(figure(card('full'), 'Your card, full size'), figure(card('phone'), 'Your card, at its smallest'))
   const hand = document.getElementById('hand').content.firstElementChild
   hand.classList.add('full')
   const small = hand.cloneNode(true)
   small.classList.replace('full', 'phone')
-  cards.append(figure(hand, 'A hand-drawn card'), figure(small, 'Hand-drawn, phone size'))
+  cards.append(figure(hand, 'A hand-drawn card'), figure(small, 'Hand-drawn, at its smallest'))
 </script>
 
 </body>
