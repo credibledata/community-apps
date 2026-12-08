@@ -1,0 +1,351 @@
+// The AI spending race: SEC EDGAR company facts, joined by calendar quarter with Census, EIA and BLS series.
+// Tables are in the environment's managed `community` database; the pipeline in pipeline/ rebuilds them.
+
+#(doc) One row per company: SEC EDGAR submissions metadata for the 469 companies kept (US$10bn+ revenue in CY2024 or CY2025, plus 11 AI-infrastructure names).
+source: companies is community.table('community.main.ai_spending_race__companies') extend {
+  primary_key: cik
+  #(doc) SEC Central Index Key, the company's permanent EDGAR id.
+  dimension: cik_id is cik
+  #(doc) Company name as registered with the SEC. #(index)
+  dimension: company is name
+  #(doc) Primary ticker symbol from SEC company_tickers.json; null when the company has none listed.
+  dimension: ticker_symbol is ticker
+  #(doc) Industry, the SEC's description of the company's SIC code.
+  dimension: industry is sic_description
+  #(doc) True for the five companies the brief names: Microsoft, Alphabet, Amazon, Meta and Oracle.
+  dimension: is_big_five is cik = 789019 or cik = 1652044 or cik = 1018724 or cik = 1326801 or cik = 1341439
+  #(doc) Short display name for the Big Five; the SEC name for every other company.
+  dimension: short_name is pick 'Microsoft' when cik = 789019 pick 'Alphabet' when cik = 1652044
+    pick 'Amazon' when cik = 1018724 pick 'Meta' when cik = 1326801 pick 'Oracle' when cik = 1341439 else name
+  #(doc) Number of companies.
+  measure: company_count is count()
+}
+
+#(doc) One row per company, metric and calendar quarter, as fetched from SEC XBRL company facts. `method` says how the quarter was found: reported (a 3-month figure in the filing), derived_from_ytd (difference of two year-to-date figures) or derived_from_annual (annual figure minus the three earlier quarters). Balance-sheet values (long_term_debt, cash, ppe_net, total_assets) are period-end amounts.
+source: company_metric_quarters is community.table('community.main.ai_spending_race__company_quarters') extend {
+  join_one: companies with cik
+  #(doc) Calendar quarter, as its first day. A flow is placed in the quarter that holds its period's midpoint, so Oracle's June–August quarter is Q3.
+  dimension: qtr is calendar_quarter
+  #(doc) True when the quarter was computed from year-to-date or annual figures rather than reported as three months.
+  dimension: is_derived is method != 'reported'
+  #(doc) Sum of value in US dollars.
+  measure: value is value_usd.sum()
+  #(doc) Number of company-metric-quarter rows.
+  measure: row_count is count()
+}
+
+#(doc) Monthly value of private construction put in place, Census C30, US$ millions; one row per month and category.
+source: construction_months is community.table('community.main.ai_spending_race__construction_months') extend {
+  #(doc) Construction category, as Census names it. 'Data center' starts 2014-01.
+  dimension: construction_category is category
+  #(doc) Census flag: p preliminary, r revised, blank final.
+  dimension: revision_status is status
+  #(doc) Value put in place, not seasonally adjusted, US$ millions; sums over months are actual spending.
+  measure: spending_musd is value_nsa_musd.sum()
+  #(doc) Seasonally adjusted annual rate, US$ millions; average it, never sum it.
+  measure: spending_saar_musd is value_saar_musd.avg()
+}
+
+#(doc) Data-center construction per calendar quarter, US$ (Census C30, NSA months summed). A quarter is complete only with three months.
+source: construction_quarters is construction_months -> {
+  where: category = 'Data center'
+  group_by: qtr is `month`.quarter
+  aggregate: data_center_construction is value_nsa_musd.sum() * 1e6, month_count is count()
+} extend { primary_key: qtr }
+
+#(doc) Monthly electricity sales and revenue by state and sector, EIA-861M. No US row: national figures are sums of the states (and DC).
+source: electricity_months is community.table('community.main.ai_spending_race__electricity_months') extend {
+  #(doc) Customer sector: residential, commercial, industrial, transportation or total. Data centers are mostly billed as commercial.
+  dimension: customer_sector is sector
+  #(doc) Electricity sold, terawatt-hours.
+  measure: sales_twh is sales_mwh.sum() / 1e6
+  #(doc) Average price, US cents per kWh: revenue over sales.
+  measure: price_cents_kwh_avg is revenue_kusd.sum() * 1000 * 100 / nullif(sales_mwh.sum() * 1000, 0)
+}
+
+#(doc) US commercial electricity per calendar quarter (EIA-861M, states summed).
+source: electricity_quarters is electricity_months -> {
+  group_by: qtr is `month`.quarter
+  aggregate:
+    commercial_twh is sales_mwh.sum() { where: sector = 'commercial' } / 1e6
+    total_twh is sales_mwh.sum() { where: sector = 'total' } / 1e6
+    commercial_price_cents is revenue_kusd.sum() { where: sector = 'commercial' } * 100 / nullif(sales_mwh.sum() { where: sector = 'commercial' }, 0)
+    month_count is count(`month`)
+} extend { primary_key: qtr }
+
+#(doc) Monthly BLS series: two producer price indexes and data-hosting jobs.
+source: bls_months is community.table('community.main.ai_spending_race__bls_months') extend {
+  #(doc) Series name.
+  dimension: series_name is series
+  #(doc) Average of the monthly values.
+  measure: avg_value is value.avg()
+}
+
+#(doc) BLS series averaged per calendar quarter.
+source: bls_quarters is bls_months -> {
+  group_by: qtr is `month`.quarter
+  aggregate:
+    hosting_ppi is value.avg() { where: series_id = 'PCU518210518210' }
+    chip_ppi is value.avg() { where: series_id = 'PCU334413334413' }
+    hosting_jobs_k is value.avg() { where: series_id = 'CEU5051800001' }
+} extend { primary_key: qtr }
+
+#(doc) One row per company and calendar quarter, the SEC metrics pivoted into columns. All amounts are US dollars from 10-K and 10-Q XBRL facts; the latest filing wins.
+source: company_quarters is company_metric_quarters -> {
+  group_by: cik, qtr
+  aggregate:
+    capex_usd is value_usd.sum() { where: metric = 'capex' }
+    revenue_usd is value_usd.sum() { where: metric = 'revenue' }
+    operating_income_usd is value_usd.sum() { where: metric = 'operating_income' }
+    net_income_usd is value_usd.sum() { where: metric = 'net_income' }
+    ocf_usd is value_usd.sum() { where: metric = 'operating_cash_flow' }
+    depreciation_usd is value_usd.sum() { where: metric = 'depreciation' }
+    debt_issued_usd is value_usd.sum() { where: metric = 'debt_issued' }
+    debt_repaid_usd is value_usd.sum() { where: metric = 'debt_repaid' }
+    buybacks_usd is value_usd.sum() { where: metric = 'buybacks' }
+    dividends_usd is value_usd.sum() { where: metric = 'dividends' }
+    finance_lease_principal_usd is value_usd.sum() { where: metric = 'finance_lease_principal' }
+    long_term_debt_usd is value_usd.sum() { where: metric = 'long_term_debt' }
+    cash_usd is value_usd.sum() { where: metric = 'cash' }
+    ppe_net_usd is value_usd.sum() { where: metric = 'ppe_net' }
+    total_assets_usd is value_usd.sum() { where: metric = 'total_assets' }
+    capex_method is min(method) { where: metric = 'capex' }
+    capex_rows is count() { where: metric = 'capex' }
+    revenue_rows is count() { where: metric = 'revenue' }
+    ocf_rows is count() { where: metric = 'operating_cash_flow' }
+    capex_tag is min(xbrl_tag) { where: metric = 'capex' }
+    capex_period_end is max(period_end) { where: metric = 'capex' }
+} extend {
+  primary_key: company_quarter_id
+  join_one: companies with cik
+  join_one: construction_quarters on qtr = construction_quarters.qtr
+  join_one: electricity_quarters on qtr = electricity_quarters.qtr
+  join_one: bls_quarters on qtr = bls_quarters.qtr
+
+  #(doc) Company and quarter key.
+  dimension: company_quarter_id is concat(cik::string, '-', qtr::string)
+  #(doc) Calendar year of the quarter.
+  dimension: yr is year(qtr)
+  #(doc) Quarter label, such as 2026-Q3.
+  dimension: quarter_label is concat(year(qtr)::string, '-Q', quarter(qtr)::string)
+  #(doc) Era for baselines: 'Before the buildout' for 2015–2022, 'AI buildout' from 2023 (ChatGPT launched November 2022). This model's choice of split.
+  dimension: era is pick 'Before the buildout' when qtr < @2023-01-01 else 'AI buildout'
+  #(doc) True when capex for the quarter came out negative. This happens only for derived quarters, when a later year-to-date or annual figure was restated lower; such quarters are shown but flagged.
+  dimension: capex_negative is capex_usd < 0
+  #(doc) True when the capex figure was derived from year-to-date or annual figures rather than reported for three months.
+  dimension: capex_derived is capex_method != 'reported'
+  #(doc) True when the company tagged capex for the quarter. A sum over no facts reads 0, so this tells a missing figure from a real zero.
+  dimension: has_capex is capex_rows > 0
+  #(doc) True when the company tagged revenue for the quarter.
+  dimension: has_revenue is revenue_rows > 0
+  #(doc) True when the company tagged operating cash flow for the quarter.
+  dimension: has_ocf is ocf_rows > 0
+
+  #(doc) Capital expenditure, US$: purchases of property, plant and equipment (data centers, servers, network gear) from the cash-flow statement. Amazon reports it as PaymentsToAcquireProductiveAssets.
+  measure: capex is capex_usd.sum()
+  #(doc) Revenue, US$.
+  measure: revenue is revenue_usd.sum()
+  #(doc) Operating income, US$.
+  measure: operating_income is operating_income_usd.sum()
+  #(doc) Net income, US$.
+  measure: net_income is net_income_usd.sum()
+  #(doc) Net cash from operating activities, US$.
+  measure: operating_cash_flow is ocf_usd.sum()
+  #(doc) Free cash flow, US$: operating cash flow minus capex, summed over company-quarters that tag both. Finance-lease principal is not subtracted (see finance_lease_principal).
+  measure: free_cash_flow is sum(ocf_usd - capex_usd) { where: has_capex and has_ocf }
+  #(doc) Depreciation and amortization, US$.
+  measure: depreciation is depreciation_usd.sum()
+  #(doc) Proceeds from issuing debt, US$.
+  measure: debt_issued is debt_issued_usd.sum()
+  #(doc) Repayments of debt, US$.
+  measure: debt_repaid is debt_repaid_usd.sum()
+  #(doc) Net debt issued, US$: debt issued minus debt repaid, over company-quarters reporting issuance.
+  measure: net_debt_issued is sum(debt_issued_usd - coalesce(debt_repaid_usd, 0))
+  #(doc) Share buybacks, US$.
+  measure: buybacks is buybacks_usd.sum()
+  #(doc) Dividends paid, US$.
+  measure: dividends is dividends_usd.sum()
+  #(doc) Principal paid on finance leases, US$; a second way of paying for data-center capacity that capex leaves out.
+  measure: finance_lease_principal is finance_lease_principal_usd.sum()
+  #(doc) Long-term debt at quarter end, US$. Sum across companies is only meaningful within one quarter.
+  measure: long_term_debt is long_term_debt_usd.sum()
+  #(doc) Cash and equivalents at quarter end, US$. Sum across companies is only meaningful within one quarter.
+  measure: cash is cash_usd.sum()
+  #(doc) Net property, plant and equipment at quarter end, US$.
+  measure: ppe_net is ppe_net_usd.sum()
+  #(doc) Capex as a share of revenue: capex over revenue, over company-quarters that report both.
+  measure: capex_to_revenue is capex_usd.sum() { where: has_capex and has_revenue } / nullif(revenue_usd.sum() { where: has_capex and has_revenue }, 0)
+  #(doc) Capex as a share of operating cash flow: capex over operating cash flow, over company-quarters that report both. Above 1 means capex exceeds the cash operations bring in.
+  measure: capex_to_ocf is capex_usd.sum() { where: has_capex and has_ocf } / nullif(ocf_usd.sum() { where: has_capex and has_ocf }, 0)
+  #(doc) Number of company-quarters.
+  measure: company_quarter_count is count()
+  #(doc) Number of companies.
+  measure: companies_reporting is count(cik)
+  #(doc) Number of company-quarters whose capex was derived from year-to-date or annual figures.
+  measure: derived_capex_quarters is count() { where: capex_derived }
+  #(doc) Latest quarter in scope.
+  measure: latest_quarter is max(qtr)
+
+  #(doc) Each quarter's capex, revenue, cash flow and income for the companies in scope, with growth on the quarter before and on the same quarter a year earlier (lag over consecutive quarters in order; a missing quarter makes the lag compare to the wrong one).
+  view: by_quarter is {
+    group_by: qtr, quarter_label
+    aggregate: capex, revenue, operating_cash_flow, free_cash_flow, net_income, operating_income, capex_to_revenue, capex_to_ocf, companies_reporting
+    calculate:
+      capex_qoq is capex / nullif(lag(capex), 0) - 1
+      capex_yoy is capex / nullif(lag(capex, 4), 0) - 1
+      revenue_yoy is revenue / nullif(lag(revenue, 4), 0) - 1
+    order_by: qtr
+  }
+  #(doc) The Big Five, each quarter, one row per company.
+  view: big_five_by_quarter is {
+    where: companies.is_big_five
+    group_by: companies.short_name, qtr, quarter_label
+    aggregate: capex, revenue, operating_cash_flow, free_cash_flow, net_income, capex_to_revenue, capex_to_ocf
+    order_by: short_name, qtr
+  }
+  #(doc) Companies ranked by capex over the four calendar quarters 2025-Q4 to 2026-Q3, the latest four all five hyperscalers have reported; quarters_reported shows how many of the four a company has filed.
+  view: capex_ranking is {
+    where: qtr >= @2025-10-01 and qtr < @2026-10-01
+    group_by: cik, companies.short_name, companies.ticker_symbol, companies.industry, companies.is_big_five
+    aggregate: capex, revenue, operating_cash_flow, free_cash_flow, capex_to_revenue, capex_to_ocf, quarters_reported is count()
+    order_by: capex desc
+  }
+  #(doc) Financing each quarter: debt issued and repaid, buybacks, dividends, finance-lease principal, and quarter-end long-term debt and cash.
+  view: financing_by_quarter is {
+    group_by: qtr, quarter_label
+    aggregate: debt_issued, debt_repaid, net_debt_issued, buybacks, dividends, finance_lease_principal, long_term_debt, cash, capex
+    order_by: qtr
+  }
+  #(doc) The supplemental series beside capex, one row per quarter.
+  view: real_economy_by_quarter is {
+    group_by: qtr, quarter_label
+    aggregate: capex
+      dc_construction is construction_quarters.data_center_construction.sum()
+      dc_construction_bn is construction_quarters.data_center_construction.sum() / 1e9
+      commercial_twh is electricity_quarters.commercial_twh.sum()
+      commercial_price is electricity_quarters.commercial_price_cents.sum()
+      hosting_ppi is bls_quarters.hosting_ppi.sum()
+      chip_ppi is bls_quarters.chip_ppi.sum()
+      hosting_jobs_k is bls_quarters.hosting_jobs_k.sum()
+    order_by: qtr
+  }
+  #(doc) Capex per company and quarter, in US$ billions, for small multiples.
+  view: capex_by_company_quarter is {
+    group_by: cik, companies.short_name, qtr, quarter_label
+    aggregate: capex_bn is capex / 1e9
+    order_by: short_name, qtr
+  }
+  #(doc) Totals over the four calendar quarters 2025-Q4 to 2026-Q3, in US$ billions: capex, revenue, operating and free cash flow, financing, and the ratios. Bare, it covers every company; refined by a company, that company.
+  view: latest_four is {
+    where: qtr >= @2025-10-01 and qtr < @2026-10-01
+    aggregate:
+      capex_bn is capex / 1e9
+      revenue_bn is revenue / 1e9
+      ocf_bn is operating_cash_flow / 1e9
+      fcf_bn is free_cash_flow / 1e9
+      net_debt_issued_bn is net_debt_issued / 1e9
+      buybacks_bn is buybacks / 1e9
+      dividends_bn is dividends / 1e9
+      capex_to_revenue
+      capex_to_ocf
+      companies_reporting
+      quarters_reported is count()
+      capex_matched_bn is capex_usd.sum() { where: has_capex and has_ocf } / 1e9
+      ocf_matched_bn is ocf_usd.sum() { where: has_capex and has_ocf } / 1e9
+  }
+  #(doc) Capex by industry over the four calendar quarters 2025-Q4 to 2026-Q3, in US$ billions.
+  view: capex_by_industry is {
+    where: qtr >= @2025-10-01 and qtr < @2026-10-01, companies.industry is not null
+    group_by: companies.industry
+    aggregate: capex_bn is capex / 1e9, companies_reporting
+    order_by: capex_bn desc
+  }
+  #(doc) Each company's latest four calendar quarters (2025-Q4 to 2026-Q3) against the four before (2024-Q4 to 2025-Q3), in US$ billions, with growth of capex and revenue. Only companies that filed all eight quarters.
+  view: growth_by_company is {
+    where: qtr >= @2024-10-01 and qtr < @2026-10-01
+    group_by: cik, companies.short_name, companies.industry, companies.is_big_five
+    aggregate:
+      capex_latest_bn is capex { where: qtr >= @2025-10-01 } / 1e9
+      capex_prior_bn is capex { where: qtr < @2025-10-01 } / 1e9
+      revenue_latest_bn is revenue { where: qtr >= @2025-10-01 } / 1e9
+      fcf_latest_bn is free_cash_flow { where: qtr >= @2025-10-01 } / 1e9
+      fcf_prior_bn is free_cash_flow { where: qtr < @2025-10-01 } / 1e9
+      capex_growth is capex { where: qtr >= @2025-10-01 } / nullif(capex { where: qtr < @2025-10-01 }, 0) - 1
+      revenue_growth is revenue { where: qtr >= @2025-10-01 } / nullif(revenue { where: qtr < @2025-10-01 }, 0) - 1
+      quarters_reported is count()
+    having: quarters_reported = 8
+    order_by: capex_latest_bn desc
+  }
+  #(doc) Capex and how it was paid for, by calendar year, in US$ billions: operating cash flow, net debt issued, buybacks and dividends.
+  view: financing_by_year is {
+    group_by: yr
+    aggregate:
+      capex_bn is capex / 1e9
+      ocf_bn is operating_cash_flow / 1e9
+      fcf_bn is free_cash_flow / 1e9
+      net_debt_issued_bn is net_debt_issued / 1e9
+      buybacks_bn is buybacks / 1e9
+      dividends_bn is dividends / 1e9
+    order_by: yr
+  }
+  #(doc) The company-quarter rows a reader would check, newest first.
+  view: records is {
+    group_by: companies.short_name, cik, quarter_label, qtr, capex_usd, revenue_usd, ocf_usd, net_income_usd, capex_method, capex_tag, capex_period_end
+    order_by: qtr desc
+  }
+}
+
+#(doc) The brief's question: the five hyperscalers (Microsoft, Alphabet, Amazon, Meta, Oracle). Its kpis view is the app's headline.
+source: big_five is company_quarters extend {
+  where: companies.is_big_five
+  #(doc) Headline numbers: capex, revenue, operating cash flow and free cash flow for the Big Five in the latest full calendar quarter all five reported (2026-Q3), and the same quarter a year earlier.
+  view: kpis is {
+    aggregate:
+      capex_latest is capex { where: qtr = @2026-07-01 }
+      capex_year_before is capex { where: qtr = @2025-07-01 }
+      revenue_latest is revenue { where: qtr = @2026-07-01 }
+      ocf_latest is operating_cash_flow { where: qtr = @2026-07-01 }
+      fcf_latest is free_cash_flow { where: qtr = @2026-07-01 }
+      fcf_year_before is free_cash_flow { where: qtr = @2025-07-01 }
+      capex_2015_2022_avg_quarter is capex { where: qtr < @2023-01-01 } / 32
+      latest_label is max(quarter_label) { where: qtr = @2026-07-01 }
+      year_before_label is max(quarter_label) { where: qtr = @2025-07-01 }
+      capex_latest_bn is capex { where: qtr = @2026-07-01 } / 1e9
+      capex_year_before_bn is capex { where: qtr = @2025-07-01 } / 1e9
+      revenue_latest_bn is revenue { where: qtr = @2026-07-01 } / 1e9
+      ocf_latest_bn is operating_cash_flow { where: qtr = @2026-07-01 } / 1e9
+      fcf_latest_bn is free_cash_flow { where: qtr = @2026-07-01 } / 1e9
+      fcf_year_before_bn is free_cash_flow { where: qtr = @2025-07-01 } / 1e9
+      avg_2015_2022_bn is capex { where: qtr < @2023-01-01 } / 32 / 1e9
+      capex_yoy is capex { where: qtr = @2026-07-01 } / nullif(capex { where: qtr = @2025-07-01 }, 0) - 1
+      revenue_yoy is revenue { where: qtr = @2026-07-01 } / nullif(revenue { where: qtr = @2025-07-01 }, 0) - 1
+      capex_to_ocf_latest is capex { where: qtr = @2026-07-01 } / nullif(operating_cash_flow { where: qtr = @2026-07-01 }, 0)
+  }
+  #(doc) The Big Five's capex, operating cash flow and free cash flow each quarter, in US$ billions, for the lead chart.
+  view: cash_by_quarter is {
+    group_by: qtr, quarter_label
+    aggregate:
+      capex_bn is capex / 1e9
+      ocf_bn is operating_cash_flow / 1e9
+      fcf_bn is free_cash_flow / 1e9
+    order_by: qtr
+  }
+}
+
+#(doc) Annual US imports by end-use category and country, Census, US$. 'World Total' (country code 0000) is the sum over countries: use it for national totals, leave it out when ranking countries.
+source: imports is community.table('community.main.ai_spending_race__imports_years') extend {
+  #(doc) True for the World Total row.
+  dimension: is_world_total is country_code = '0000'
+  #(doc) Group of end uses the app tracks: Computers (21300), Computer accessories (21301), Semiconductors (21320), Telecommunications equipment (21400); else Other.
+  dimension: tech_group is pick 'Computers' when end_use_code = '21300' pick 'Computer accessories' when end_use_code = '21301'
+    pick 'Semiconductors' when end_use_code = '21320' pick 'Telecommunications equipment' when end_use_code = '21400' else 'Other'
+  #(doc) Imports, US$.
+  measure: imports_value is imports_usd.sum()
+  #(doc) Imports of computers, accessories, semiconductors and telecom equipment by year, US totals.
+  view: tech_by_year is {
+    where: is_world_total, tech_group != 'Other'
+    group_by: `year`, tech_group
+    aggregate: imports_value
+    order_by: `year`, tech_group
+  }
+}
