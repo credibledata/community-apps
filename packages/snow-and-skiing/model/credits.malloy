@@ -1,0 +1,56 @@
+// The credits: every source the app shows, with what it gives, its licence and the date its data runs through.
+import "../tables.malloy"
+import "common.malloy"
+
+// the date each source's data runs through, from the input tables (credits_list names each one's table); ERA5-Land's
+// and the IFS gap fill's come from the newest run
+source: through_dates is ski_areas_t extend {
+  join_cross: w is nh_snow_week_t -> { aggregate: d is max(week_end) }
+  join_cross: n is nsaa_season_t -> { aggregate: s is max(season) }
+  join_cross: c is april1_courses_t -> { aggregate: d is max(survey_date) }
+  join_cross: u is ua_swe_area_daily_recent_t -> { aggregate: d is max(`date`) }
+  join_cross: h is nohrsc_area_daily_t -> { aggregate: d is max(`date`) }
+  join_cross: i is ims_area_t -> { aggregate: d is max(`date`) }
+  join_cross: rd is run_day
+} -> {
+  aggregate:
+    ski_areas is max(osm_data_as_of:::date)
+    nh_snow_week is max(w.d)
+    nsaa_season is concat((max(n.s) + 1)::string, '-06-30')::date
+    april1_courses is max(c.d)
+    ua_swe_area_daily is max(u.d)
+    nohrsc_area_daily is max(h.d)
+    ims_area is max(i.d)
+    cells is max(rd.era5_land_through)
+    mountain_gate is max(rd.gap_end)::date
+}
+// (the history's and the recent part's newest day per network)
+source: station_history_through is station_daily_history_t -> {
+  group_by: through_table is concat('station_daily/', regexp_extract(station_id, r'^[^:]*'))
+  aggregate: d is max(`date`)
+}
+source: station_recent_through is station_daily_recent_t -> {
+  group_by: through_table is concat('station_daily/', regexp_extract(station_id, r'^[^:]*'))
+  aggregate: d is max(`date`)
+}
+
+#(materialize)
+source: credits_t is credits_list_t extend {
+  join_cross: t is through_dates
+  join_one: sdh is station_history_through on through_table = sdh.through_table
+  join_one: sdr is station_recent_through on through_table = sdr.through_table
+} -> {
+  select:
+    key, `source`, gives, licence, link, attribution
+    through is
+      pick t.ski_areas when through_table = 'ski_areas'
+      pick t.nh_snow_week when through_table = 'nh_snow_week'
+      pick t.nsaa_season when through_table = 'nsaa_season'
+      pick t.april1_courses when through_table = 'april1_courses'
+      pick t.ua_swe_area_daily when through_table = 'ua_swe_area_daily'
+      pick t.nohrsc_area_daily when through_table = 'nohrsc_area_daily'
+      pick t.ims_area when through_table = 'ims_area'
+      pick t.cells when through_table = 'cells'
+      pick t.mountain_gate when through_table = 'mountain_gate'
+      else greatest(coalesce(sdh.d, sdr.d), coalesce(sdr.d, sdh.d))
+}

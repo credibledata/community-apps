@@ -1,0 +1,7 @@
+# Local data, the Python venv and tool outputs never enter git.
+*.pyc
+__pycache__/
+data-local/
+node_modules/
+pipeline/.venv/
+tooling/out/

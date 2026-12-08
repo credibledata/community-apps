@@ -1,0 +1,46 @@
+# The input tables the Malloy model reads (tooling/gen_tables.sh writes tables.malloy from this list); the model
+# builds every page table from them, and Credible materializes those. A key after the name marks a table the daily
+# refresh (pipeline/daily) appends versions to: it lives in the schema snow_and_skiing, its rows carry built_at and
+# removed, it is stored by that key plus built_at, and the model reads the newest version of each key; the rest load
+# whole, by a person, as snow_and_skiing__<name>.
+ski_areas
+runs
+run_profiles
+wikidata_links
+station_daily_history
+ua_swe_area_daily_history
+april1_courses
+credits_list
+stations
+records
+noaa_normals
+region_early_vs_april
+station_climatology
+station_season
+station_weekly_odds
+cells
+cell_climatology
+cell_season
+cell_weekly_odds
+ua_swe_area_points
+nohrsc_area_daily
+series_analogs
+area_gate
+mtn_climatology
+mtn_season
+mtn_weekly_odds
+mountain_gate
+pitch_by_difficulty
+pitch_hist
+lift_mix_country
+nsaa_season
+snowline_decade
+station_daily_recent station_id,date
+series_now station_id
+cell_daily_recent era5_cell,date
+ua_swe_area_daily_recent area_id,point,date
+ims_area area_id,date
+mtn_daily area_id,date
+nh_snow_week region,season,week_of_season
+nh_snow_month region,year,month
+snow_run day

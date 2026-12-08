@@ -10,6 +10,7 @@ reads, and an HTML app in the package's `public/` directory, served by Publisher
 | New York EV registrations | Whether New York's new EV registrations fell after the federal clean vehicle tax credit ended on 30 September 2025 | [`packages/ev-registrations-2026`](packages/ev-registrations-2026) |
 | Project FeederWatch explorer | How winter feeder birds across North America changed from 1988-89 to 2023-24, by species, region and yard | [`packages/feederwatch`](packages/feederwatch) |
 | Colorado Avalanche Explorer | Where, when and how Colorado's avalanches run, how storms and warm-ups drive them, and who gets caught, from CAIC reports and SNOTEL | [`packages/avalanche`](packages/avalanche) |
+| Snowline | Today's snow at the world's ski areas against each one's own normal, where to ski in a given week, every area's terrain, and sixty winters of snow cover | [`packages/snow-and-skiing`](packages/snow-and-skiing) |
 
 ## Layout
 
@@ -18,7 +19,9 @@ Each app is a folder under `packages/`, and everything in it publishes: `publish
 README crediting its data sources.
 `packages/publisher.config.json` names them for a local Publisher. The midterms app also keeps its own tooling
 in its folder: `pnpm` scripts and the container image it is deployed as. Its `.credignore` keeps that tooling
-out of the published package, and [its README](packages/midterms2026/README.md) describes it.
+out of the published package, and [its README](packages/midterms2026/README.md) describes it. Snowline reads its
+data from Credible's `community` database instead, so its `.credignore` keeps `pipeline/` and its local tooling out;
+[its README](packages/snow-and-skiing/README.md) says how the tables are built and loaded.
 
 ## Run the apps in `packages/`
 
@@ -74,6 +77,7 @@ The code is [MIT](LICENSE). The data keeps its sources' licences:
 - Midterms: the data in `packages/midterms2026/data/` and `packages/midterms2026/pipeline/data/curated/`
   is derived from third-party sources (Wikipedia-derived tables are CC BY-SA 4.0, FiveThirtyEight pollster
   ratings are CC BY 4.0); see [`packages/midterms2026/README.md`](packages/midterms2026/README.md).
-- Each app under `packages/`: the Sources section of its README. The libraries and fonts an app ships in
+- Each app under `packages/`: the Sources section of its README (Snowline lists its sources and licences on its
+  About page, from its credits table). The libraries and fonts an app ships in
   `public/` keep theirs (d3 and topojson-client are ISC, Chart.js is MIT, the fonts SIL OFL 1.1), listed in
   its `public/vendor/README.md` or in the licence files beside them.

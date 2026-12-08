@@ -1,0 +1,557 @@
+// The area snow pages, each from the area's gated driver (area_driver): a station's own tables, an ERA5-Land cell's
+// (the same columns, station_id 'era5:<cell>'), the University of Arizona 4 km cell, or the mountain model
+// ('mtn:<area>'). An area read only against its own normal (relative_only) shows today's percentile and nothing that
+// needs a depth. ERA5-Land, mountain-model and station series share series_now (today against normal) and
+// series_analogs.
+import "../tables.malloy"
+import "common.malloy"
+import "area.malloy"
+import "snow_join.malloy"
+
+// ---------------------------------------------------------------------------------------------------------------
+// The UA cell series for areas that use it (snow water, mm), and its normals
+
+// (every area's best point, the one its driver reads when the driver is ua_swe; joined to the driver at the end).
+// area_no numbers the areas, so the windows and groups below key on a number, not a 40-character id: a build on
+// Credible has about 732 MiB.
+source: ua_area_no is ua_swe_area_points_t -> {
+  group_by: area_id
+  aggregate: best is min(pick 0 when point = 'mid' pick 1 when point = 'base' else 2)
+} -> {
+  group_by: area_id, point is pick 'mid' when best = 0 pick 'base' when best = 1 else null
+  calculate: area_no is row_number() { order_by: area_id }
+}
+// The history's days and the recent part's, side by side on the two-row spine, each at the area's best point. The
+// recent part is read at its newest stored version of each day by a window (a few hundred thousand rows), not by a
+// join to ua_swe_area_daily_recent_latest: Publisher checks a page's sources only 16 levels deep.
+source: ua_recent_days is ua_swe_area_daily_recent_versions -> {
+  group_by: area_id, point, `date`, built_at, removed, season, dos, swe_mm
+  calculate: rn is row_number() { partition_by: area_id, point, `date`; order_by: built_at desc }
+} -> {
+  where: rn = 1 and not removed
+  select: area_id, point, `date`, season, dos, swe_mm, two is 2
+}
+#(materialize)
+source: ua is two_rows extend {
+  join_many: h is ua_swe_area_daily_history_t extend { dimension: one is 1 } on k = h.one
+  join_many: r is ua_recent_days on k = r.two
+} -> {
+  where: h.area_id is not null or r.area_id is not null
+  select:
+    area_id is coalesce(h.area_id, r.area_id), point is coalesce(h.point, r.point), season is coalesce(h.season, r.season)
+    dos is coalesce(h.dos, r.dos), `date` is coalesce(h.`date`, r.`date`), v is coalesce(h.swe_mm, r.swe_mm)
+} -> {
+  extend: { join_one: p is ua_area_no on area_id = p.area_id }
+  where: point = p.point
+  select: area_id, area_no is p.area_no, season, dos, `date`, v
+}
+// the recent part alone (this season and last), for the latest day and the curves: a build that hashes every UA day
+// runs out of memory
+source: ua_recent is ua_recent_days extend { join_one: p is ua_area_no on area_id = p.area_id } -> {
+  where: point = p.point
+  select: area_id, area_no is p.area_no, season, dos, `date`, v is swe_mm
+}
+
+// 1991-2020 percentiles per area and day of season, interpolated as DuckDB's quantile_cont: each value's rank
+// range (equal values counted once, with their count), then read between the ranks around 1 + p x (n - 1)
+source: ua_ranked is ua -> {
+  where: season >= 1991 and season <= 2020 and v is not null
+  group_by: area_no, dos, v
+  aggregate: c is count()
+} -> {
+  group_by: area_no, dos, v, c
+  calculate:
+    upto is sum_cumulative(c) { partition_by: area_no, dos; order_by: v }
+    n is sum_window(c) { partition_by: area_no, dos }
+}
+source: ua_quantiles is ua_ranked -> {
+  extend: {
+    dimension:
+      lo is upto - c
+      k10 is 0.1 * (n - 1) + 1, k25 is 0.25 * (n - 1) + 1, k50 is 0.5 * (n - 1) + 1, k75 is 0.75 * (n - 1) + 1, k90 is 0.9 * (n - 1) + 1
+  }
+  group_by: area_no, dos
+  aggregate:
+    p10 is max(pick v when lo < floor(k10) and floor(k10) <= upto else null) + (max(k10) - floor(max(k10))) * (max(pick v when lo < ceil(k10) and ceil(k10) <= upto else null) - max(pick v when lo < floor(k10) and floor(k10) <= upto else null))
+    p25 is max(pick v when lo < floor(k25) and floor(k25) <= upto else null) + (max(k25) - floor(max(k25))) * (max(pick v when lo < ceil(k25) and ceil(k25) <= upto else null) - max(pick v when lo < floor(k25) and floor(k25) <= upto else null))
+    p50 is max(pick v when lo < floor(k50) and floor(k50) <= upto else null) + (max(k50) - floor(max(k50))) * (max(pick v when lo < ceil(k50) and ceil(k50) <= upto else null) - max(pick v when lo < floor(k50) and floor(k50) <= upto else null))
+    p75 is max(pick v when lo < floor(k75) and floor(k75) <= upto else null) + (max(k75) - floor(max(k75))) * (max(pick v when lo < ceil(k75) and ceil(k75) <= upto else null) - max(pick v when lo < floor(k75) and floor(k75) <= upto else null))
+    p90 is max(pick v when lo < floor(k90) and floor(k90) <= upto else null) + (max(k90) - floor(max(k90))) * (max(pick v when lo < ceil(k90) and ceil(k90) <= upto else null) - max(pick v when lo < floor(k90) and floor(k90) <= upto else null))
+}
+source: ua_norm is ua -> {
+  where: season >= 1991 and season <= 2020
+  group_by: area_no, dos
+  aggregate: n_seasons is count()
+}
+// the record low and high since 1981, each with its season (the earliest of a tie)
+// (the run's day filters in a stage of its own: an aggregate beside a join counts each row by a key, which costs memory)
+source: ua_ext is ua extend { join_cross: rd is run_day } -> {
+  where: season >= 1981 and season <= rd.cur_n - 1
+  select: area_no, dos, v
+} -> {
+  group_by: area_no, dos
+  aggregate: lo is min(v), hi is max(v), n_seasons_all is count()
+}
+source: ua_ext_season is ua extend {
+  join_one: e is ua_ext on area_no = e.area_no and dos = e.dos
+  join_cross: rd is run_day
+} -> {
+  where: season >= 1981 and season <= rd.cur_n - 1
+  group_by: area_no, dos
+  aggregate: min_season is min(season) { where: v = e.lo }, max_season is min(season) { where: v = e.hi }
+}
+#(materialize)
+source: ua_clim is ua_norm extend {
+  join_one: a is ua_area_no on area_no = a.area_no
+  join_one: q is ua_quantiles on area_no = q.area_no and dos = q.dos
+  join_one: e is ua_ext on area_no = e.area_no and dos = e.dos
+  join_one: es is ua_ext_season on area_no = es.area_no and dos = es.dos
+} -> {
+  where: e.area_no is not null
+  select: area_id is a.area_id, dos, p10 is q.p10, p25 is q.p25, p50 is q.p50, p75 is q.p75, p90 is q.p90, n_seasons,
+    `min` is e.lo, min_season is es.min_season, `max` is e.hi, max_season is es.max_season
+}
+
+source: mtn_depth_climatology is mtn_climatology_t -> { where: measure = 'depth'; select: * }
+
+// ---------------------------------------------------------------------------------------------------------------
+// area_climatology: the history fan for each area's driver series (none for an area read only against its normal)
+
+#(materialize)
+source: area_climatology_t is area_driver_t extend {
+  // join keys: each series joins only where the driver reads it (a key, not a condition, so each join hashes)
+  dimension:
+    k_station is pick station_id when snow_source = 'station' else null
+    k_cell is pick station_id when snow_source = 'era5_checked' or snow_source = 'era5' else null
+    k_model is pick station_id when snow_source = 'mountain_model' else null
+    k_ua is pick area_id when snow_source = 'ua_swe' else null
+  join_many: sc is station_climatology_t on k_station = sc.station_id and measure = sc.measure
+  join_many: cc is cell_climatology_t on k_cell = cc.station_id and measure = cc.measure
+  join_many: mc is mtn_depth_climatology on k_model = mc.station_id
+  join_many: uc is ua_clim on k_ua = uc.area_id
+} -> {
+  where: sc.station_id is not null or cc.station_id is not null or mc.station_id is not null or uc.area_id is not null
+  group_by:
+    area_id
+    measure is pick 'swe' when uc.area_id is not null pick 'depth' when mc.station_id is not null else measure
+    dos is coalesce(sc.dos, cc.dos, mc.dos, uc.dos)
+    p10 is coalesce(sc.p10, cc.p10, mc.p10, uc.p10)
+    p25 is coalesce(sc.p25, cc.p25, mc.p25, uc.p25)
+    p50 is coalesce(sc.p50, cc.p50, mc.p50, uc.p50)
+    p75 is coalesce(sc.p75, cc.p75, mc.p75, uc.p75)
+    p90 is coalesce(sc.p90, cc.p90, mc.p90, uc.p90)
+    n_seasons is coalesce(sc.n_seasons, cc.n_seasons, mc.n_seasons, uc.n_seasons)
+    `min` is coalesce(sc.`min`, cc.`min`, mc.`min`, uc.`min`)
+    min_season is coalesce(sc.min_season, cc.min_season, mc.min_season, uc.min_season)
+    `max` is coalesce(sc.`max`, cc.`max`, mc.`max`, uc.`max`)
+    max_season is coalesce(sc.max_season, cc.max_season, mc.max_season, uc.max_season)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area_now: today's snow for each area, against its normal. A station counts when it reported in the last 15 days;
+// the mountain model's day is provisional after its last ERA5 day (the ECMWF IFS gap fill). The UA cell's median,
+// percent of median and percentile are read off its normals as pipeline/shared/seasons.py's vs_normal does (each
+// rounded to 0.1, Python's way: half to even on an exact tie).
+
+source: ua_last_day is ua_recent -> { group_by: area_no; aggregate: d is max(`date`) }
+source: ua_latest is ua_recent extend { join_one: l is ua_last_day on area_no = l.area_no } -> {
+  where: `date` = l.d
+  select: area_id, `date`, season, dos, v
+}
+// each UA area's latest day with its normals that day and last season's value the same day
+#(materialize)
+source: ua_now is ua_latest extend {
+  join_one: q is ua_clim on area_id = q.area_id and dos = q.dos
+  join_one: l is ua_recent on area_id = l.area_id and season - 1 = l.season and dos = l.dos
+} -> {
+  select: area_id, `date`, dos, v, q_min is q.`min`, q10 is q.p10, q25 is q.p25, q50 is q.p50, q75 is q.p75, q90 is q.p90,
+    q_max is q.`max`, q_n is q.n_seasons, last_v is l.v
+}
+
+source: area_now_rows is area_driver_t extend {
+  join_one: n is series_now_t on station_id = n.station_id
+  dimension: k_ua is pick area_id when snow_source = 'ua_swe' else null
+  join_one: u is ua_now on k_ua = u.area_id
+  join_cross: rd is run_day
+  dimension:
+    on_station is snow_source = 'station'
+    on_cell is snow_source = 'era5_checked' or snow_source = 'era5'
+    on_model is snow_source = 'mountain_model'
+    on_relative is snow_source = 'relative_only'
+    on_ua is snow_source = 'ua_swe'
+    shown is (on_station and n.measure = measure and n.as_of >= rd.today - 15 days)
+      or ((on_cell or on_relative) and n.measure = measure)
+      or (on_model and n.station_id is not null)
+      or (on_ua and u.area_id is not null)
+    ua_ok is u.q50 is not null and coalesce(u.q_n, 0) >= 10
+    // where today's UA value falls among the normal winters (seasons.percentile_from_quantiles)
+    ua_lo_eq is pick 0 when u.q_min = u.v pick 10 when u.q10 = u.v pick 25 when u.q25 = u.v pick 50 when u.q50 = u.v
+      pick 75 when u.q75 = u.v pick 90 when u.q90 = u.v pick 100 when u.q_max = u.v else null
+    ua_hi_eq is pick 100 when u.q_max = u.v pick 90 when u.q90 = u.v pick 75 when u.q75 = u.v pick 50 when u.q50 = u.v
+      pick 25 when u.q25 = u.v pick 10 when u.q10 = u.v pick 0 when u.q_min = u.v else null
+    ua_perc is
+      pick null when u.v is null or u.q_min is null or u.q10 is null or u.q25 is null or u.q50 is null or u.q75 is null or u.q90 is null or u.q_max is null
+      pick (ua_lo_eq + ua_hi_eq) / 2 when ua_lo_eq is not null
+      pick 0.0 when u.v < u.q_min
+      pick 100.0 when u.v > u.q_max
+      pick 0 + 10 * (u.v - u.q_min) / (u.q10 - u.q_min) when u.q_min < u.v and u.v < u.q10
+      pick 10 + 15 * (u.v - u.q10) / (u.q25 - u.q10) when u.q10 < u.v and u.v < u.q25
+      pick 25 + 25 * (u.v - u.q25) / (u.q50 - u.q25) when u.q25 < u.v and u.v < u.q50
+      pick 50 + 25 * (u.v - u.q50) / (u.q75 - u.q50) when u.q50 < u.v and u.v < u.q75
+      pick 75 + 15 * (u.v - u.q75) / (u.q90 - u.q75) when u.q75 < u.v and u.v < u.q90
+      pick 90 + 10 * (u.v - u.q90) / (u.q_max - u.q90) when u.q90 < u.v and u.v < u.q_max
+      else null
+} -> {
+  where: shown
+  select:
+    area_id, snow_source, below_lifts, station_id, station_name, station_source, station_elev_m, distance_km, measure
+    unit is pick 'mm' when measure = 'swe' else 'cm'
+    as_of is pick u.`date` when on_ua else n.as_of
+    dos is pick u.dos when on_ua else n.dos
+    value is pick u.v when on_ua pick null when on_relative pick n.depth_cm when on_model pick n.swe_mm when measure = 'swe' else n.depth_cm
+    swe_mm is pick u.v when on_ua pick null when on_relative or on_model else n.swe_mm
+    depth_cm is pick null when on_ua or on_relative else n.depth_cm
+    raw_median is pick (pick u.q50 when ua_ok else null) when on_ua pick null when on_relative else n.median
+    raw_pct is pick (pick 100 * u.v / u.q50 when ua_ok and u.v is not null and u.q50 >= 2.5 else null) when on_ua else n.pct_of_median
+    raw_percentile is pick (pick ua_perc when ua_ok else null) when on_ua else n.percentile
+    n_seasons is pick u.q_n when on_ua else n.n_seasons
+    last_season_value is pick u.last_v when on_ua pick null when on_relative else n.last_season_value
+    model_height_m, checked_note
+    provisional is pick n.as_of > rd.era5_end when on_model else false
+    on_ua
+}
+// round(x, 1) as Python rounds a float: to the nearest tenth of x's exact value, half to even on an exact tie. With
+// k = floor(10x), 10x - (k + 0.5) has the sign of (8x - (k + 0.5)) + 2x, and 8x - (k + 0.5) is exact near a tie.
+#(materialize)
+source: area_now_t is area_now_rows extend {
+  dimension:
+    m_k is floor(raw_median * 10)
+    m_d is raw_median * 8 - (floor(raw_median * 10) + 0.5)
+    p_k is floor(raw_pct * 10)
+    p_d is raw_pct * 8 - (floor(raw_pct * 10) + 0.5)
+    r_k is floor(raw_percentile * 10)
+    r_d is raw_percentile * 8 - (floor(raw_percentile * 10) + 0.5)
+} -> {
+  select:
+    area_id, snow_source, below_lifts, station_id, station_name, station_source, station_elev_m, distance_km, measure,
+    unit, as_of, dos, value, swe_mm, depth_cm
+    median is pick (pick m_k + 1 when m_d > -2 * raw_median pick m_k when m_d < -2 * raw_median pick m_k when m_k % 2 = 0 else m_k + 1) / 10 when on_ua else raw_median
+    pct_of_median is pick (pick p_k + 1 when p_d > -2 * raw_pct pick p_k when p_d < -2 * raw_pct pick p_k when p_k % 2 = 0 else p_k + 1) / 10 when on_ua else raw_pct
+    percentile is pick (pick r_k + 1 when r_d > -2 * raw_percentile pick r_k when r_d < -2 * raw_percentile pick r_k when r_k % 2 = 0 else r_k + 1) / 10 when on_ua else raw_percentile
+    n_seasons, last_season_value, model_height_m, checked_note, provisional
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area_curve: this season and last, day by day, for the fan chart; one row per day of season (a leap year's 29
+// February shares 28 February's and stays only when 28 February has no value). The mountain model's days after its
+// last ERA5 day are provisional.
+
+source: recent_station_daily is station_daily_recent_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
+source: recent_cell_daily is cell_daily_recent_t extend { join_cross: rd is run_day } -> {
+  where: season >= rd.cur_n - 1
+  select: era5_cell, `date`, season, dos, depth_cm, station_id is concat('era5:', era5_cell)
+}
+source: recent_ua is ua_recent extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
+source: recent_mtn_daily is mtn_daily_t extend { join_cross: rd is run_day } -> { where: season >= rd.cur_n - 1; select: * }
+
+#(materialize)
+source: area_curve_t is area_driver_t extend {
+  join_cross: rd is run_day
+  // join keys: each series joins only where the driver reads it (a key, not a condition, so each join hashes)
+  dimension:
+    k_station is pick station_id when snow_source = 'station' else null
+    k_cell is pick station_id when snow_source = 'era5_checked' or snow_source = 'era5' else null
+    k_model is pick station_id when snow_source = 'mountain_model' else null
+    k_ua is pick area_id when snow_source = 'ua_swe' else null
+    k_model_area is pick area_id when snow_source = 'mountain_model' else null
+  join_many: sd is recent_station_daily on k_station = sd.station_id
+  join_many: cd is recent_cell_daily on k_cell = cd.station_id
+  join_many: ud is recent_ua on k_ua = ud.area_id
+  join_many: md is recent_mtn_daily on k_model_area = md.area_id
+  dimension:
+    d_date is coalesce(sd.`date`, cd.`date`, ud.`date`, md.`date`)
+    d_value is pick (pick sd.swe_mm when measure = 'swe' else sd.depth_cm) when sd.station_id is not null
+      pick (pick cd.depth_cm when measure != 'swe' else null) when cd.era5_cell is not null
+      pick ud.v when ud.area_id is not null
+      else md.depth_cm
+} -> {
+  where: (sd.station_id is not null or cd.era5_cell is not null or ud.area_id is not null or md.area_id is not null)
+    and (d_value is not null or ud.area_id is not null or md.area_id is not null)
+  group_by:
+    area_id
+    season is coalesce(sd.season, cd.season, ud.season, md.season)
+    dos is coalesce(sd.dos, cd.dos, ud.dos, md.dos)
+    d_date
+    value is d_value
+    provisional is pick d_date > rd.era5_end when md.area_id is not null else false
+    no_value is d_value is null
+    feb29 is month(d_date) = 2 and day(d_date) = 29
+  calculate: rn is row_number() { partition_by: area_id, season, dos; order_by: no_value, feb29 }
+} -> {
+  where: rn = 1
+  select: area_id, season, dos, value, provisional
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area_season: one row per area per complete season (snow-on, melt-out, peak), for the snow stripes. For the UA cell:
+// snow-on is the first day of the first run of 30 or more days with 5 mm of snow water or more; melt-out is the
+// first day after the season's peak under 5 mm. base_days: the season's days with a skiable base: 30 cm of depth, or
+// 100 mm of snow water where the series is snow water (pillows and the UA cell).
+
+// (on the covered days alone, the only ones a run counts: the same runs, on fewer rows)
+source: ua_runs is ua extend { join_cross: rd is run_day } -> {
+  where: season >= 1981 and season <= rd.cur_n - 1 and v >= 5
+  group_by: area_no, season, `date`, dos
+  calculate: rn is row_number() { partition_by: area_no, season; order_by: dos }
+} -> {
+  group_by: area_no, season, grp is dos - rn
+  aggregate: start_dos is min(dos), len is count()
+} -> {
+  where: len >= 30
+  group_by: area_no, season
+  aggregate: on_dos is min(start_dos)
+}
+// each season's peak and its days with 100 mm or more; the peak's first day; the first day after it under 5 mm
+source: ua_peak is ua extend { join_cross: rd is run_day } -> {
+  where: season >= 1981 and season <= rd.cur_n - 1
+  select: area_no, season, v
+} -> {
+  group_by: area_no, season
+  aggregate: peak is max(v), base_days is count() { where: v >= 100 }
+}
+source: ua_peak_day is ua extend {
+  join_one: p is ua_peak on area_no = p.area_no and season = p.season
+} -> {
+  where: p.area_no is not null
+  group_by: area_no, season
+  aggregate: peak_dos is min(dos) { where: v = p.peak }, peak_date is min(`date`) { where: v = p.peak }
+}
+source: ua_melt is ua extend {
+  join_one: pd is ua_peak_day on area_no = pd.area_no and season = pd.season
+} -> {
+  where: pd.area_no is not null and dos > pd.peak_dos and v < 5
+  group_by: area_no, season
+  aggregate: off_dos is min(dos)
+}
+#(materialize)
+source: ua_season is ua_peak extend {
+  join_one: a is ua_area_no on area_no = a.area_no
+  join_one: pd is ua_peak_day on area_no = pd.area_no and season = pd.season
+  join_one: m is ua_melt on area_no = m.area_no and season = m.season
+  join_one: r is ua_runs on area_no = r.area_no and season = r.season
+} -> {
+  select: area_id is a.area_id, season, on_dos is r.on_dos, off_dos is m.off_dos, peak, peak_date is pd.peak_date, base_days
+}
+// days with 100 mm of snow water or more at each station that measures it, per season
+// (the readings split at a season's start, so a season is all in the history or all in the recent part)
+source: swe_days_history is station_daily_history_t -> {
+  where: swe_mm is not null
+  group_by: station_id, season
+  aggregate: base_days is count() { where: swe_mm >= 100 }
+}
+source: swe_days_recent is station_daily_recent_t -> {
+  where: swe_mm is not null
+  group_by: station_id, season
+  aggregate: base_days is count() { where: swe_mm >= 100 }
+}
+
+source: complete_station_season is station_season_t extend {
+  join_one: sdh is swe_days_history on station_id = sdh.station_id and season = sdh.season
+  join_one: sdr is swe_days_recent on station_id = sdr.station_id and season = sdr.season
+} -> {
+  where: complete
+  select: station_id, season, snow_on_dos, melt_out_dos, peak_swe_mm, peak_swe_date, peak_depth_cm, peak_depth_date,
+    total_snowfall_cm, powder_days, days_depth_ge_30, swe_base_days is coalesce(sdh.base_days, sdr.base_days)
+}
+source: complete_cell_season is cell_season_t -> { where: complete; select: * }
+source: complete_mtn_season is mtn_season_t -> { where: complete; select: * }
+
+#(materialize)
+source: area_season_t is area_driver_t extend {
+  // join keys: each series joins only where the driver reads it (a key, not a condition, so each join hashes)
+  dimension:
+    k_station is pick station_id when snow_source = 'station' else null
+    k_cell is pick station_id when snow_source = 'era5_checked' or snow_source = 'era5' else null
+    k_model is pick station_id when snow_source = 'mountain_model' else null
+    k_ua is pick area_id when snow_source = 'ua_swe' else null
+  join_many: ss is complete_station_season on k_station = ss.station_id
+  join_many: cs is complete_cell_season on k_cell = cs.station_id
+  join_many: ms is complete_mtn_season on k_model = ms.station_id
+  join_many: us is ua_season on k_ua = us.area_id
+} -> {
+  where: ss.station_id is not null or cs.station_id is not null or ms.station_id is not null or us.area_id is not null
+  group_by:
+    area_id
+    season is coalesce(ss.season, cs.season, ms.season, us.season)
+    complete is true
+    on_dos is coalesce(ss.snow_on_dos, cs.snow_on_dos, ms.snow_on_dos, us.on_dos)
+    off_dos is pick us.off_dos when us.area_id is not null else coalesce(ss.melt_out_dos, cs.melt_out_dos, ms.melt_out_dos)
+    peak is pick us.peak when us.area_id is not null
+      pick ms.peak_depth_cm when ms.station_id is not null
+      pick coalesce(ss.peak_swe_mm, cs.peak_swe_mm) when measure = 'swe'
+      else coalesce(ss.peak_depth_cm, cs.peak_depth_cm)
+    peak_date is pick us.peak_date when us.area_id is not null
+      pick ms.peak_depth_date::date when ms.station_id is not null
+      pick coalesce(ss.peak_swe_date, cs.peak_swe_date)::date when measure = 'swe'
+      else coalesce(ss.peak_depth_date, cs.peak_depth_date)::date
+    total_snowfall_cm is coalesce(ss.total_snowfall_cm, cs.total_snowfall_cm)
+    powder_days is coalesce(ss.powder_days, cs.powder_days)
+    base_days is pick us.base_days when us.area_id is not null
+      pick ms.days_depth_ge_30 when ms.station_id is not null
+      pick ss.swe_base_days when measure = 'swe'
+      else coalesce(ss.days_depth_ge_30, cs.days_depth_ge_30)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area_analogs: the five past seasons closest to this one so far, and how they ended. A station, cell or model
+// series carries its own (series_analogs, in rmse order, ties in its own order); an area read only against its
+// normal keeps the seasons and ranks but no depths. The UA cell's are computed here, from day 61 of this season on.
+
+source: ua_season_peak is ua -> {
+  group_by: area_id, season
+  aggregate: peak is max(v)
+}
+source: ua_season_peak_date is ua extend {
+  join_one: p is ua_season_peak on area_id = p.area_id and season = p.season
+} -> {
+  group_by: area_id, season
+  aggregate: peak is max(p.peak), peak_date is min(`date`) { where: v = p.peak }
+}
+source: ua_season_melt is ua -> {
+  where: v < 5 and dos > 200
+  group_by: area_id, season
+  aggregate: melt is min(`date`)
+}
+source: ua_history is ua extend { join_cross: rd is run_day } -> { where: season >= 1981 and season <= rd.cur_n - 1; select: * }
+#(materialize)
+source: ua_analogs is ua extend {
+  join_cross: rd is run_day
+  join_many: h is ua_history on area_id = h.area_id and dos = h.dos
+} -> {
+  where: season = rd.cur_n and dos >= 61 and h.area_id is not null
+  group_by: area_id, `date`, h_season is h.season, h_date is h.`date`, d2 is pow(v - h.v, 2)
+} -> {
+  group_by: area_id, season is h_season
+  aggregate: rmse is sqrt(avg(d2))
+} extend {
+  join_one: s is ua_season_peak_date on area_id = s.area_id and season = s.season
+  join_one: m is ua_season_melt on area_id = m.area_id and season = m.season
+} -> {
+  select: area_id, season, rmse, peak is s.peak, peak_date is s.peak_date, melt_out is m.melt
+  calculate: `rank` is row_number() { partition_by: area_id; order_by: rmse, season }
+} -> { where: `rank` <= 5; select: * }
+
+source: area_analogs_rows is area_driver_t extend {
+  dimension:
+    k_series is pick station_id when snow_source != 'ua_swe' else null
+    k_ua is pick area_id when snow_source = 'ua_swe' else null
+  join_many: a is series_analogs_t on k_series = a.station_id
+  join_many: ua_a is ua_analogs on k_ua = ua_a.area_id
+} -> {
+  where: a.station_id is not null or ua_a.area_id is not null
+  group_by:
+    area_id, snow_source
+    season is coalesce(a.season, ua_a.season)
+    rmse is coalesce(a.rmse, ua_a.rmse)
+    pos is a.pos
+    ua_rank is ua_a.`rank`
+    peak is coalesce(a.peak, ua_a.peak)
+    peak_date is coalesce(a.peak_date, ua_a.peak_date)
+    melt_out is coalesce(a.melt_out, ua_a.melt_out)
+  calculate: rn is row_number() { partition_by: area_id; order_by: rmse, pos }
+}
+#(materialize)
+source: area_analogs_t is area_analogs_rows -> {
+  select:
+    area_id
+    `rank` is coalesce(ua_rank, rn)
+    season
+    rmse is pick null when snow_source = 'relative_only' else rmse
+    peak is pick null when snow_source = 'relative_only' else peak
+    peak_date is pick null when snow_source = 'relative_only' else peak_date
+    melt_out is pick null when snow_source = 'relative_only' else melt_out
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area_weekly_odds: the chance of a skiable base on a day of each week (the driver: a station's or cell's weekly
+// odds, the mountain model's, or for the UA cell 200 mm of snow water, about a 75 cm base; none for an area read
+// only against its normal), and of at least one powder day (15 cm of new snow) that week: from the first-ranked
+// station that measures snowfall with 10 or more complete seasons, else, in the US, NOAA's snowfall analysis at the
+// area since 2008 (days over 75 cm treated as doubtful and left out). ERA5 snowfall (0.25 degree) badly understates
+// heavy-snow places, so a cell never gives powder odds. The weeks are those of the pages' driver (pages_driver: a
+// model area's cell), with the gate's base odds laid over.
+
+source: season_weeks is station_weekly_odds_t -> { group_by: week_of_season }
+
+#(materialize)
+source: ua_base is ua extend { join_cross: s is run_day } -> {
+  where: season >= 1991 and season <= s.cur_n - 1
+  select: area_no, season, dos, v
+} -> {
+  group_by: area_no, season, week_of_season is floor(dos / 7)
+  aggregate: hits is sum(pick 1 when v >= 200 else 0), n_days is count() { where: v is not null }
+} -> {
+  extend: { join_one: a is ua_area_no on area_no = a.area_no }
+  group_by: area_id is a.area_id, week_of_season
+  aggregate:
+    p_base is pick hits.sum() / n_days.sum() when n_days.sum() > 0 else null
+    n_seasons is count()
+}
+
+source: powder_ok is station_weekly_odds_t -> { where: n_seasons_powder >= 10; group_by: station_id }
+source: powder_rank is area_station_t extend {
+  join_one: ok is powder_ok on station_id = ok.station_id
+} -> { where: ok.station_id is not null; group_by: area_id; aggregate: best is min(`rank`) }
+source: powder_station is area_station_t extend {
+  join_one: r is powder_rank on area_id = r.area_id
+  join_one: m is station_main on station_id = m.station_id
+} -> { where: `rank` = r.best and m.station_id is not null; select: area_id, station_id, station_name is m.name }
+
+source: nohrsc_week is nohrsc_area_daily_t extend {
+  join_one: p is ua_point_best on area_id = p.area_id
+  join_one: ps is powder_rank on area_id = ps.area_id
+  join_cross: s is run_day
+} -> {
+  where: point = p.point and ps.area_id is null and season >= 2008 and season <= s.cur_n - 1
+  group_by: area_id, season, wk is floor(dos / 7)
+  aggregate:
+    any_powder is max(pick 1 when snowfall_cm >= 15 and snowfall_cm <= 75 else 0)
+    n_days is count() { where: snowfall_cm is not null }
+  having: n_days >= 5
+} -> {
+  group_by: area_id, wk
+  aggregate: p_powder is avg(any_powder), n_seasons_powder is count()
+}
+
+#(materialize)
+source: area_weekly_odds_t is pages_driver extend {
+  join_cross: w is season_weeks
+  join_one: so is station_weekly_odds_t on station_id = so.station_id and w.week_of_season = so.week_of_season
+  join_one: co is cell_weekly_odds_t on station_id = co.station_id and w.week_of_season = co.week_of_season
+  join_one: mo is mtn_weekly_odds_t on concat('mtn:', area_id) = mo.station_id and w.week_of_season = mo.week_of_season
+  join_one: ub is ua_base on area_id = ub.area_id and w.week_of_season = ub.week_of_season
+  join_one: ps is powder_station on area_id = ps.area_id
+  join_one: sp is station_weekly_odds_t on ps.station_id = sp.station_id and w.week_of_season = sp.week_of_season
+  join_one: np is nohrsc_week on area_id = np.area_id and w.week_of_season = np.wk
+  dimension:
+    on_station is snow_source = 'station' or snow_source = 'era5'
+    has_base is (on_station and (so.station_id is not null or co.station_id is not null))
+      or (snow_source = 'ua_swe' and ub.area_id is not null)
+    has_powder is sp.station_id is not null or np.area_id is not null
+    p_base_pages is pick coalesce(so.p_base_ge_75cm, co.p_base_ge_75cm) when on_station pick ub.p_base when snow_source = 'ua_swe' else null
+    n_seasons_pages is pick coalesce(so.n_seasons_base, co.n_seasons_base) when on_station pick ub.n_seasons when snow_source = 'ua_swe' else null
+    base_measure_pages is pick coalesce(so.base_measure, co.base_measure) when on_station and has_base
+      pick 'swe_mm>=200' when snow_source = 'ua_swe' and has_base else null
+} -> {
+  where: has_base or has_powder
+  select:
+    area_id
+    week_of_season is w.week_of_season
+    p_base is pick mo.p_base_ge_75cm when gate_path = 'mountain_model' pick null when gate_path = 'relative_only' else p_base_pages
+    n_seasons is pick mo.n_seasons_base when gate_path = 'mountain_model' pick null when gate_path = 'relative_only' else n_seasons_pages
+    base_measure is pick mo.base_measure when gate_path = 'mountain_model' pick null when gate_path = 'relative_only' else base_measure_pages
+    p_powder is coalesce(sp.p_powder_day, np.p_powder)
+    n_seasons_powder is coalesce(sp.n_seasons_powder, np.n_seasons_powder)
+    powder_source is pick 'station' when sp.station_id is not null pick 'nohrsc' when np.area_id is not null else null
+    powder_station is pick ps.station_name when sp.station_id is not null else null
+}
