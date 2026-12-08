@@ -68,6 +68,15 @@ Run through the model on 2026-12-08:
 Nothing is materialized. The `company_quarters` pivot over 235k rows answers live in about a second, so a persisted
 copy would add a build and a refresh for no visible gain.
 
+## The card
+
+The subject: five companies pouring money into AI data centres faster than their cash comes in.
+
+- The thing: one data-centre server rack, its lights on, drawn large.
+- The place: a data-centre campus seen from above, its halls shaded by spend.
+- The unit, arranged by the data: server racks as a skyline, one per third quarter from 2021 to 2026, each as tall as the Big Five's capex that quarter.
+- Picked: the rack skyline. The racks name the subject, and their heights are the app's lead number: 2026-Q3's rack is US$230.4bn, nearly seven times 2021-Q3's. `pipeline/draw_card.py` draws it from the `big_five` source's `cash_by_quarter` view, exported as CSV.
+
 ## Rebuild
 
 1. `SEC_USER_AGENT="Your Name you@example.com" python3 -I pipeline/fetch_sec.py /tmp/shaped` (SEC asks every caller to name itself with a contact email)

@@ -54,16 +54,17 @@ a database.
 An app with a `community-card.json` gets a card on the community site's Apps page:
 
 ```json
-{ "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore" }
+{ "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "source": "at most 40 characters" }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`; an optional `accent` colour defaults to the app's `--accent`. When the
+`tag` is `Explore`, `Analyse` or `Simulate`; `source`, optional, names the data in the band across the top of the
+card; an optional `accent` colour defaults to the app's `--accent`. When the
 card reaches `main`, the [community-card workflow](.github/workflows/community-card.yml) opens a pull request on
 credibledata/community adding the app's own file, `src/content/listed/<name>.json`, so two of them never conflict.
-The card's picture is the package's `card.svg`, a 320 x 200 drawing of
-the app (the app builder draws one; see `packages/studio/skill_sets/app-builder/card-art`), checked and rebuilt from
-its drawing elements alone by `packages/studio/scripts/card_art.py`; without one, or if it fails that check, the card
-is drawn from the name, tag and accent. Merge that one once the app is published and shared publicly: merging it
+The card's picture is the package's `card.svg`, a 240 x 110 drawing of
+what the app is about (the app builder draws one; see `packages/studio/skill_sets/app-builder/card-art`), checked and
+rebuilt from its drawing elements alone by `packages/studio/scripts/card_art.py`. The site frames it with the source
+above and the name below; without one, or if it fails that check, a row of bars in the accent takes its place. Merge that one once the app is published and shared publicly: merging it
 deploys the site. `scripts/community_card.py` does the work and
 runs locally too; `python3 -m unittest tests/test_community_card.py` tests it.
 
