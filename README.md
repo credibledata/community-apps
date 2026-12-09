@@ -10,6 +10,7 @@ reads, and an HTML app in the package's `public/` directory, served by Publisher
 | New York EV registrations | Whether New York's new EV registrations fell after the federal clean vehicle tax credit ended on 30 September 2025 | [`packages/ev-registrations-2026`](packages/ev-registrations-2026) |
 | Project FeederWatch explorer | How winter feeder birds across North America changed from 1988-89 to 2023-24, by species, region and yard | [`packages/feederwatch`](packages/feederwatch) |
 | Colorado Avalanche Explorer | Where, when and how Colorado's avalanches run, how storms and warm-ups drive them, and who gets caught, from CAIC reports and SNOTEL | [`packages/avalanche`](packages/avalanche) |
+| Forever Market | What sells, what to craft, how to level a profession, where to farm and which cross-faction trades pay on WoW: Forever's US auction houses, updated hourly | [`packages/wow-forever-market`](packages/wow-forever-market) |
 | Snowline | Today's snow at the world's ski areas against each one's own normal, where to ski in a given week, every area's terrain, and sixty winters of snow cover | [`packages/snow-and-skiing`](packages/snow-and-skiing) |
 
 ## Layout
@@ -20,7 +21,7 @@ README crediting its data sources.
 `packages/publisher.config.json` names them for a local Publisher. The midterms app also keeps its own tooling
 in its folder: `pnpm` scripts and the container image it is deployed as. Its `.credignore` keeps that tooling
 out of the published package, and [its README](packages/midterms2026/README.md) describes it. Snowline reads its
-data from Credible's `community` database instead, so its `.credignore` keeps `pipeline/` and its local tooling out;
+data from Credible's `community` database instead, so its `.credignore` keeps its local tooling and `pipeline/ski/` out;
 [its README](packages/snow-and-skiing/README.md) says how the tables are built and loaded.
 
 ## Run the apps in `packages/`
@@ -57,16 +58,17 @@ a database.
 An app with a `community-card.json` gets a card on the community site's Apps page:
 
 ```json
-{ "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore" }
+{ "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "source": "at most 40 characters" }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`; an optional `accent` colour defaults to the app's `--accent`. When the
+`tag` is `Explore`, `Analyse` or `Simulate`; `source`, optional, names the data in the band across the top of the
+card; an optional `accent` colour defaults to the app's `--accent`. When the
 card reaches `main`, the [community-card workflow](.github/workflows/community-card.yml) opens a pull request on
 credibledata/community adding the app's own file, `src/content/listed/<name>.json`, so two of them never conflict.
-The card's picture is the package's `card.svg`, a 320 x 200 drawing of
-the app (the app builder draws one; see `packages/studio/skill_sets/app-builder/card-art`), checked and rebuilt from
-its drawing elements alone by `packages/studio/scripts/card_art.py`; without one, or if it fails that check, the card
-is drawn from the name, tag and accent. Merge that one once the app is published and shared publicly: merging it
+The card's picture is the package's `card.svg`, a 240 x 110 drawing of
+what the app is about (the app builder draws one; see `packages/studio/skill_sets/app-builder/card-art`), checked and
+rebuilt from its drawing elements alone by `packages/studio/scripts/card_art.py`. The site frames it with the source
+above and the name below; without one, or if it fails that check, a row of bars in the accent takes its place. Merge that one once the app is published and shared publicly: merging it
 deploys the site. `scripts/community_card.py` does the work and
 runs locally too; `python3 -m unittest tests/test_community_card.py` tests it.
 

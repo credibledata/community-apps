@@ -46,6 +46,37 @@ license gate says.
 | CFPB Consumer Complaint Database | complaints about banks, lenders and card issuers, by company and product, updated daily | `https://www.consumerfinance.gov/data-research/consumer-complaints/`; public domain |
 | FDIC BankFind | every US bank's deposits, branches and failures | `https://banks.data.fdic.gov/api/institutions?limit=10`; public domain |
 
+## Sport
+
+| Source | Good for | Notes |
+|---|---|---|
+| nflverse | NFL play-by-play since 1999, schedules, rosters, player and team stats | `https://github.com/nflverse/nflverse-data/releases`, CSV and Parquet per season; each release names its license, most CC BY 4.0 |
+| Lahman Baseball Database | every MLB season since 1871: teams, players, batting, pitching, salaries | `https://sabr.org/lahman-database/`; CC BY-SA 3.0, share-alike |
+| Retrosheet | MLB game logs and play-by-play back to the 1910s | `https://www.retrosheet.org/`; free to use with its own notice kept in the app, as its site says |
+
+## Space and science
+
+| Source | Good for | Notes |
+|---|---|---|
+| NASA Exoplanet Archive | every confirmed planet beyond the Sun, its star and how it was found | `https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=<ADQL>&format=csv`; NASA, asks for an acknowledgement |
+| JPL Small-Body Database and close approaches | asteroids and comets, and their close approaches to Earth | `https://ssd-api.jpl.nasa.gov/cad.api` and `https://ssd-api.jpl.nasa.gov/sbdb_query.api`; NASA |
+| GCAT, General Catalog of Artificial Space Objects | every orbital launch and satellite since 1957 | `https://planet4589.org/space/gcat/`, tab-separated files; CC BY 4.0 |
+
+## Technology and the web
+
+| Source | Good for | Notes |
+|---|---|---|
+| Stack Exchange data dump | questions, answers and tags on Stack Overflow and the other sites | `https://archive.org/details/stackexchange`; CC BY-SA 4.0, share-alike; large, so take one site or a recent span |
+| GH Archive | every public GitHub event, by hour | `https://www.gharchive.org/`, hourly JSON files; read its terms on the site before using it as a core |
+
+## Culture, travel and places
+
+| Source | Good for | Notes |
+|---|---|---|
+| MusicBrainz | artists, releases and recordings | `https://musicbrainz.org/doc/MusicBrainz_Database/Download`; the core data is CC0 |
+| OurAirports | every airport, runway and frequency in the world | `https://ourairports.com/data/`, CSV; public domain |
+| OpenStreetMap | places, roads and buildings anywhere | Overpass API, `https://overpass-api.de/api/interpreter`; ODbL, a share-alike database license, see `licenses.md` |
+
 ## Wikimedia
 
 | Source | Good for | Notes |

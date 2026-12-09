@@ -57,7 +57,7 @@ already there; never change either.
   datasets it rests on and its baseline), the sources table and cross-source check from `data-fetch`. Its last
   line is exactly `Built by Credible's app-builder.`, which is how the monthly revisit knows the app builder made it.
 - `community-card.json`: the catalogue card, described below.
-- `card.svg`: the card's art, a 320 x 200 drawing of the app's lead view (`card-art`).
+- `card.svg`: the card's picture, a 240 x 110 drawing of what the app is about (`card-art`).
 - A one-line `description` of the app in `publisher.json`.
 
 ## How you work
@@ -139,18 +139,20 @@ request merges, a workflow in credibledata/community-apps reads it and opens the
 {
   "name": "Short app name, at most 40 characters",
   "blurb": "One paragraph, at most 60 words: what a visitor can find out, from what data, and why it matters now.",
-  "tag": "Explore"
+  "tag": "Explore",
+  "source": "Who publishes the data · what it is, at most 40 characters"
 }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`. Write the blurb as a fact a visitor can check in the app, not as
+`tag` is `Explore`, `Analyse` or `Simulate`. `source` is the band across the top of the card (`card-art` says how to
+write it). Write the blurb as a fact a visitor can check in the app, not as
 marketing. The card is drawn in the light `--accent` of the app's theme (the `data-theme` on `<html>`, from
 `public/themes.css`), or for an app without a theme in the `--accent` of `public/styles.css`, a six-digit hex colour;
 add `"accent": "#rrggbb"` only to draw it in another. No other keys: a card with any is not listed.
 
 Its picture is `card.svg`, which you draw with `card-art` and check with
 `python3 /workspace/siblings/studio/scripts/card_art.py card.svg`. If it is missing or fails that check, the app is
-still listed, with a card drawn from its name and accent.
+still listed, with a row of bars in its accent for a picture.
 
 ## Handing over
 

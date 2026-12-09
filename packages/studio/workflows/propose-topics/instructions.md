@@ -9,9 +9,15 @@ If you cannot run commands or write files in this run, you are not on the agent 
 naming why if you know it, such as last run's pull request on `studio` still being open. Never write the list from
 memory.
 
-Done when `topics.md` holds three to five topics, each checked as below, and the turn ends. This is one turn of at
-most 10 minutes: run `date -u +%s` first, write `topics.md` as soon as you have two topics, and rewrite it as you
-find more, so a turn that is stopped still leaves a list.
+Done when `topics.md` holds three to six topics, one per section, each checked as below, and the pull request is open. The run takes
+up to three turns, each stopped at 10 minutes. Run `date -u +%s` at the start of each turn. Write `topics.md` as
+soon as you have two topics and rewrite it as you find more, so a turn that is stopped still leaves a list. When
+more than 7 minutes of a turn have passed and steps are left, end the turn with a note that starts with
+`**Progress:**`: the steps done, the next step, and every candidate so far with its section, where it is talked
+about and its data, since files outside the package do not last between turns. As the turn's last action, queue
+the next one with `stage_work` on this same draft, with no `target`, so this workflow continues: its `summary` is
+the next step in a few words, and its `instruction` is "Continue propose-topics from your last **Progress:** note.
+Next: " and that step. The third turn publishes whatever `topics.md` holds; it never queues another.
 
 ## What makes a good topic
 
@@ -19,17 +25,24 @@ A topic starts from what people are talking about this week, never from a datase
 conversation first, then hunt for the open data that settles it.
 
 - **People are talking about it now.** It is in this week's news and in at least one place people argue or search:
-  a trending topic, a forum's front page, a fact check. Link both.
-- **A claim to check, or something to look up.** At least one of: a **claim** in circulation, a sentence with a
-  number in it that people are repeating ("gas is near a record", "data centers are raising power bills") that
-  open data can confirm or break; or a **lookup**, something a reader finds about themselves (their state, city,
-  employer, car, bank, team). A topic with both ranks first.
+  a trending topic, a thread on Hacker News, Bluesky or a forum, a fan or trade site's debate, a fact check. Link
+  both. A conversation counts as much as a fact check.
+- **A claim to check, or something to look up.** At least one of: a **claim** or debate in circulation, a
+  sentence with a number in it that people are repeating ("data centers are raising power bills", "the playoff is
+  rigged against small schools") that open data can confirm or break, in any subject; or a **lookup**, something a
+  reader finds about themselves (their state, city, employer, car, bank, team). A lookup counts as much as a claim.
 - **A date.** It peaks this week, or an event or scheduled release falls in the next two weeks. An app built after
   the moment has passed is late: a topic whose data will not cover the moment until months later is dropped.
-- **An audience that reposts.** Analysts, founders, operators and curious readers on LinkedIn and X. Money, prices,
-  pay, jobs, housing, companies, technology and AI, sport and culture sit beside weather and health: at most two of
-  the topics are about weather, natural hazards or disease.
-- **Open data that settles it.** The core dataset from the body that collects it, under a license `dataset-scout`
+- **One topic per section.** The list takes the strongest topic from each of five sections: technology and AI;
+  business, markets and money; sport; culture and entertainment; science and space. A section with no topic that
+  passes the tests is left out and named in the pull request description. The front page's policy, health, weather
+  and disaster stories can fill one slot, in the section they fit or as a sixth, never more than one, so the list
+  is never just the front page.
+- **Interesting, in any subject.** Something analysts, founders, operators and curious readers on LinkedIn and X
+  would stop on and repost. Money, companies, technology and AI, sport, culture, science and space, travel and
+  places count as much as weather, health or policy: no subject is favoured and none is ruled out. Mix them, so no
+  two topics on the list share a subject.
+- **Open data that settles it.** The core dataset from the body that collects or curates it, under a license `dataset-scout`
   accepts, that a script can fetch (see `data-fetch`). No login or terms to accept. A source that needs a free API
   key is allowed when the key goes in a request header, as `dataset-scout` says: name the key (below), and say
   whether the app can open without it. A subject can be about companies or pay and still rest on public records:
@@ -37,9 +50,10 @@ conversation first, then hunt for the open data that settles it.
   settles is a good topic when record-level or supplemental data lets a reader go past it to their own place or
   company, as the app builder needs. Large data goes into managed tables, which Credible stores
   and summarises so the app stays fast.
-- **A domain, not a dataset.** Among topics that pass the tests above, one with supplemental datasets that join
-  the core by place or time and answer what it cannot (prices beside incomes, cases beside population, an early
-  signal beside the outcome) ranks higher. Name them in `More data`, or say which questions stay open.
+- **As much data as the subject has.** Among topics that pass the tests above, the one with the most open data on
+  it ranks higher: a deep core at record grain, and supplemental datasets that join it by place or time and answer
+  what it cannot (prices beside incomes, results beside schedules, an early signal beside the outcome). Look for
+  every such dataset, not just the first, and name each one in `More data`, or say which questions stay open.
 - **Something new for the catalogue.** A subject and a headline no listed app already has.
 - **Like what engaged.** If `engagement.md` is at the package root, read it before ranking: it bands each listed
   app by how readers opened it, asked the agent about it, activated and came back, and ends with a few lessons.
@@ -59,26 +73,32 @@ conversation first, then hunt for the open data that settles it.
    request description, and you go on:
    - The news: https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en, and its search feed
      `https://news.google.com/rss/search?q=<terms>&hl=en-US&gl=US&ceid=US:en` to see how widely a story runs.
+   - The news by section, so the list is not only the front page:
+     `https://news.google.com/news/rss/headlines/section/topic/<SECTION>?hl=en-US&gl=US&ceid=US:en` for each of
+     `TECHNOLOGY`, `BUSINESS`, `SPORTS`, `ENTERTAINMENT` and `SCIENCE`.
    - What people search and post: Google's daily trending searches, https://trends.google.com/trending/rss?geo=US;
      Bluesky's trending topics, https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrendingTopics; the Hacker
      News front page, https://hnrss.org/frontpage.
-   - Claims with numbers in them: the fact checks at https://www.factcheck.org/feed/ and
+   - Claims fact checkers are checking, one place among the sections above: https://www.factcheck.org/feed/ and
      https://www.politifact.com/rss/factchecks/.
    - What is coming: the releases and events of the next two weeks, from https://www.census.gov/economic-indicators/calendar-listview.html,
      https://www.bea.gov/news/schedule, https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm and
      https://www.eia.gov/about/new/, and the holidays, elections, games and launches the news names.
 
-   Write down 10 to 15 candidate subjects, each with where it is being talked about, the claim or the lookup, and
-   the date. A subject that only one outlet carries, or that is only a name trending for a day (a game's score, a
-   celebrity), is not a candidate.
+   Write down two or three candidate subjects for each of the five sections in "One topic per section", each with
+   where it is being talked about, the claim or the lookup, and the date. A subject that only one outlet carries, or
+   that is only a name trending for a day (a game's score, a celebrity), is not a candidate.
 4. **Then hunt for its data.** For the best candidates first, use `dataset-scout` far enough to name the core
-   dataset that settles the claim or answers the lookup, and the supplemental ones, each with its license confirmed
-   on the publisher's own page and the question it answers. Judge the size and fields from that page or the first
-   rows; never download a whole dataset here. A dataset whose license page you could not read is not a topic's
-   core. A candidate with no open data that settles it is dropped, and named in the pull request description with
-   the reason.
-5. **Rank and write.** Put the person's topics first, then yours, best first by the tests above, the conversation
-   before the data. Write `topics.md` in the shape below.
+   dataset that settles the claim or answers the lookup, and the supplemental ones, each with where its license is
+   stated and the question it answers. Judge the size and fields from that page or the first
+   rows; never download a whole dataset here. A source `dataset-scout`'s `portals.md` lists with its license needs
+   no license fetch here; any other gets one look at its license page, and one whose license you could not read is
+   not a topic's core. The builder confirms every license before it fetches, so spend this turn's minutes on
+   finding topics across subjects, not on a second check of one. A candidate with no open data that settles it is
+   dropped, and named in the pull request description with the reason.
+5. **Rank and write.** Put the person's topics first, then the section topics, best first by how much the readers
+   in "Interesting, in any subject" would care, then by how much data each has; a claim or a fact check does not
+   move a topic up. The front-page slot, if there is one, goes last. Write `topics.md` in the shape below.
 6. **Publish it** with `publish_package`, which opens the pull request on `studio`: summary "propose topics for
    the week of <date>", description one line per topic, then the candidates you dropped and why, and any feed that
    did not answer. None of the app-building steps in the `app-builder` skill apply: no progress notes, no queued turns,
@@ -99,7 +119,7 @@ add a topic with `Added by:` your name.
 
 - Package: `<name>` (lowercase, hyphens, at most 40 characters, not taken)
 - Talked about: <one sentence>, <link to a recent article>, <link to where people discuss or search it: a trending topic, a thread, a fact check>
-- Claim: <the claim in circulation, attributed ("Posts say ...", "The White House said ..."), with a link>, or none
+- Claim: <the claim or debate in circulation, attributed ("Posts say ...", "The White House said ..."), with a link>, or none
 - Look up: <what a reader finds about themselves: their state, city, employer, car>, or none
 - Date: <the event or release it is timed to, and its date, or "this week" and why>
 - Data: <dataset> from <publisher>, <link>, <license as the page names it>, <rough size in rows>
