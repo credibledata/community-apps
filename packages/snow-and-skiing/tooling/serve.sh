@@ -14,6 +14,7 @@ FINAL="$ROOT/snow-and-skiing"
 # build the new stage beside the live one, then sync it in, so a running Publisher never sees a package without
 # its manifest
 STAGE="$ROOT/.next"
+[ -f tables.local.malloy ] || bash tooling/gen_tables.sh
 rm -rf "$STAGE" && mkdir -p "$STAGE" "$FINAL"
 node tooling/published.mjs --files | while read -r f; do mkdir -p "$STAGE/$(dirname "$f")"; cp "$f" "$STAGE/$f"; done
 mkdir -p "$STAGE/data-local/tables"

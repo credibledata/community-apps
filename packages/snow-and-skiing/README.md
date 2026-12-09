@@ -12,7 +12,8 @@ query reads a page-shaped table.
 `publisher.json`, `index.malloy`, `tables.malloy` (the tables in the `community` database: the daily tables in the
 schema `snow_and_skiing`, the rest prefixed `snow_and_skiing__`), `public/` (the built app), and the daily-refresh
 workflow: `workflows/daily-refresh/` and its skill set `skill_sets/refresh/`, and `pipeline/` without the ski builder,
-which the workflow's job runs. Everything else is local tooling and stays out (`.credignore`).
+which the workflow's job runs. Everything else is local tooling the app never reads. `cred publish` leaves it out
+(`.credignore`); a merge into `main` publishes every committed file, so there it rides along unused.
 
 ## Load the tables (before a merge)
 
@@ -55,7 +56,7 @@ the last run; a run for a day before the stored one is refused. What it cannot d
 - The first keyed load of each table (`tooling/load_tables.sh first`) and the schedule are a person's. A run never
   replaces or deletes a table.
 
-The job runs the package's own `pipeline/`, which publishes for it (all but the ski builder), copied from the
+The job runs the package's own `pipeline/`, which publishes for it, copied from the
 package mount into its directory. After a change to the daily pipeline, rerun the gate before publishing.
 
 ## The daily refresh

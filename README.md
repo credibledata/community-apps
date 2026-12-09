@@ -21,7 +21,7 @@ README crediting its data sources.
 `packages/publisher.config.json` names them for a local Publisher. The midterms app also keeps its own tooling
 in its folder: `pnpm` scripts and the container image it is deployed as. Its `.credignore` keeps that tooling
 out of the published package, and [its README](packages/midterms2026/README.md) describes it. Snowline reads its
-data from Credible's `community` database instead, so its `.credignore` keeps its local tooling and `pipeline/ski/` out;
+data from Credible's `community` database instead;
 [its README](packages/snow-and-skiing/README.md) says how the tables are built and loaded.
 
 ## Run the apps in `packages/`

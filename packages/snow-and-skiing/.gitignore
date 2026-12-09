@@ -1,7 +1,9 @@
-# Local data, the Python venv and tool outputs never enter git.
+# Local data, the Python venv and tool outputs never enter git. Nor does tables.local.malloy, which
+# tooling/gen_tables.sh writes: a merge publishes every committed file, and it compiles only beside data-local.
 *.pyc
 __pycache__/
 data-local/
 node_modules/
 pipeline/.venv/
 tooling/out/
+tables.local.malloy
