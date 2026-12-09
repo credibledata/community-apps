@@ -176,6 +176,38 @@
   .split .s-mark { position: absolute; top: 0; bottom: 0; width: 2px; padding: 0; background: var(--ink); }
   .split-legend { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
   .badge.conf-low { color: var(--down); border-color: var(--down); font-weight: 700; }
+  .badge.use { color: var(--up); border-color: var(--up); font-weight: 700; cursor: help; }
+  .badge.best { background: var(--up); color: var(--bg); border-color: var(--up); font-weight: 700; }
+  table.ways tr.group td { font: 700 11px var(--text); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 12px; border-bottom: 0; }
+  table.ways tr.left td { color: var(--muted); font-size: 13px; white-space: normal; }
+  button.jump, button.cant, button.more-paths { font: 700 12px var(--text); border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 3px; }
+  button.jump:hover, button.cant:hover, button.more-paths:hover { color: var(--accent); }
+  button.more-paths { text-decoration: underline; padding: 0; }
+  .badge.use[data-jump] { cursor: pointer; }
+  tr.flash > td { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { background: var(--accent-soft); } }
+  @media (prefers-reduced-motion: reduce) { tr.flash > td { animation: none; background: var(--accent-soft); } }
+  /* A chain of crafts, from the cheapest reagents to this one */
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; }
+  .chain .node { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 5px 9px; font-size: 13px; line-height: 1.25; }
+  .chain .node b { display: block; font-size: 14px; }
+  .chain .node.end { border-color: var(--up); box-shadow: inset 0 0 0 1px var(--up); }
+  .chain .arrow { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--muted); padding: 0 2px; }
+  .chain .arrow::after { content: "→"; font-size: 18px; line-height: 1; color: var(--ink); }
+  /* A craft opened: summary chips, then tabs */
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
+  .fact { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .fact[data-tip] { cursor: help; }
+  .i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--muted);
+       color: var(--muted); font: 700 10px var(--text); margin-left: 4px; vertical-align: 1px; cursor: help; }
+  .dtabs { display: flex; flex-wrap: wrap; gap: 2px; align-items: end; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .dtabs button { font: 600 13px var(--head); letter-spacing: .02em; background: none; border: 0; border-bottom: 2px solid transparent;
+                  color: var(--muted); padding: 8px 12px; cursor: pointer; }
+  .dtabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .dtabs-n { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; padding-bottom: 4px; }
+  .dtabs-n input { font: inherit; width: 64px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  table.ways td:first-child { white-space: normal; min-width: 14em; }
+  table.ways td.num .hint { white-space: nowrap; }
   .badge.conf-medium { color: var(--cut); border-color: var(--cut); }
   table.movers td:first-child { white-space: normal; overflow-wrap: anywhere; }
   /* An instant tooltip: data-tip shows on hover or focus at once (a native title waits seconds) */
@@ -353,6 +385,7 @@
       <label>Profession <select id="c-prof"><option value="">All professions</option></select></label>
       <label>Sells at least <select id="c-demand"><option value="0">any</option><option value="1" selected>1 a day</option><option value="5">5 a day</option><option value="20">20 a day</option></select></label>
       <label><input type="checkbox" id="c-cooldown"> Include cooldown recipes</label>
+      <label title="Value what you make at its best use: sold, or made into something that sells for more (Refined Deeprock Salt into Cured Rugged Hide)"><input type="checkbox" id="c-bestuse" checked> Value by best use</label>
       <label title="Each reagent from whichever of this house and the Blackwater house is cheaper"><input type="checkbox" id="c-bw"> Buy reagents in Blackwater too</label>
       <label title="A selling price more than half again over its usual price this week (a reset, or a few listings held high) may not hold">Sell prices <select id="c-basis"><option value="usual" selected>usual when they jump</option><option value="now">as listed now</option></select></label>
       <label title="Products whose selling price nothing backs: no sales in that house this week, far over what a vendor asks, or far over TradeSkillMaster's region-wide sale price"><input type="checkbox" id="c-risky"> Show risky deals</label>
@@ -1362,7 +1395,7 @@
     get(k, d) { try { return localStorage.getItem(`craft.${k}`) ?? d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`craft.${k}`, v); } catch { /* private window */ } },
   };
-  const craft = { rank: "profit", raw: [], rows: [], open: null, crafts: 1 };
+  const craft = { rank: "profit", raw: [], rows: [], open: null, crafts: 1, uses: new Map(), recipeLines: new Map(), byKey: new Map(), best: new Map() };
   // Buying reagents in Blackwater too: each reagent from whichever of this house and the
   // ruleset's Blackwater house is cheaper; the product still sells here. The model carries
   // both sets of prices (the *_bw fields) and this picks one.
@@ -1421,6 +1454,8 @@
   }
   function setCraftRows() {
     const all = craft.raw.map(adoptCraft).filter(r => r.unpriced_reagents === 0).map(r => adoptVenue(r));
+    craft.byKey = new Map(all.map(r => [`${r.recipe_id}:${r.house_id}`, r]));
+    craft.best = new Map();
     craft.rows = all.filter(r => r.sale_value != null);
     craft.riskyHidden = all.filter(r => r.sale_value == null && r.risky).length;
   }
@@ -1536,8 +1571,16 @@
       craft.rank = v; setChips("c-rank", v); drawCrafts();
     });
     for (const id of ["c-prof", "c-demand", "c-cooldown"]) document.getElementById(id).addEventListener("change", drawCrafts);
+    const bu = document.getElementById("c-bestuse");
+    bu.checked = store.get("bestuse", "1") === "1";
+    bu.addEventListener("change", () => { store.set("bestuse", bu.checked ? "1" : "0"); drawCrafts(); });
     document.getElementById("c-search").addEventListener("input", drawCrafts);
     document.querySelector("#t-crafts tbody").addEventListener("click", (ev) => {
+      const jump = ev.target.closest("[data-jump]"), cant = ev.target.closest("[data-cant]"), uncant = ev.target.closest("[data-uncant]");
+      if (jump) { jumpTo(jump.dataset.jump); return; }
+      if (cant) { setCant(Number(cant.dataset.cant), true); return; }
+      if (uncant) { setCant(Number(uncant.dataset.uncant), false); return; }
+      if (ev.target.closest(".more-paths")) { craft.allPaths = true; drawCrafts(); return; }
       if (ev.target.closest("a.item, input")) return;
       const tr = ev.target.closest("tr.craft");
       if (!tr) return;
@@ -1553,9 +1596,22 @@
     if (faction()) where.push(`houses.faction = '${faction()}'`);
     if (RULESETS.includes(scope)) where.push(`houses.ruleset = '${scope}'`);
     try {
-      const [raw, market] = await Promise.all([run("craft", `opportunities + { where: ${where.join(" and ")} }`),
-        RULESETS.includes(scope) ? rulesetMarket(scope).catch(() => null) : null]);
+      const [raw, market, uses] = await Promise.all([run("craft", `opportunities + { where: ${where.join(" and ")} }`),
+        RULESETS.includes(scope) ? rulesetMarket(scope).catch(() => null) : null,
+        run("craft", `uses + { where: ${where.join(" and ")} }`).catch(() => [])]);
       craft.raw = raw; craft.market = market?.byItem ?? null;
+      // Where each reagent goes (house:reagent -> the recipes using it), and each recipe's
+      // reagents (house:recipe -> its lines), for valuing an item at its best use.
+      craft.uses = new Map(); craft.recipeLines = new Map();
+      for (const u of uses) {
+        const list = (u.used_in ?? []).map(x => ({ recipe_id: x.recipe_id, quantity: x.quantity, unit: x.unit_price, from_vendor: x.from_vendor }));
+        craft.uses.set(`${u.house_id}:${u.reagent_item_id}`, list);
+        for (const x of list) {
+          const k = `${u.house_id}:${x.recipe_id}`;
+          if (!craft.recipeLines.has(k)) craft.recipeLines.set(k, []);
+          craft.recipeLines.get(k).push({ ...x, reagent_item_id: u.reagent_item_id, reagent_name: u.reagent_name });
+        }
+      }
       setCraftRows();
       craft.open = null;
       const sel = document.getElementById("c-prof"), keep = sel.value;
@@ -1566,6 +1622,13 @@
     } catch (e) { showError("Professions: Earn", e); }
   }
 
+  // The better use, named in the table: "→ Big Iron Bomb +3g 10s". Clicking it goes to the first step.
+  function useBadge(r) {
+    if (!r.best) return "";
+    const q = r.best, first = q.steps[0];
+    const text = `Worth ${moneyText(q.value)} made into ${pathName(q)}, against ${moneyText(q.value - q.gain)} sold: ${moneyText(q.gain)} more.${q.k < q.units - 1e-9 ? ` That counts ${Number(q.k.toFixed(2))} of the ${q.units} you make, what ${q.end.product_name} sells in ${ROUTE_DAYS} days; the rest sold.` : ""}\n${[...new Set(q.steps.map(s => s.profession))].join(", ")}. Click to go to ${first.product_name}.`;
+    return ` <span class="badge use" role="button" tabindex="0" data-jump="${first.recipe_id}:${r.house_id}" data-tip="${esc(text)}">→ ${esc(pathName(q))} +${money(q.gain)}</span>`;
+  }
   function drawCrafts() {
     const prof = document.getElementById("c-prof").value;
     const minSold = Number(document.getElementById("c-demand").value);
@@ -1574,7 +1637,13 @@
     const key = (r) => ({ profit: r.profit, roi: r.ret ?? -Infinity, daily: r.daily }[craft.rank]);
     // A search shows every recipe whose product or name matches, profitable or not.
     const q = document.getElementById("c-search").value.trim().toLowerCase();
-    const rows = craft.rows.map(withDiscount)
+    craft.best = new Map();
+    const rows = craft.rows.map(withDiscount).map(r => {
+      const best = rowBest(r);
+      if (!best) return r;
+      const profit = best.profit;
+      return { ...r, best, sold_profit: r.profit, ...(bestUseOn() ? { profit, ret: r.cost > 0 ? profit / r.cost : null, daily: profit * (r.sold_per_day ?? 0) } : {}) };
+    })
       .filter(r => q ? `${r.product_name} ${r.recipe_name}`.toLowerCase().includes(q)
         : r.profit > 0 && (!prof || r.profession === prof) && (r.sold_per_day ?? 0) >= minSold && (cooldowns || !r.has_cooldown))
       .sort((a, b) => key(b) - key(a));
@@ -1582,7 +1651,7 @@
     document.getElementById("k-crafts").textContent = rows.length.toLocaleString();
     document.getElementById("k-crafts-n").textContent = best ? `best: ${best.product_name}, ${moneyText(best.profit)} a craft` : "with the filters above";
     document.querySelector("#t-crafts thead").innerHTML = `<tr><th>Makes</th><th>Profession</th><th>Learn</th>${allHouses ? "<th>House</th>" : ""}
-      <th class="num">Cost a craft</th><th class="num">Sells for</th><th class="num">Profit a craft</th><th class="num">Return</th>
+      <th class="num">Cost a craft</th><th class="num">Sells for</th><th class="num">Profit a craft${bestUseOn() ? "<br>at its best use" : ""}</th><th class="num">Return</th>
       <th class="num" title="Estimated sales a day in the house it sells in (our hourly snapshots, last 7 days)">Sold / day</th><th class="num" title="Listed now in the house it sells in">Listed</th></tr>`;
     const cols = allHouses ? 10 : 9;
     const shown = rows.slice(0, 100);
@@ -1591,13 +1660,13 @@
       const made = r.units_made > 1 ? ` <span class="badge">×${Number(r.units_made.toFixed(1))}</span>` : "";
       const cd = r.has_cooldown ? `<span class="badge" title="${esc(r.cooldown_group)}">${cooldownText(r.cooldown_hours)} cooldown</span>` : "";
       return `<tr class="craft" data-key="${esc(k)}" aria-expanded="${open}">
-        <td>${itemLink({ item_id: r.product_item_id, name: r.product_name, quality: r.product_quality })}${made}${cd}</td>
+        <td>${itemLink({ item_id: r.product_item_id, name: r.product_name, quality: r.product_quality })}${made}${cd}${useBadge(r)}</td>
         <td>${esc(r.profession)}</td><td title="${plainAttr(learnInfo(r).long)}">${learnInfo(r).short}</td>${allHouses ? `<td>${esc(r.house_name)}</td>` : ""}
         <td class="num">${money(r.cost)}</td><td class="num">${money(r.sale_value)}${r.units_made > 1 ? `<div class="hint" style="margin:0">${Number(r.units_made.toFixed(1))} × ${money(r.product_price)}</div>` : ""}${
           r.venue?.where === "blackwater" ? '<div class="hint" style="margin:0">in Blackwater</div>'
           : r.venue?.where === "alt" ? `<div class="hint" style="margin:0">in ${esc(r.venue.house)}, via your alt</div>`
           : r.venue?.usual ? '<div class="hint down" style="margin:0">none listed now: usual price</div>' : ""}${confBadge(r.venue?.conf)}${jumpFlag(r.venue?.jump)}</td>
-        <td class="num ${r.profit >= 0 ? "up" : "down"}">${r.profit >= 0 ? "" : "−"}${money(Math.abs(r.profit))}${r.has_cooldown ? `<div class="hint" style="margin:0">per cooldown · ${money(r.profit * 24 / r.cooldown_hours)} a day</div>` : ""}</td><td class="num">${pct(r.ret)}</td>
+        <td class="num ${r.profit >= 0 ? "up" : "down"}">${r.profit >= 0 ? "" : "−"}${money(Math.abs(r.profit))}${r.best && bestUseOn() ? `<div class="hint" style="margin:0;white-space:nowrap">${r.sold_profit >= 0 ? "" : "−"}${money(Math.abs(r.sold_profit))} if sold</div>` : ""}${r.has_cooldown ? `<div class="hint" style="margin:0">per cooldown · ${money(r.profit * 24 / r.cooldown_hours)} a day</div>` : ""}</td><td class="num">${pct(r.ret)}</td>
         <td class="num">${r.sold_per_day == null || r.sold_per_day < 0.05 ? "–" : r.sold_per_day.toFixed(r.sold_per_day < 10 ? 1 : 0)}</td>
         <td class="num">${(r.product_listed ?? 0).toLocaleString()}</td></tr>` +
         (open ? `<tr class="shop"><td colspan="${cols}" id="shop-${esc(k)}"><p class="hint">Loading the shopping list…</p></td></tr>` : "");
@@ -1611,6 +1680,161 @@
   }
 
   const shoppingCache = new Map();
+  // ---- a craft opened: summary chips, then three tabs ------------------------
+  // Ways to sell (shown first): every way to turn the product into gold, in a fixed order (your
+  // house, trade chat, selling the cooldown, Blackwater, the other faction's house through an alt),
+  // each with what to ask and its profit a craft. The sum: where the sale price goes at the chosen
+  // way. Reagents and learning: what to buy, where, and how to learn the recipe.
+  craft.tab = "ways";
+  const plainText = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.textContent; };
+  const tipI = (text) => ` <span class="i" tabindex="0" data-tip="${esc(text)}">i</span>`;
+  const signedMoney2 = (v) => v < 0 ? `−${money(-v)}` : money(v);
+  const soldText = (s) => s == null || s < 0.05 ? "no sales seen in the last week" : `${s >= 10 ? Math.round(s).toLocaleString() : s.toFixed(1)} sold a day`;
+
+  // ---- best use: sold, or made into something worth more ---------------------
+  // A path from an item through up to CHAIN_DEPTH recipes, ending in a product that is sold:
+  // Silver Contact → Big Iron Bomb, or Silver Contact → Big Iron Bomb → Pet Bombling. A unit of the
+  // item down a path is worth the end product's sale (after cuts and expected deposit losses, where it
+  // sells best) less every step's other reagents. Recipes whose every selling price is risky are left
+  // out unless "Show risky deals" is on; recipes marked "I can't make this" are always left out.
+  const CHAIN_DEPTH = 3, ROUTE_DAYS = 3;
+  craft.cant = (() => { try { return new Set(JSON.parse(localStorage.getItem("cantmake") || "[]")); } catch { return new Set(); } })();
+  function setCant(id, on) {
+    if (on) craft.cant.add(id); else craft.cant.delete(id);
+    try { localStorage.setItem("cantmake", JSON.stringify([...craft.cant])); } catch { /* private window */ }
+    drawCrafts();
+  }
+  function itemPaths(item, house, depth = CHAIN_DEPTH, seen = new Set()) {
+    const key = `${house}:${item}:${depth}`;
+    if (craft.best.has(key)) return craft.best.get(key);
+    const out = { paths: [], riskyLeft: 0, cantLeft: [] };
+    craft.best.set(key, out);   // set first, so a cycle reads an empty answer
+    if (depth > 0 && !seen.has(item)) {
+      const next = new Set(seen).add(item);
+      for (const u of craft.uses.get(`${house}:${item}`) ?? []) {
+        const b = craft.byKey.get(`${u.recipe_id}:${house}`);
+        if (!b || b.product_item_id === item || !(u.quantity > 0)) continue;
+        if (craft.cant.has(b.recipe_id)) { if (!out.cantLeft.includes(b)) out.cantLeft.push(b); continue; }
+        if (b.sale_value == null) { if (b.risky) out.riskyLeft++; continue; }
+        const bUnits = b.units_made || 1, per = bUnits / u.quantity;   // b's product a unit of the item
+        const other = (withDiscount(b).cost - u.quantity * (u.from_vendor ? u.unit * vendorFactor() : u.unit)) / u.quantity;
+        out.paths.push({ steps: [b], perUnit: b.sale_value / u.quantity - other, endPerUnit: per, end: b, other });
+        for (const q of itemPaths(b.product_item_id, house, depth - 1, next).paths) {
+          out.paths.push({ steps: [b, ...q.steps], perUnit: per * q.perUnit - other, endPerUnit: per * q.endPerUnit, end: q.end, other: other + per * q.other });
+        }
+      }
+    }
+    return out;
+  }
+  // A path's worth for one craft of r: only as many of r's units as the path's end product sells
+  // in ROUTE_DAYS days go down it; the rest are sold.
+  function routed(r, path) {
+    const units = r.units_made || 1, sell = r.sale_value / units;
+    const absorb = Math.max(0, (path.end.sold_per_day ?? 0) * ROUTE_DAYS / path.endPerUnit);
+    const k = path.perUnit > sell ? Math.min(units, absorb) : 0;
+    const value = k * path.perUnit + (units - k) * sell;
+    return { ...path, k, units, value, profit: value - withDiscount(r).cost, gain: value - units * sell };
+  }
+  function craftPaths(r) {
+    const found = itemPaths(r.product_item_id, r.house_id);
+    return { ...found, paths: found.paths.map(q => routed(r, q)).sort((a, c) => c.profit - a.profit) };
+  }
+  const pathName = (q) => q.steps.map(s => s.product_name).join(" → ");
+  const bestUseOn = () => document.getElementById("c-bestuse").checked;
+  // A row's best path, when it beats selling by a useful margin.
+  function rowBest(r) {
+    if (r.sale_value == null) return null;
+    const best = craftPaths(r).paths[0];
+    return best && best.gain >= 0.25 && best.gain >= 0.03 * r.sale_value ? best : null;
+  }
+  // Open a recipe's row in the table, searching for it when the filters hide it.
+  function jumpTo(key) {
+    const target = craft.byKey.get(key);
+    if (!target) return;
+    craft.open = key; craft.allPaths = false;
+    drawCrafts();
+    let tr = document.querySelector(`#t-crafts tr.craft[data-key="${key}"]`);
+    if (!tr) { document.getElementById("c-search").value = target.product_name; craft.open = key; drawCrafts(); tr = document.querySelector(`#t-crafts tr.craft[data-key="${key}"]`); }
+    if (tr) { tr.scrollIntoView({ block: "center" }); tr.classList.add("flash"); setTimeout(() => tr.classList.remove("flash"), 1600); }
+  }
+
+  // The craft's priciest auction house reagent, and the most it can cost: buying it to make this
+  // pays under `buy`; one already held is worth making into this under `hold` (sold, it nets 95%).
+  function reagentLimit(r, lines) {
+    const ah = lines.filter(x => onAh(x) && x.quantity > 0 && x.unit > 0);
+    if (!ah.length || r.sale_value == null) return null;
+    const key = ah.reduce((a, x) => (x.unit * x.quantity > a.unit * a.quantity ? x : a));
+    const others = lines.reduce((s, x) => s + x.unit * x.quantity, 0) - key.unit * key.quantity;
+    const buy = (r.sale_value - others) / key.quantity;
+    return { key, buy, hold: buy / 0.95 };
+  }
+
+  // Every way to sell a craft's product, a craft at a time. Off the auction house, in your own
+  // faction: a range, from what the auction house would leave you (take no less) to what a buyer
+  // would otherwise pay there (ask).
+  function waysToSell(r) {
+    const units = r.units_made || 1, vs = r.venues ?? [], out = [];
+    const home = vs.find(v => v.where === "home");
+    craft.best = new Map();
+    const at = (v, extra) => ({ chosen: v === r.venue, conf: v.conf, profit: v.value - r.cost, ...extra });
+    if (home) out.push(at(home, { name: `${home.house} auction house`,
+      how: `your house, ${Math.round(home.cut * 100)}% cut · ${soldText(home.sold)}, ${Number(home.listed ?? 0).toLocaleString()} listed`,
+      ask: `list at ${money(home.price)}`, sub: home.usual ? "its usual price: none listed now" : "its 10th percentile now" }));
+    if (home && home.price > 0) {
+      const keep = 1 - home.cut, loss = home.plan?.lossEach ?? 0, floor = home.price * keep - loss;
+      if ((home.price - floor) * units >= 0.5) out.push({ name: "Trade chat, your faction", conf: home.conf,
+        how: "no cut, no deposit · to a buyer in your faction",
+        ask: `ask ${money(home.price)}`, sub: `take no less than ${money(floor)}`,
+        profit: [floor * units - r.cost, home.price * units - r.cost],
+        tip: `A buyer in your faction pays at most what your house asks, ${moneyText(home.price)}. The auction house would leave you ${moneyText(floor)} each after its ${Math.round(home.cut * 100)}% cut${loss >= 0.0001 ? " and expected deposit losses" : ""}, so below that, list it instead. You and the buyer split the cut.` });
+      if (r.has_cooldown) {
+        const low = Math.max(0, floor * units - r.cost), high = Math.max(0, home.price * units - r.cost * 0.95);
+        out.push({ name: "Sell the cooldown, their mats", conf: home.conf,
+          how: `"WTS ${esc(r.recipe_name)}, your mats" · they bring ${money(r.cost)} of reagents, and the fee is your profit`,
+          ask: `ask ${money(high)} fee`, sub: `take no less than ${money(low)}`, profit: [low, high],
+          tip: `The buyer brings the reagents and pays a fee. Up to ${moneyText(high)} saves them gold against buying ${units > 1 ? "them" : "it"} for ${moneyText(home.price * units)} and selling their reagents for about ${moneyText(r.cost * 0.95)}. Making and listing it yourself would clear ${moneyText(low)}, so take no less.` });
+      }
+    }
+    for (const v of vs.filter(v => v.where === "blackwater")) out.push(at(v, { name: "Blackwater",
+      how: `${Math.round(v.cut * 100)}% cut · ${soldText(v.sold)}, ${Number(v.listed ?? 0).toLocaleString()} listed`,
+      ask: `list at ${money(v.price)}`, sub: v.capped ? `under the ${esc(v.other)} house's price` : "Blackwater's 10th percentile now" }));
+    for (const v of vs.filter(v => v.where === "alt")) out.push(at(v, { name: `${v.house} house, through your alt`,
+      how: `5% cut, and Blackwater's 15% on the handoff · ${soldText(v.sold)}${craftAlt() ? "" : " · counted once you tick “I have a character on the other side”"}`,
+      ask: `list at ${money(v.price)}`, sub: `after handing off at ${money(v.handoff)} in Blackwater` }));
+    out.forEach(w => { w.group = "Sell it"; });
+    // Made into something else: every path, grouped by its first step (groups in order of their
+    // best path, a group's shorter paths first), five at first.
+    if (r.sale_value != null) {
+      const found = craftPaths(r), fmt = (x) => Number(x.toFixed(2)).toLocaleString();
+      const groups = new Map();
+      for (const q of found.paths.filter(q => q.perUnit > 0)) {
+        const g = q.steps[0].recipe_id;
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(q);
+      }
+      const ordered = [...groups.values()].flatMap(list => list.sort((a, c) => a.steps.length - c.steps.length || c.profit - a.profit));
+      const limit = craft.allPaths ? ordered.length : 5;
+      for (const q of ordered.slice(0, limit)) {
+        const E = q.end, price = E.venue?.price ?? E.product_price;
+        const steps = q.steps.map((s, i) => `${i ? " → " : ""}${esc(s.product_name)}<button type="button" class="jump" data-jump="${s.recipe_id}:${r.house_id}" title="Go to ${esc(s.product_name)}" aria-label="Go to ${esc(s.product_name)}">↗</button><button type="button" class="cant" data-cant="${s.recipe_id}" title="I can't make ${esc(s.product_name)}: leave it out" aria-label="I can't make ${esc(s.product_name)}">×</button>`).join("");
+        out.push({ group: "Make it into…", conf: E.venue?.conf, profit: q.profit, nameHtml: steps,
+          how: `${q.steps.map(s => `${esc(s.profession)}, ${learnInfo(s).short}${s.has_cooldown ? `, a ${cooldownText(s.cooldown_hours)} cooldown` : ""}`).join(" · then ")}${q.other > 0.00005 ? ` · plus ${money(q.other)} of other reagents a ${esc(r.product_name)}` : ""} · ${esc(E.product_name)}: ${soldText(E.sold_per_day)}, ${Number(E.product_listed ?? 0).toLocaleString()} listed`,
+          ask: `${q.endPerUnit >= 1 ? `1 ${esc(r.product_name)} makes ${fmt(q.endPerUnit)} ${esc(E.product_name)}` : `1 ${esc(E.product_name)} uses ${fmt(1 / q.endPerUnit)} ${esc(r.product_name)}`}, list at ${money(price)}`,
+          sub: q.k <= 0 ? `too few ${esc(E.product_name)} sell to count` : q.k < q.units - 1e-9 ? `counts ${fmt(q.k)} of the ${fmt(q.units)} you make, what sells in ${ROUTE_DAYS} days; the rest sold` : `${money(Math.abs(q.gain))} ${q.gain >= 0 ? "more" : "less"} than selling ${q.units > 1 ? "them" : "it"}`,
+          tip: `Worth it while ${r.product_name} sells under ${moneyText(q.perUnit / (1 - (r.venue?.cut ?? 0.05)))}; above that, sell it instead.` });
+      }
+      if (ordered.length > limit) out.push({ group: "Make it into…", leftHtml: `<button type="button" class="more-paths">Show ${ordered.length - limit} more</button>` });
+      if (found.riskyLeft) out.push({ group: "Make it into…", left: `${found.riskyLeft} use${found.riskyLeft === 1 ? "" : "s"} left out, ${found.riskyLeft === 1 ? "its price" : "their prices"} backed by nothing. Tick "Show risky deals" to see ${found.riskyLeft === 1 ? "it" : "them"}.` });
+      if (found.cantLeft.length) out.push({ group: "Make it into…", leftHtml: `Marked as can't make: ${found.cantLeft.map(b => `${esc(b.product_name)} <button type="button" class="cant" data-uncant="${b.recipe_id}">undo</button>`).join(", ")}` });
+    }
+    // The best way overall.
+    const top = out.filter(w => w.profit != null).reduce((a, w) => {
+      const hi = Array.isArray(w.profit) ? w.profit[1] : w.profit, ah = a ? (Array.isArray(a.profit) ? a.profit[1] : a.profit) : -Infinity;
+      return hi > ah ? w : a; }, null);
+    if (top && top.group === "Make it into…") top.best = true;
+    return out;
+  }
+
   async function drawShopping(r) {
     const k = `${r.recipe_id}:${r.house_id}`;
     const cell = document.getElementById(`shop-${k}`);
@@ -1635,12 +1859,63 @@
       });
       const total = lines.reduce((s, x) => s + x.total, 0);
       const madeTotal = lines.reduce((s, x) => s + (x.make ? x.make.each : x.unit) * x.need, 0);
-      cell.innerHTML = `<div class="controls" style="margin-bottom:8px">
-          <label>Crafts <input type="number" id="c-n" min="1" max="1000" value="${n}"></label>
-          <span class="hint" style="margin:0">${esc(r.recipe_name)} · ${esc(r.house_name)}${r.units_made > 1 ? ` · makes ${Number(r.units_made.toFixed(1))} each` : ""}</span>
-        </div>
-        <p class="hint" style="margin:0 0 8px">Learn it: ${learnInfo(r, true).long}. Not counted in the profit.</p>
-        ${r.has_cooldown ? `<p class="hint" style="margin:0 0 8px">Cooldown: ${cooldownText(r.cooldown_hours)}${r.cooldown_group !== r.recipe_name ? `, shared with every recipe in ${esc(r.cooldown_group)}: making any one starts it for all` : ""}. The profit shown is for one craft, so per cooldown: about ${money(r.profit * 24 / r.cooldown_hours)} a day if you make it every time it is ready${r.cooldown_hours < 12 ? " (and are there to)" : ""}.</p>` : ""}
+      const lim = reagentLimit(r, lines), ways = waysToSell(r), info = learnInfo(r);
+      const chain = (() => {
+        const x = lines.find(l => l.make);
+        if (!x) return "";
+        const m = x.make, mLines = craft.recipeLines.get(`${r.house_id}:${m.recipe_id}`) ?? [];
+        const others = lines.filter(l => l !== x);
+        const fromScratch = r.sale_value - x.make.each * x.quantity - others.reduce((s, l) => s + l.unit * l.quantity, 0);
+        const per = m.has_cooldown ? `a ${esc(m.learned_from === "tool" ? m.recipe_item_name : m.recipe_name)} cooldown` : "craft";
+        const step = (label) => `<div class="arrow">${label}</div>`;
+        return `<p class="hint" style="margin:0 0 4px;font-size:14px;color:var(--ink)"><b>From scratch</b>, about <b class="up">${money(fromScratch)}</b> a ${per}:</p>
+          <div class="chain" role="img" aria-label="${esc(`${mLines.map(l => l.reagent_name).join(" and ")}, through ${m.recipe_name}, to ${x.reagent_name}, to ${r.product_name}`)}">
+            <div class="node"><b>${esc(mLines.map(l => `${l.quantity > 1 ? `${l.quantity} ` : ""}${l.reagent_name}`).join(" + ") || "Its reagents")}</b>buy ${money(x.make.each * (m.units_made || 1))}</div>
+            ${step(`${esc(m.learned_from === "tool" ? m.recipe_item_name : m.recipe_name)}${m.has_cooldown ? ` · ${cooldownText(m.cooldown_hours)}` : ""}`)}
+            <div class="node"><b>${x.quantity > 1 ? `${x.quantity} ` : ""}${esc(x.reagent_name)}</b>${m.sale_value != null ? `or sell ${money(m.sale_value / (m.units_made || 1) * x.quantity)}` : "made"}</div>
+            ${step(`${others.length ? `+ ${esc(others.map(l => l.reagent_name).join(", "))} · ` : ""}${esc(r.profession)}`)}
+            <div class="node end"><b>${r.units_made > 1 ? `${Number(r.units_made.toFixed(1))} ` : ""}${esc(r.product_name)}</b>sell ${money(r.sale_value)}</div>
+          </div>`;
+      })();
+      const fact = (html, tip) => `<span class="fact"${tip ? ` tabindex="0" data-tip="${esc(tip)}"` : ""}>${html}</span>`;
+      const chips = [
+        r.best && bestUseOn()
+          ? fact(`Profit <b class="up">${signedMoney2(r.profit)}</b> a craft made into ${esc(pathName(r.best))}`, `Sold instead, ${moneyText(r.sold_profit)} a craft.`)
+          : fact(`Profit <b class="${r.profit >= 0 ? "up" : "down"}">${signedMoney2(r.profit)}</b> a craft${r.venue ? ` in ${esc(venueName(r.venue))}` : ""}`),
+        r.has_cooldown ? fact(`Cooldown <b>${cooldownText(r.cooldown_hours)}</b> · ${money(r.profit * 24 / r.cooldown_hours)} a day`,
+          `${cooldownText(r.cooldown_hours)}${r.cooldown_group !== r.recipe_name ? `, shared with every recipe in ${r.cooldown_group}: making any one starts it for all` : ""}. About ${moneyText(r.profit * 24 / r.cooldown_hours)} a day if you make it whenever it is ready.`) : "",
+        !lim ? "" : lim.buy > 0
+          ? fact(`Buy ${esc(lim.key.reagent_name)} under <b>${money(lim.buy)}</b>`,
+              `Buying ${lim.key.reagent_name} to make this pays while it costs under ${moneyText(lim.buy)} (${moneyText(lim.key.unit)} now). Above that, don't buy it for this craft. One you already hold is still worth making into this until ${lim.key.reagent_name} passes ${moneyText(lim.hold)}; past that, selling it earns more.`)
+          : fact(`No price of ${esc(lim.key.reagent_name)} makes this pay`),
+        fact(`Learn: <b>${info.short}</b>`, plainText(info.long)),
+      ].filter(Boolean).join("");
+      const waysHtml = ways.length ? `<div class="scroll"><table class="ways"><thead><tr><th>Way to sell</th><th class="num">Ask</th><th class="num">Profit a craft</th></tr></thead><tbody>${
+        ways.map((w, i) => {
+          const head = i === 0 || ways[i - 1].group !== w.group ? `<tr class="group"><td colspan="3">${esc(w.group)}</td></tr>` : "";
+          if (w.left) return `${head}<tr class="left"><td colspan="3">${esc(w.left)}</td></tr>`;
+          if (w.leftHtml) return `${head}<tr class="left"><td colspan="3">${w.leftHtml}</td></tr>`;
+          const [lo, hi] = Array.isArray(w.profit) ? w.profit : [w.profit, w.profit];
+          return `${head}<tr><td><b>${w.nameHtml ?? esc(w.name)}</b>${w.best ? ' <span class="badge best">best</span>' : ""}${w.chosen ? ' <span class="badge">chosen</span>' : ""}${w.tip ? tipI(w.tip) : ""}${confBadge(w.conf)}<div class="hint" style="margin:0">${w.how}</div></td>
+            <td class="num"><b>${w.ask}</b><div class="hint" style="margin:0">${w.sub}</div></td>
+            <td class="num ${hi >= 0 ? "up" : "down"}">${Math.abs(hi - lo) < 0.00005 ? signedMoney2(lo) : `${signedMoney2(lo)} – ${signedMoney2(hi)}`}</td></tr>`;
+        }).join("")}</tbody></table></div>` : `<p class="empty">No auction house price for ${esc(r.product_name)} here.</p>`;
+      const dataNote = `${(r.product_listed ?? 0).toLocaleString()} listed now where it sells; ${r.sold_per_day == null || r.sold_per_day < 0.05 ? "no sales seen there in the last week" : `about ${r.sold_per_day.toFixed(1)} sold a day there`} (our estimates from the hourly snapshots)${r.sold_per_day_tsm != null ? `; TradeSkillMaster sees about ${r.sold_per_day_tsm.toFixed(1)} a day across the whole region` : ""}. Prices are each house's 10th percentile, so a big order climbs past it.`;
+      const depositTip = r.venue?.plan ? plainText(depositNote(r.venue.plan, r.units_made * n, r.venue.where === "blackwater" ? "Blackwater" : `the ${venueName(r.venue)} house`)) : null;
+      const reagentsHtml = `<div class="scroll"><table><thead><tr><th>Reagent</th><th class="num">Need</th><th>Buy from</th><th class="num">Each</th><th class="num">Total</th><th class="num">On the AH</th></tr></thead><tbody>${
+        lines.map(x => `<tr><td>${itemLink({ item_id: x.reagent_item_id, name: x.reagent_name })}</td><td class="num">${x.need.toLocaleString()}</td><td>${esc(x.buy_at)}</td>
+          <td class="num">${money(x.unit)}</td><td class="num">${money(x.total)}</td>
+          <td class="num ${onAh(x) && (x.listed ?? 0) < x.need ? "down" : ""}">${x.listed == null ? "–" : x.listed.toLocaleString()}</td></tr>` +
+          (x.make ? `<tr><td colspan="6" class="hint" style="padding-left:20px">or make it: ${esc(x.make.recipe_name)} (${esc(x.make.profession)}${x.make.learned_from === "tool" ? `, with ${esc(x.make.recipe_item_name)}` : ""}) for ${money(x.make.each)} each${x.make.has_cooldown ? `, one per ${cooldownText(x.make.cooldown_hours)} cooldown` : ""}</td></tr>` : "")).join("")}
+        </tbody></table></div>
+        <p class="hint" style="margin:8px 0 0">Learn it: ${learnInfo(r, true).long}. Not counted in the profit.</p>`;
+      const tabs = [["ways", "Ways to sell"], ["sum", "The sum"], ["reagents", "Reagents and learning"]];
+      const tab = tabs.some(x => x[0] === craft.tab) ? craft.tab : "ways";
+      cell.innerHTML = `${chain}<div class="facts">${chips}</div>
+        <div class="dtabs" role="tablist">${tabs.map(([key, label]) => `<button type="button" role="tab" data-pane="${key}" aria-selected="${key === tab}">${label}</button>`).join("")}
+          <label class="dtabs-n">Crafts <input type="number" id="c-n" min="1" max="1000" value="${n}"></label></div>
+        <div class="dpane" data-pane="ways"${tab === "ways" ? "" : " hidden"}>${waysHtml}</div>
+        <div class="dpane" data-pane="sum"${tab === "sum" ? "" : " hidden"}>
         ${(() => {
           // Where the sale price goes; when the costs pass the sale, the bar spans the costs and a mark shows the sale.
           const v = r.venue ?? { cut: 0.05, fee: 0 };
@@ -1676,21 +1951,13 @@
             (madeTotal < total - 0.0001 ? `<tr><td colspan="5"><b>Profit making the reagents marked above yourself</b>${lines.some(x => x.make?.has_cooldown) ? `<div class="hint" style="margin:0">A reagent made on a cooldown could be sold instead, so most of that is what selling it would bring; the craft itself adds ${money(net - fee - loss - madeTotal - lines.filter(x => x.make?.has_cooldown).reduce((a, x) => a + (x.make.sale_value / (x.make.units_made || 1) - x.make.each) * x.need, 0))}.</div>` : ""}</td><td class="num up"><b>${moneyExact(net - fee - loss - madeTotal)}</b></td><td></td></tr>` : "");
         })()}
         </tbody></table></div>
-        ${(r.venues ?? []).length > 1 ? `<h3 style="font:700 14px var(--head);color:var(--head-ink);margin:12px 0 4px">Where to sell it</h3>
-        <div class="scroll"><table><thead><tr><th>Sell in</th><th class="num">Price each</th><th class="num">Cuts</th><th class="num" title="Refunded when it sells; an expected relist loses it">Deposit</th><th class="num">Profit a craft</th><th class="num">Sold a day there</th><th class="num">Listed there</th></tr></thead><tbody>
-          ${[...r.venues].sort((a, b) => b.value - a.value).map(v => {
-            const each = v.value - r.cost, chosen = v === r.venue;
-            const what = v.where === "home" ? `${esc(v.house)}, your house${v.usual ? " (usual price: none listed now)" : ""}`
-              : v.where === "blackwater" ? `Blackwater${v.capped ? `, under the ${esc(v.other)} price` : ""}${(() => { const t = bwTransfers(craft.market?.get(r.product_item_id)); return t ? `<div class="hint" style="margin:0">${t.slice(2)}</div>` : ""; })()}`
-              : `${esc(v.house)}, through your alt${craftAlt() ? "" : ' <span class="hint" style="margin:0">(tick "I have a character on the other side")</span>'}`;
-            return `<tr><td>${what}${chosen ? ' <span class="badge">chosen</span>' : ""}</td><td class="num">${money(v.price)}</td>
-              <td class="num">${Math.round(v.cut * 100)}%${v.fee ? ` + ${money(v.fee)} handoff` : ""}</td>
-              <td class="num">${money(v.plan.depositEach * r.units_made)}<div class="hint" style="margin:0">${v.plan.hours} h${v.plan.waitH == null ? " · no sales seen" : ` · ${Math.round(100 * v.plan.pExpire)}% may expire`}</div></td>
-              <td class="num ${each >= 0 ? "up" : "down"}">${each >= 0 ? "" : "−"}${money(Math.abs(each))}</td>
-              <td class="num">${v.sold == null || v.sold < 0.05 ? "–" : v.sold.toFixed(v.sold < 10 ? 1 : 0)}</td><td class="num">${Number(v.listed ?? 0).toLocaleString()}</td></tr>`;
-          }).join("")}
-        </tbody></table></div>` : ""}
-        <p class="hint" style="margin:8px 0 0">${(r.product_listed ?? 0).toLocaleString()} listed now where it sells; ${r.sold_per_day == null || r.sold_per_day < 0.05 ? "no sales seen there in the last week" : `about ${r.sold_per_day.toFixed(1)} sold a day there`} (our estimates from the hourly snapshots)${r.sold_per_day_tsm != null ? `; TradeSkillMaster sees about ${r.sold_per_day_tsm.toFixed(1)} a day across the whole region` : ""}. ${r.venue?.plan ? ` ${depositNote(r.venue.plan, r.units_made * n, r.venue.where === "blackwater" ? "Blackwater" : `the ${esc(venueName(r.venue))} house`)}` : ""} Prices are each house's 10th percentile, so a big order climbs past it.</p>`;
+        <p class="hint" style="margin:8px 0 0">${depositTip ? `Deposits${tipI(depositTip)} · ` : ""}Where these numbers come from${tipI(dataNote)}</p></div>
+        <div class="dpane" data-pane="reagents"${tab === "reagents" ? "" : " hidden"}>${reagentsHtml}</div>`;
+      cell.querySelectorAll(".dtabs button").forEach(b => b.addEventListener("click", () => {
+        craft.tab = b.dataset.pane;
+        cell.querySelectorAll(".dtabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+        cell.querySelectorAll(".dpane").forEach(pn => { pn.hidden = pn.dataset.pane !== b.dataset.pane; });
+      }));
       cell.querySelector("#c-n").addEventListener("change", (ev) => {
         const v = Math.max(1, Math.min(1000, Math.floor(Number(ev.target.value) || 1)));
         craft.crafts = v; drawShopping(r);
