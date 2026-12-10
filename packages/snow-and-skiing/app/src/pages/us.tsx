@@ -215,7 +215,7 @@ function Lost({ rows }: { rows: Row[] }) {
         <div>
           <h4>Base elevation, lost against living</h4>
           <p class="small" style={{ margin: "2px 0 8px" }}>How much lower or higher the median lost area's base sat than the median operating area's, by region.</p>
-          <ChangeBars label="Median base of lost areas against operating areas, by region" nameW={150} vfmt={(v) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${fmt.int(Math.abs(v))} ${unit("elev")}`}
+          <ChangeBars label="Median base of lost areas against operating areas, by region" nameW={150} up="var(--ink-3)" down="var(--ink-3)" vfmt={(v) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${num("elev", Math.abs(v))} ${unit("elev")}`}
             rows={byRegion.filter((x) => x.nLost >= MIN_N && x.nLive >= MIN_N && ok(x.lostBase) && ok(x.liveBase)).map((x) => ({ key: x.g, name: `${x.g} (${x.n})`, v: toU("elev", (x.lostBase as number) - (x.liveBase as number)),
               tip: <div><b>{x.g}</b><div><b>{fmt.elev(x.lostBase)}</b> <span class="t">lost, median base (n = {x.nLost})</span></div><div><b>{fmt.elev(x.liveBase)}</b> <span class="t">operating, median base (n = {x.nLive})</span></div></div> }))} />
           <p class="tiny">Lost areas' heights come from a terrain model around their mapped point, so they are rough. Many closed for business reasons, not snow.</p>

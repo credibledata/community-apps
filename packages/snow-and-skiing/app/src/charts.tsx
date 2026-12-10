@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { scaleBand, scaleLinear, scaleSqrt } from "d3-scale";
 import { area, line, curveMonotoneX, curveLinear, arc } from "d3-shape";
 import { max, min, extent } from "d3-array";
-import { geoDistance, geoEqualEarth, geoGraticule10, geoOrthographic, geoPath, geoConicEqualArea, geoMercator, geoAlbersUsa } from "d3-geo";
+import { geoArea, geoDistance, geoEqualEarth, geoGraticule10, geoOrthographic, geoPath, geoConicEqualArea, geoMercator, geoAlbersUsa } from "d3-geo";
 import { feature, mesh } from "topojson-client";
 import { fmt, monthTicks, dosLabel, ok, toU, unit as unitOf, num, th, units } from "./format";
 
@@ -471,7 +471,8 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
     const [lo0, lo1] = extent(dots, (d) => d.lon) as [number, number], [la0, la1] = extent(dots, (d) => d.lat) as [number, number];
     const tiny = dots.length > 0 && lo1 - lo0 < 1 && la1 - la0 < 1;
     const box = tiny ? { type: "MultiPoint", coordinates: [[(lo0 + lo1) / 2 - 0.5, (la0 + la1) / 2 - 0.5], [(lo0 + lo1) / 2 + 0.5, (la0 + la1) / 2 + 0.5]] } : pts;
-    const obj = dots.length ? box : ({ type: "Sphere" } as any);
+    // the US map shows the whole country, not only where the dots are
+    const obj = view === "us" && na ? usLand(na) : dots.length ? box : ({ type: "Sphere" } as any);
     const m = 14;
     if (hWant) return { h: hWant, proj: p.fitExtent([[m, m], [W - m, hWant - m]], obj) };
     p.fitWidth(W - 2 * m, obj);
@@ -481,7 +482,7 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
     if (!Number.isFinite(H)) H = Math.round(W * 0.55);
     H = Math.max(lo, Math.min(hi, H));
     return { h: H, proj: p.fitExtent([[m, m], [W - m, H - m]], obj) };
-  }, [w, dots, view, hWant]);
+  }, [w, dots, view, hWant, na]);
   const { ref: cv, dpr } = useCanvas(w || 1, h);
   const placed = useRef<{ x: number; y: number; d: Dot }[]>([]);
   // the country's finer outline, when the map shows a small enough part of the world
@@ -502,9 +503,7 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
     if (view === "us") {
       // Albers USA draws only the states (Alaska and Hawaii as insets), so the land is the states themselves
       const states = { type: "GeometryCollection", geometries: na.objects.regions.geometries.filter((g: any) => g.properties.iso2 === "US") };
-      // the fill is the country's outline from the world file: the state file's rings wind the other way, and filled
-      // the whole frame, sea and all; the states give the lines
-      ctx.beginPath(); path({ type: "FeatureCollection", features: land.features.filter((f: any) => f.properties?.iso2 === "US") } as any); ctx.fillStyle = cssVar("--land"); ctx.fill();
+      ctx.beginPath(); path(usLand(na)); ctx.fillStyle = cssVar("--land"); ctx.fill();
       ctx.beginPath(); path(mesh(na, states as any) as any); ctx.strokeStyle = cssVar("--land-line"); ctx.lineWidth = 0.6; ctx.stroke();
     } else {
       // on a zoomed-in Mercator, Antarctica's ring around the pole winds the other way and cancels the land's fill
@@ -523,7 +522,7 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
     const out: { x: number; y: number; d: Dot }[] = [];
     const cache = new Map<string, string>();
     const col = (c: string) => { if (!cache.has(c)) cache.set(c, resolve(c)); return cache.get(c)!; };
-    const ringC = cssVar("--bg"), rimC = cssVar("--ink-4"), dayPage = inkOn(ringC) !== "#fff";
+    const ringC = cssVar("--bg");
     for (const d of [...dots].sort((a, b) => Number(!!b.hollow) - Number(!!a.hollow) || b.r - a.r)) {
       const p = proj([d.lon, d.lat]);
       if (!p || p[0] < -5 || p[0] > w + 5 || p[1] < -5 || p[1] > h + 5) continue;
@@ -531,9 +530,7 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
       ctx.beginPath(); ctx.arc(p[0], p[1], d.r, 0, Math.PI * 2);
       if (d.hollow) { ctx.lineWidth = 1; ctx.strokeStyle = col(d.color); ctx.stroke(); continue; }
       ctx.fillStyle = col(d.color); ctx.fill();
-      // a pale dot would sink into the land: it takes a thin grey rim, a dark one the page's colour
-      const pale = dayPage && inkOn(col(d.color)) !== "#fff";
-      ctx.lineWidth = pale ? 0.8 : 0.5; ctx.strokeStyle = pale ? rimC : ringC; ctx.stroke();
+      ctx.lineWidth = 0.5; ctx.strokeStyle = ringC; ctx.stroke();
       if (d.ring) { ctx.beginPath(); ctx.arc(p[0], p[1], d.r + 3, 0, Math.PI * 2); ctx.strokeStyle = cssVar("--ink"); ctx.lineWidth = 1.5; ctx.stroke(); }
     }
     placed.current = out;
@@ -548,6 +545,14 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
       {t.el}
     </div>
   );
+}
+
+/** The US states as land. A few polygons in the file wind the other way round, which on a sphere means "everything
+ *  but this piece" and filled the whole frame: each of those is turned back. */
+function usLand(na: any) {
+  const fc = feature(na, { type: "GeometryCollection", geometries: na.objects.regions.geometries.filter((g: any) => g.properties.iso2 === "US") } as any) as any;
+  const right = (poly: number[][][]) => (geoArea({ type: "Polygon", coordinates: poly } as any) > 2 * Math.PI ? poly.map((ring) => [...ring].reverse()) : poly);
+  return { type: "FeatureCollection", features: fc.features.map((f: any) => ({ ...f, geometry: f.geometry.type === "Polygon" ? { ...f.geometry, coordinates: right(f.geometry.coordinates) } : { ...f.geometry, coordinates: f.geometry.coordinates.map(right) } })) } as any;
 }
 
 // ---- the fan chart ------------------------------------------------------------------------------------------------
@@ -916,7 +921,7 @@ export function RankedDots({ rows, label, vfmt = fmt.int, axisLabel, zero = true
   return (
     <Frame h={h} label={label}>
       {(w, t) => {
-        const nw = Math.min(Math.max(nameW, (max(rows.map((r) => r.name.length)) ?? 0) * 6.6 + 2), w * 0.42);
+        const nw = Math.min(nameW, w * 0.42);
         const m = { l: nw + 8, r: 64, t: 4, b: 24 };
         const vals = rows.flatMap((r) => [r.v, r.v2, r.lo, r.hi]).filter(ok) as number[];
         const lo = zero ? Math.min(0, min(vals) ?? 0) : (min(vals) ?? 0), hi = Math.max(max(vals) ?? 1, top ?? -Infinity);
@@ -951,7 +956,9 @@ export function RankedDots({ rows, label, vfmt = fmt.int, axisLabel, zero = true
 export type Series = { key: string; name: string; color: string; pts: { x: number; y: number | null }[]; width?: number; dash?: string; end?: string };
 /** A few series over years (or any number line) on one axis, with a legend and a hover readout. A series with `end`
  *  is also named at its last point, where there is room; a series of a dozen points or fewer shows each point. */
-export function Lines({ series, label, h = 240, yfmt = fmt.int, xfmt = (v: number) => String(v), from0 = true, yLabel, gap }: { series: Series[]; label: string; h?: number; yfmt?: (n: number) => string; xfmt?: (n: number) => string; from0?: boolean; yLabel?: string; gap?: number }) {
+export function Lines({ series, label, h = 240, yfmt = fmt.int, xfmt = (v: number) => String(v), from0 = true, yLabel, gap, endRoom }: { series: Series[]; label: string; h?: number; yfmt?: (n: number) => string; xfmt?: (n: number) => string; from0?: boolean; yLabel?: string; gap?: number;
+  /** Room kept at the right for the end names, in characters: two charts stacked on one x axis give the same. */
+  endRoom?: number }) {
   // with gap set, points further apart than gap on x are not joined (a missing year stays a break)
   if (gap != null) series = series.map((s) => { const pts: { x: number; y: number | null }[] = []; const sorted = [...s.pts].sort((a, b) => a.x - b.x); sorted.forEach((p, i) => { if (i && p.x - sorted[i - 1].x > gap) pts.push({ x: (p.x + sorted[i - 1].x) / 2, y: null }); pts.push(p); }); return { ...s, pts }; });
   const [hx, setHx] = useState<number | null>(null);
@@ -962,23 +969,23 @@ export function Lines({ series, label, h = 240, yfmt = fmt.int, xfmt = (v: numbe
     <>
       <Frame h={h} label={label}>
         {(w, t) => {
-          const named = w >= 560 ? series.filter((s) => s.end && real(s).length) : [];
-          const endW = named.length ? Math.min(190, (max(named.map((s) => s.end!.length)) ?? 0) * 6.6 + 14) : 0;
-          const m = { l: 48, r: 12 + endW, t: 24, b: 24 };
-          const x = scaleLinear().domain(extent(xs) as [number, number]).range([m.l, w - m.r]);
-          const y = scaleLinear().domain([from0 ? Math.min(0, min(ys) ?? 0) : (min(ys) ?? 0), max(ys) ?? 1]).nice(4).range([h - m.b, m.t]);
+          const mt = 24, mb = 24;
+          const y = scaleLinear().domain([from0 ? Math.min(0, min(ys) ?? 0) : (min(ys) ?? 0), max(ys) ?? 1]).nice(4).range([h - mb, mt]);
           const all = [...new Set(xs)].sort((a, b) => a - b);
+          // names at the line ends. Those that end at the right edge are kept apart; when that would pull one away
+          // from its line, the legend alone names them and the chart takes the room back
+          const xEnd = all[all.length - 1];
+          let ends = (w >= 560 ? series.filter((s) => s.end && real(s).length) : []).map((s) => { const p = real(s)[real(s).length - 1]; return { s, p, ly: y(p.y) }; }).sort((a, b) => a.ly - b.ly);
+          const edge = ends.filter((e) => e.p.x === xEnd);
+          for (let i = 1; i < edge.length; i++) if (edge[i].ly - edge[i - 1].ly < 14) edge[i].ly = edge[i - 1].ly + 14;
+          if (edge.some((e) => Math.abs(e.ly - y(e.p.y)) > 16)) ends = [];
+          const endW = ends.length ? Math.min(200, Math.max(endRoom ?? 0, max(ends.map((e) => e.s.end!.length)) ?? 0) * 6.6 + 24) : 0;
+          const m = { l: 48, r: 12 + endW, t: mt, b: mb };
+          const x = scaleLinear().domain(extent(xs) as [number, number]).range([m.l, w - m.r]);
           // a tick sits only on a value the axis has: each one when they are few (decades), whole numbers otherwise
           const room = Math.max(2, Math.floor((w - m.l - m.r) / 90));
           const every = Math.ceil(all.length / room);
           const xt = all.length <= 12 ? all.filter((_, i) => (all.length - 1 - i) % every === 0) : x.ticks(room).filter((v) => Number.isInteger(v));
-          // names at the line ends. Those that end at the right edge are kept apart; when that would pull one away
-          // from its line, the legend alone names them
-          const xEnd = all[all.length - 1];
-          let ends = named.map((s) => { const p = real(s)[real(s).length - 1]; return { s, p, ly: y(p.y) }; }).sort((a, b) => a.ly - b.ly);
-          const edge = ends.filter((e) => e.p.x === xEnd);
-          for (let i = 1; i < edge.length; i++) if (edge[i].ly - edge[i - 1].ly < 14) edge[i].ly = edge[i - 1].ly + 14;
-          if (edge.some((e) => Math.abs(e.ly - y(e.p.y)) > 16)) ends = [];
           return (
             <svg width={w} height={h} role="img" aria-label={label}
               onMouseMove={(e) => {
@@ -996,11 +1003,12 @@ export function Lines({ series, label, h = 240, yfmt = fmt.int, xfmt = (v: numbe
               {hx != null ? <line x1={x(hx)} x2={x(hx)} y1={m.t} y2={h - m.b} style={{ stroke: "var(--ink-4)" }} /> : null}
               {series.map((s) => <path d={line<{ x: number; y: number | null }>().defined((p) => ok(p.y)).x((p) => x(p.x)).y((p) => y(p.y as number))(s.pts) ?? ""}
                 style={{ fill: "none", stroke: s.color }} stroke-width={s.width ?? 2} stroke-dasharray={s.dash} stroke-linejoin="round" stroke-linecap="round" />)}
-              {series.filter((s) => !s.dash && real(s).length <= 12).map((s) => real(s).map((p) => <circle cx={x(p.x)} cy={y(p.y)} r={3.5} style={{ fill: s.color, stroke: "var(--bg)" }} stroke-width={2} />))}
+              {series.filter((s) => !s.dash && real(s).length >= 3 && real(s).length <= 12).map((s) => real(s).map((p) => <circle cx={x(p.x)} cy={y(p.y)} r={3.5} style={{ fill: s.color, stroke: "var(--bg)" }} stroke-width={2} />))}
               {ends.map((e) => <g>
                 <circle cx={x(e.p.x)} cy={y(e.p.y)} r={4} style={{ fill: e.s.color, stroke: "var(--bg)" }} stroke-width={2} />
                 {Math.abs(e.ly - y(e.p.y)) > 2 ? <line x1={x(e.p.x) + 5} x2={x(e.p.x) + 9} y1={y(e.p.y)} y2={e.ly} style={{ stroke: "var(--ink-4)" }} /> : null}
-                <text x={x(e.p.x) + 10} y={e.ly + 4} text-anchor="start" class="lbl">{e.s.end}</text>
+                <circle cx={x(e.p.x) + 14} cy={e.ly} r={3} style={{ fill: e.s.color }} />
+                <text x={x(e.p.x) + 21} y={e.ly + 4} text-anchor="start" class="lbl">{e.s.end}</text>
               </g>)}
               {hx != null ? series.map((s) => { const p = s.pts.find((q) => q.x === hx); return p && ok(p.y) && !s.dash ? <circle cx={x(hx)} cy={y(p.y)} r={4} style={{ fill: s.color, stroke: "var(--bg)" }} stroke-width={2} /> : null; }) : null}
             </svg>
@@ -1015,7 +1023,7 @@ export function Lines({ series, label, h = 240, yfmt = fmt.int, xfmt = (v: numbe
 // ---- one value a year -----------------------------------------------------------------------------------------------
 /** One thin column a year on a year axis, for a value with no thread from one year to the next (the depth on one
  *  date). One year can be picked out, and the median is ruled across. */
-export function YearBars({ rows, label, from, to, h = 132, vfmt = fmt.int, tfmt = fmt.int, pick, top }: { rows: { year: number; v: number | null }[]; label: string; from: number; to: number; h?: number; vfmt?: (n: number) => string; tfmt?: (n: number) => string; pick?: number; top?: number }) {
+export function YearBars({ rows, label, from, to, h = 132, vfmt = fmt.int, tfmt = fmt.int, pick, top, yLabel }: { rows: { year: number; v: number | null }[]; label: string; from: number; to: number; h?: number; vfmt?: (n: number) => string; tfmt?: (n: number) => string; pick?: number; top?: number; yLabel?: string }) {
   const real = rows.filter((r) => ok(r.v)) as { year: number; v: number }[];
   const sorted = real.map((r) => r.v).sort((a, b) => a - b);
   const med = sorted.length ? (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2 : null;
@@ -1024,11 +1032,10 @@ export function YearBars({ rows, label, from, to, h = 132, vfmt = fmt.int, tfmt 
       {(w, t) => {
         const m = { l: 34, r: w >= 420 ? 92 : 8, t: 18, b: 22 };
         const x = scaleLinear().domain([from - 0.5, to + 0.5]).range([m.l, w - m.r]);
-        const y = scaleLinear().domain([0, Math.max(top ?? 0, max(real.map((r) => r.v)) ?? 1)]).nice(3).range([h - m.b, m.t]);
+        const y = scaleLinear().domain([0, Math.max(top ?? 0, max(real.map((r) => r.v)) ?? 0) || 1]).nice(3).range([h - m.b, m.t]);
         const slot = x(1) - x(0), bw = Math.max(1, Math.min(6, slot - 1));
         const per = (to - from) / Math.max(2, Math.floor((w - m.l - m.r) / 52)), step = per > 20 ? 40 : per > 10 ? 20 : 10;
         const yt = y.ticks(3);
-        const hit = real.find((r) => r.year === pick);
         return (
           <svg width={w} height={h} role="img" aria-label={label}>
             <g class="grid">{yt.map((v) => <line x1={m.l} x2={w - m.r} y1={y(v)} y2={y(v)} />)}</g>
@@ -1039,7 +1046,8 @@ export function YearBars({ rows, label, from, to, h = 132, vfmt = fmt.int, tfmt 
               <rect x={x(r.year) - bw / 2} y={Math.min(y(r.v), y(0) - 1)} width={bw} height={Math.max(1, y(0) - y(r.v))} rx={Math.min(2, bw / 2)} style={{ fill: r.year === pick ? "var(--this)" : "var(--more-1)" }} />
             </g>)}
             {ok(med) ? <g><line x1={m.l} x2={w - m.r} y1={y(med)} y2={y(med)} style={{ stroke: "var(--median)" }} stroke-dasharray="5 4" />{w >= 420 ? <text x={w - m.r + 6} y={y(med) + 4} text-anchor="start" class="lbl">Median {vfmt(med)}</text> : null}</g> : null}
-            {hit ? <text x={Math.min(x(hit.year), w - m.r)} y={y(hit.v) - 5} text-anchor="end" class="strong">{hit.year}: {vfmt(hit.v)}</text> : null}
+            <line x1={m.l} x2={w - m.r} y1={y(0)} y2={y(0)} style={{ stroke: "var(--rule)" }} />
+            {yLabel ? <text x={m.l - 6} y={10} text-anchor="end">{yLabel}</text> : null}
           </svg>
         );
       }}
@@ -1049,7 +1057,9 @@ export function YearBars({ rows, label, from, to, h = 132, vfmt = fmt.int, tfmt 
 
 // ---- change by category, either side of zero -------------------------------------------------------------------------
 /** One bar a row, growing from a zero line to the left (less) or the right (more), its value at the tip. */
-export function ChangeBars({ rows, label, vfmt, rowH = 28, nameW = 44 }: { rows: { key: string; name: string; v: number; tip: ComponentChildren }[]; label: string; vfmt: (n: number) => string; rowH?: number; nameW?: number }) {
+export function ChangeBars({ rows, label, vfmt, rowH = 28, nameW = 44, up = "var(--more-2)", down = "var(--less-2)" }: { rows: { key: string; name: string; v: number; tip: ComponentChildren }[]; label: string; vfmt: (n: number) => string; rowH?: number; nameW?: number;
+  /** The fills of a bar above and below zero: the snow ramp's blue and amber unless the chart's subject is something else. */
+  up?: string; down?: string }) {
   const h = rows.length * rowH + 8;
   return (
     <Frame h={h} label={label}>
@@ -1069,7 +1079,7 @@ export function ChangeBars({ rows, label, vfmt, rowH = 28, nameW = 44 }: { rows:
               return <g {...mark(t, r.tip, `${r.name} ${vfmt(r.v)}`)}>
                 <rect x={0} y={cy - rowH / 2} width={w} height={rowH} style={{ fill: "transparent" }} />
                 <text x={0} y={cy + 4} class="lbl">{r.name}</text>
-                <path d={d} style={{ fill: r.v >= 0 ? "var(--more-2)" : "var(--less-2)" }} />
+                <path d={d} style={{ fill: r.v >= 0 ? up : down }} />
                 <text x={r.v >= 0 ? x1 + 6 : x1 - 6} y={cy + 4} text-anchor={r.v >= 0 ? "start" : "end"} class="strong">{vfmt(r.v)}</text>
               </g>;
             })}
@@ -1084,7 +1094,7 @@ export function ChangeBars({ rows, label, vfmt, rowH = 28, nameW = 44 }: { rows:
 // ---- one season against the range of the others -------------------------------------------------------------------
 export type BandRow = { x: number; lo: number; hi: number; p10: number; p90: number; mid: number };
 /** This season's line over the range every other season covered at the same point of the year. */
-export function SeasonBand({ band, now, label, h = 280, yfmt, yLabel, ticks, tip, nowLabel }: { band: BandRow[]; now: { x: number; v: number }[]; label: string; h?: number; yfmt: (n: number) => string; yLabel: string; ticks: { x: number; label: string }[]; tip: (x: number) => ComponentChildren; nowLabel: string }) {
+export function SeasonBand({ band, now, label, h = 280, yfmt, yLabel, ticks, tip, nowLabel, midLabel, allLabel }: { band: BandRow[]; now: { x: number; v: number }[]; label: string; h?: number; yfmt: (n: number) => string; yLabel: string; ticks: { x: number; label: string }[]; tip: (x: number) => ComponentChildren; nowLabel: string; midLabel: string; allLabel: string }) {
   const [hx, setHx] = useState<number | null>(null);
   return (
     <>
@@ -1114,19 +1124,19 @@ export function SeasonBand({ band, now, label, h = 280, yfmt, yLabel, ticks, tip
               <path d={fill("p10", "p90")} style={{ fill: "var(--band-2)" }} />
               <path d={line<BandRow>().x((r) => x(r.x)).y((r) => y(r.mid)).curve(curveMonotoneX)(band) ?? ""} style={{ fill: "none", stroke: "var(--median)" }} stroke-width={1.4} stroke-dasharray="5 4" />
               {hx != null ? <line x1={x(hx)} x2={x(hx)} y1={m.t} y2={h - m.b} style={{ stroke: "var(--ink-4)" }} /> : null}
-              <path d={line<{ x: number; v: number }>().x((r) => x(r.x)).y((r) => y(r.v))(now) ?? ""} style={{ fill: "none", stroke: "var(--this)" }} stroke-width={3} stroke-linejoin="round" stroke-linecap="round" />
+              {now.length ? <path d={line<{ x: number; v: number }>().x((r) => x(r.x)).y((r) => y(r.v))(now) ?? ""} style={{ fill: "none", stroke: "var(--this)" }} stroke-width={3} stroke-linejoin="round" stroke-linecap="round" /> : null}
               {end ? <circle cx={x(end.x)} cy={y(end.v)} r={4.5} style={{ fill: "var(--this)", stroke: "var(--bg)" }} stroke-width={2} /> : null}
-              {end ? <text x={x(end.x) > w - 70 ? x(end.x) - 9 : x(end.x) + 9} y={y(end.v) + ((band.find((r) => r.x === end.x)?.mid ?? 0) > end.v ? 18 : -10)} text-anchor={x(end.x) > w - 70 ? "end" : "start"} class="strong">{nowLabel}</text> : null}
+              {end ? <text x={x(end.x) > w - 70 ? x(end.x) - 9 : x(end.x) + 9} y={(band.find((r) => r.x === end.x)?.mid ?? 0) > end.v && y(end.v) + 18 < h - m.b - 4 ? y(end.v) + 18 : y(end.v) - 10} text-anchor={x(end.x) > w - 70 ? "end" : "start"} class="strong">{nowLabel}</text> : null}
               {at ? <circle cx={x(at.x)} cy={y(at.v)} r={4} style={{ fill: "var(--this)", stroke: "var(--bg)" }} stroke-width={2} /> : null}
             </svg>
           );
         }}
       </Frame>
       <Legend items={[
-        { color: "var(--this)", label: nowLabel, kind: "line" },
-        { color: "var(--median)", label: "Normal (1991-2020)", kind: "dash" },
+        ...(now.length ? [{ color: "var(--this)", label: nowLabel, kind: "line" as const }] : []),
+        { color: "var(--median)", label: midLabel, kind: "dash" },
         { color: "var(--band-2)", label: "8 in 10 seasons" },
-        { color: "var(--band-1)", label: "Every season since 1966" },
+        { color: "var(--band-1)", label: allLabel },
       ]} />
     </>
   );
@@ -1181,7 +1191,7 @@ function inkOn(color: string): string {
   const h = /^#([0-9a-f]{6})$/i.exec(v)?.[1];
   if (!h) return "var(--ink)";
   const [r, g, b] = [0, 2, 4].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.3 ? "#fff" : "#0c1a2c";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.19 ? "#fff" : "#0c1a2c";
 }
 export function ShareBar({ parts, label, h = 34, unit = "" }: { parts: { name: string; v: number; color: string; pattern?: boolean }[]; label: string; h?: number; unit?: string }) {
   useThemeTick();

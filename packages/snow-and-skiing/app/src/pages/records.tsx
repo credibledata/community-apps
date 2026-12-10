@@ -54,7 +54,7 @@ export function RecordsPage({ params: _ }: { params: Record<string, string> }) {
         </Load>
       </Chapter>
 
-      <Chapter kicker="This day in history" title={`${fmt.day(today())}, every year`} dek="Snow on the ground on today's date at four long-record stations, every year they measured it. Each column is a year.">
+      <Chapter kicker="This day in history" title={`${fmt.day(today())}, every year`} dek="Snow on the ground on today's date at the longest-record stations, every year they measured it. Each column is a year.">
         <Load q={day} h={260} soon="Today's date in every year at the long-record stations.">
           {(rows) => {
             const by = new Map<string, Row[]>();
@@ -66,10 +66,11 @@ export function RecordsPage({ params: _ }: { params: Record<string, string> }) {
             return <div class="split even" style={{ gap: "28px 40px" }}>{pick.map((n) => {
               const v = by.get(n)!, now = v.find((r) => Number(r.year) === yr), deep = [...v].sort((a, b) => b.depth_cm - a.depth_cm)[0];
               const bare = v.filter((r) => r.depth_cm < 1).length;
+              const d = v.map((r) => Number(r.depth_cm)).sort((a, b) => a - b), med = (d[Math.floor((d.length - 1) / 2)] + d[Math.ceil((d.length - 1) / 2)]) / 2;
               return <div>
                 <h4>{n}</h4>
-                <p class="small" style={{ margin: "2px 0 6px" }}>{now ? `${fmt.depth(now.depth_cm)} this year. ` : ""}Deepest on this date {fmt.depth(deep.depth_cm)} in {deep.year}; bare in {bare} of {v.length} years.</p>
-                <YearBars label={`Snow depth on today's date at ${n}, by year`} from={from} to={yr} pick={yr} vfmt={(x) => `${num("depth", x)} ${unit("depth")}`} rows={v.map((r) => ({ year: Number(r.year), v: toU("depth", r.depth_cm) }))} />
+                <p class="small" style={{ margin: "2px 0 6px" }}>{now ? `${fmt.depth(now.depth_cm)} this year. ` : ""}Deepest on this date: {fmt.depth(deep.depth_cm)}, in {deep.year}. Median {fmt.depth(med)}; bare in {bare} of {v.length} years.</p>
+                <YearBars label={`Snow depth on today's date at ${n}, by year`} from={from} to={yr} pick={yr} yLabel={unit("depth")} vfmt={(x) => `${num("depth", x)} ${unit("depth")}`} rows={v.map((r) => ({ year: Number(r.year), v: toU("depth", r.depth_cm) }))} />
               </div>;
             })}</div>;
           }}
