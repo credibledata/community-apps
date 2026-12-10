@@ -6,10 +6,10 @@ Sources (public domain, cite the Board):
   for the release time, the target range and the vote
 - https://www.federalreserve.gov/monetarypolicy/openmarket.htm  target-range changes, as a cross-check
 """
-import html
 import re
 import sys
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,10 +26,33 @@ MONTHS = {m: i for i, m in enumerate(
      "November", "December"], 1)}
 
 
+class _Text(HTMLParser):
+    """A page's visible text: every tag becomes a space, and script and style contents are dropped."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self.skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip += 1
+        self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style") and self.skip:
+            self.skip -= 1
+        self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(data)
+
+
 def text(h):
-    h = re.sub(r"<script.*?</script>|<style.*?</style>", " ", h, flags=re.S)
-    h = re.sub(r"<[^>]+>", " ", h)
-    h = html.unescape(h).replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-").replace("\xa0", " ")
+    p = _Text()
+    p.feed(h)
+    p.close()
+    h = "".join(p.parts).replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-").replace("\xa0", " ")
     return re.sub(r"\s+", " ", h).strip()
 
 

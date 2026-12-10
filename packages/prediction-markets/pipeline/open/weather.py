@@ -14,6 +14,7 @@ import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import pyarrow as pa
@@ -32,6 +33,12 @@ TZ = {"EST": "-0500", "EDT": "-0400", "CST": "-0600", "CDT": "-0500", "MST": "-0
 MONTHS = {m: i for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
 
 
+def _is_weather_com(url):
+    """True when the URL's host is weather.com or one of its subdomains."""
+    host = (urlparse(url or "").hostname or "").lower()
+    return host == "weather.com" or host.endswith(".weather.com")
+
+
 def stations():
     out = {}
     for line in (D / "kalshi_rules.jsonl").read_text().splitlines():
@@ -42,7 +49,7 @@ def stations():
             m = re.search(r"issuedby=([A-Z]{3})", s.get("url") or "")
             if m:
                 codes.add(m.group(1))
-        src = "The Weather Company" if "Weather Company" in txt or any("weather.com" in (s.get("url") or "") for s in r["settlement_sources"] or []) \
+        src = "The Weather Company" if "Weather Company" in txt or any(_is_weather_com(s.get("url")) for s in r["settlement_sources"] or []) \
             else ("NWS Daily Climate Report" if codes else None)
         for c in codes:
             e = out.setdefault(c, {"station": c, "kalshi_series": set(), "polymarket_cities": set(), "kalshi_sources": set()})
