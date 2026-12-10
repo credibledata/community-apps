@@ -1,0 +1,26 @@
+{
+  "name": "prediction-markets-tooling",
+  "private": true,
+  "type": "module",
+  "description": "Dev tooling for the prediction-markets package: the app build, the local Malloy runtime and the checks. Kept out of the published package by .credignore.",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch",
+    "serve": "bash tooling/serve.sh",
+    "restage": "bash tooling/restage.sh",
+    "queries": "node tooling/run_queries.mjs",
+    "check": "node tooling/app_checks.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/geist-mono": "5.2.5",
+    "@fontsource/geist-sans": "5.2.5",
+    "@malloydata/db-duckdb": "0.0.438",
+    "@malloydata/malloy": "0.0.438",
+    "@types/d3": "^7.4.3",
+    "d3": "^7.9.0",
+    "playwright-core": "1.64.1",
+    "preact": "^10.26.9",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

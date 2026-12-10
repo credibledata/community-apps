@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Write tables.malloy (prod: the community database) and tables.local.malloy (local Parquet) from the list of tables
+# the named queries read, kept in tooling/tables.txt, one name per line. A table listed with a key is one the daily
+# refresh appends to: prod reads it as snow_and_skiing.<name>; the rest as snow_and_skiing__<name>. Every listed table
+# must exist in data-local/tables: a missing one is an error, and neither file is touched (index.malloy reads every
+# table, so a dropped one would break the whole model).
+#
+# A keyed table holds versions: every row carries built_at (when the run that wrote it was built) and removed (true
+# on a row that says its key left the table), and is stored by its key plus built_at. Three sources read it:
+# <name>_versions (every row), <name>_newest (each key's newest version, removed ones included) and <name>_t (the
+# newest versions that are not removed, with the table's own columns only), so the pages read <name>_t as before.
+# Locally a keyed table is either one Parquet file as tooling/refresh.sh writes it, which has no version columns (the
+# twin gives every row built_at at 00:00 UTC of the day the file was written, as tooling/load_tables.sh stamps it, and
+# removed false), or a folder of Parquet files that carry them (a test store of appended versions).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="/opt/homebrew/bin:$PATH"
+prod="// The tables the published package reads, in Credible's community database: exactly the tables index.malloy reads.
+// The daily refresh appends versions to the keyed tables in the schema snow_and_skiing; each row carries built_at
+// and removed, and the pages read the newest version of each key that is not removed (<name>_t). The rest are
+// prefixed snow_and_skiing__. Local tooling reads tables.local.malloy in its place. Written by tooling/gen_tables.sh."
+local="// Local twin of tables.malloy: the same tables as Parquet in data-local/tables. Never publishes (.credignore).
+// Written by tooling/gen_tables.sh."
+missing=""
+# versions SOURCE_NAME KEY COLUMNS: the newest-version sources of a keyed table over <name>_versions
+versions() {
+  local t=$1 key=$2 cols=$3 on="" by="" k
+  for k in ${key//,/ }; do on="$on\`$k\` = newest.\`$k\` and "; by="$by, \`$k\`"; done
+  printf '%s\n' "source: ${t}_newest is ${t}_versions extend {
+  join_one: newest is ${t}_versions -> { group_by: ${by#, }; aggregate: built_at is max(built_at) }
+    on ${on}built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: ${t}_t is ${t}_newest -> { where: not removed; select: $cols }"
+}
+while read -r t key; do
+  if [ -f "data-local/tables/$t.parquet" ]; then loc="data-local/tables/$t.parquet"
+  elif [ -d "data-local/tables/$t" ]; then loc="data-local/tables/$t/*.parquet"
+  else missing="$missing $t"; continue; fi
+  if [ -z "$key" ]; then
+    prod="$prod
+source: ${t}_t is community.table('snow_and_skiing__${t}')"
+    local="$local
+source: ${t}_t is duckdb.table('$loc')"
+    continue
+  fi
+  names=$(duckdb -noheader -list -c "SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet('$loc', union_by_name=true))")
+  cols=$(echo "$names" | grep -vx -e built_at -e removed | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
+  if echo "$names" | grep -qx built_at; then
+    lv="source: ${t}_versions is duckdb.table('$loc')"
+  else
+    ref=data-local/tables/area_now.parquet; [ -f "$ref" ] || ref="data-local/tables/$t.parquet"
+    day=$(date -u -r "$ref" +%F)
+    lv="source: ${t}_versions is duckdb.table('$loc') extend { dimension: built_at is @$day 00:00:00, removed is false }"
+  fi
+  prod="$prod
+source: ${t}_versions is community.table('snow_and_skiing.${t}')
+$(versions "$t" "$key" "$cols")"
+  local="$local
+$lv
+$(versions "$t" "$key" "$cols")"
+done < <(grep -v '^#' tooling/tables.txt | sort -u)
+if [ -n "$missing" ]; then
+  echo "gen_tables: missing in data-local/tables:$missing; tables.malloy and tables.local.malloy left as they were" >&2
+  exit 1
+fi
+printf '%s\n' "$prod" > tables.malloy
+printf '%s\n' "$local" > tables.local.malloy

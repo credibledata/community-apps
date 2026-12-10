@@ -1,0 +1,5 @@
+{
+  "name": "prediction-markets",
+  "version": "0.0.1",
+  "description": "Prediction market prices from Kalshi, Polymarket and Manifold on the questions in the news, each beside how often past markets priced like it came true."
+}
