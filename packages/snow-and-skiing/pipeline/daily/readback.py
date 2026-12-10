@@ -2,12 +2,15 @@
 
 SNOWLINE_PUBLISHER is the Publisher's base URL and SNOWLINE_ENVIRONMENT its environment (defaults: the box's own
 Publisher, http://127.0.0.1:4000, environment box). A query that returns the row limit stops the run, since its
-rows may be cut short; query_parts splits a query's day-of-season range (PART_FROM, PART_TO) until no part does.
+rows may be cut short; query_parts asks for PART_DAYS days of season at a time (PART_FROM, PART_TO) and halves a part
+that still reaches the limit. A Publisher short of memory refuses a query with 503 until its memory falls again, a
+few seconds later on the agent computer: query waits and asks again, MEMORY_WAITS long at most.
 """
 from __future__ import annotations
 
 import json
 import os
+import time
 
 import pandas as pd
 import requests
@@ -16,6 +19,8 @@ BASE = os.environ.get("SNOWLINE_PUBLISHER", "http://127.0.0.1:4000").rstrip("/")
 ENV = os.environ.get("SNOWLINE_ENVIRONMENT", "box")
 PACKAGE = "snow-and-skiing"
 ROW_LIMIT = 100_000
+PART_DAYS = 25  # about 45,000 rows of this season's curves: a 100,000-row answer costs the Publisher the most memory
+MEMORY_WAITS = (10, 20, 30, 60, 60)  # seconds; the agent computer's Publisher looks at its memory every 5
 
 
 def _cell(c):
@@ -42,7 +47,12 @@ class AtLimit(RuntimeError):
 def query(name: str, givens: dict | None = None) -> pd.DataFrame:
     """Rows of one named query as a DataFrame, typed from the result schema."""
     url = f"{BASE}/api/v0/environments/{ENV}/packages/{PACKAGE}/models/index.malloy/query"
-    r = requests.post(url, json={"queryName": name, "givens": givens or {}}, timeout=900)
+    for wait in (*MEMORY_WAITS, None):
+        r = requests.post(url, json={"queryName": name, "givens": givens or {}}, timeout=900)
+        if wait is None or r.status_code != 503 or "memory pressure" not in r.text:
+            break
+        print(f"{name} {givens or ''}: the Publisher is short of memory; asking again in {wait}s", flush=True)
+        time.sleep(wait)
     if r.status_code != 200:
         raise RuntimeError(f"{name}: HTTP {r.status_code}: {r.text[:300]}")
     res = json.loads(r.json()["result"])
@@ -65,14 +75,19 @@ def query(name: str, givens: dict | None = None) -> pd.DataFrame:
     return df
 
 
-def query_parts(name: str, givens: dict, lo: int = 0, hi: int = 400) -> pd.DataFrame:
-    """Rows of a named query that takes PART_FROM and PART_TO (days of season), over lo to hi: the whole range when
-    it answers under the row limit, else each half the same way."""
+def _part(name: str, givens: dict, lo: int, hi: int) -> pd.DataFrame:
+    """Days lo to hi: the whole range when it answers under the row limit, else each half the same way."""
     try:
         return query(name, {**givens, "PART_FROM": lo, "PART_TO": hi})
     except AtLimit:
         if lo == hi:
             raise
         mid = (lo + hi) // 2
-        parts = [query_parts(name, givens, lo, mid), query_parts(name, givens, mid + 1, hi)]
+        parts = [_part(name, givens, lo, mid), _part(name, givens, mid + 1, hi)]
         return pd.concat([p for p in parts if len(p)] or parts[:1], ignore_index=True)
+
+
+def query_parts(name: str, givens: dict, lo: int = 0, hi: int = 400) -> pd.DataFrame:
+    """Rows of a named query that takes PART_FROM and PART_TO (days of season), over lo to hi, PART_DAYS at a time."""
+    parts = [_part(name, givens, a, min(a + PART_DAYS - 1, hi)) for a in range(lo, hi + 1, PART_DAYS)]
+    return pd.concat([p for p in parts if len(p)] or parts[:1], ignore_index=True)
