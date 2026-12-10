@@ -33,6 +33,37 @@ const known = {}
 let route = { view: 'overview', id: null, compare: [] }
 let scope = { ...S.DEFAULT_SCOPE }
 
+// ---- Mode: data-mode on <html> fixes light or dark, else the reader's system setting decides (styles.css).
+// ?mode= in the address overrides both, for a preview or a screenshot. ----
+{
+  const p = new URLSearchParams(location.search)
+  if (['light', 'dark'].includes(p.get('mode'))) document.documentElement.dataset.mode = p.get('mode')
+}
+// The host's mode. Credible, or Publisher's own viewer, shows the app in a frame and tells it which mode its reader
+// chose (publisher:color-scheme, on load and on every change). The frame follows it unless the address fixes one (?mode=),
+// and answers publisher:color-scheme-applied, so the host knows this app draws dark itself and stops holding its
+// frame light. It also asks once on start, in case the host spoke before the frame was listening.
+if (window.parent !== window) {
+  const fixed = ['light', 'dark'].includes(new URLSearchParams(location.search).get('mode'))
+  addEventListener('message', (e) => {
+    const d = e.data
+    if (e.source !== window.parent || !d || d.type !== 'publisher:color-scheme' || !['light', 'dark'].includes(d.mode)) return
+    if (!fixed && document.documentElement.dataset.mode !== d.mode) document.documentElement.dataset.mode = d.mode // the same mode again redraws nothing
+    e.source.postMessage({ type: 'publisher:color-scheme-applied', mode: fixed ? document.documentElement.dataset.mode : d.mode }, e.origin === 'null' ? '*' : e.origin)
+  })
+  // The request carries nothing; it goes to the host's own origin where the browser says it, else to any.
+  window.parent.postMessage({ type: 'publisher:color-scheme-request' }, location.ancestorOrigins?.[0] || '*')
+}
+/** Charts read their colours when they draw, so a new mode draws every loaded card again, in place. */
+function recolour() {
+  for (const c of document.querySelectorAll('#main article.card')) if (c.__loaded && c.__spec) c.__update?.(c.__spec)
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolour)
+new MutationObserver(recolour).observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] })
+/** A sentence that names light or dark marks, written for each mode: say(dark) -> text. Both are in the page and
+ * styles.css shows the one for the mode drawn, since a ramp runs the other way on a dark page. */
+const byMode = (say) => [h('span', { class: 'in-light', text: say(false) }), h('span', { class: 'in-dark', text: say(true) })]
+
 // ---- Queries: one request per distinct text, at most four in flight ----
 
 const cache = new Map()
@@ -150,7 +181,7 @@ function tile(spec) {
   let current = spec
   const body = h('div', { class: 'card__body' }, h('div', { class: 'state state--loading', text: 'Loading' }))
   const found = h('p', { class: 'card__finding' })
-  const methodEl = h('p', { class: 'card__method', text: spec.method || '' })
+  const methodEl = h('p', { class: 'card__method' }, spec.method || '')
   let results = []
   const details = h('details', {}, h('summary', {}, h('span', { class: 'when-closed', text: 'Show the working' }), h('span', { class: 'when-open', text: 'Hide the working' })))
   details.addEventListener('toggle', () => {
@@ -227,12 +258,12 @@ function tile(spec) {
   card.__respec = (next) => {
     current = next
     card.__spec = next
-    if (next.method) methodEl.textContent = next.method
+    if (next.method) methodEl.replaceChildren(...[next.method].flat())
   }
   card.__update = (next) => {
     current = next
     card.__spec = next
-    if (next.method) methodEl.textContent = next.method
+    if (next.method) methodEl.replaceChildren(...[next.method].flat())
     details.open = false
     return run(true)
   }
@@ -827,7 +858,7 @@ function explore() {
           const top = rows.reduce((b, r) => (r.ev_count > b.ev_count ? r : b), rows[0])
           return ['The busiest day was ', { b: dateLabel(top.registration_date) }, `, with ${C.fmt(top.ev_count)} EVs registered.`]
         },
-        method: 'Ignores the month and period filters, so the whole calendar stays in view. The date is when the registration took effect. Registrations recorded on weekends and holidays are few, so those squares are pale.',
+        method: byMode((dark) => `Ignores the month and period filters, so the whole calendar stays in view. The date is when the registration took effect. Registrations recorded on weekends and holidays are few, so those squares are ${dark ? 'dark' : 'pale'}.`),
       })),
     section('Where', 'Which counties register the most EVs, and where the share fell most.',
       tile({

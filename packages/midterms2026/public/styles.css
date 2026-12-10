@@ -2,6 +2,7 @@
    Blue means Democratic and red means Republican, everywhere, and nothing else. Neutrals are
    warm paper greys so the party colours carry all the signal. Charts read these at runtime. */
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --paper: #f7f5f1;
   --sunken: #efece6;
@@ -19,6 +20,59 @@
   --tossup: #ece5d8;
   --no-race: #ebe8e2;
   --accent: #e8a317; /* highlight / selection, never a party */
+  --accent-ink: #9a6a00; /* the accent as text */
+  --on-accent: #1d1b18;
+  --on-ink: #fff; /* text on an --ink fill */
+  --on-mark: #fff; /* labels on a party or series fill */
+  --hairline: rgba(29, 27, 24, 0.09);
+  --scrim: rgba(29, 27, 24, 0.35);
+  --chip-bg: rgba(255, 255, 255, 0.55);
+  --chip-border: rgba(29, 27, 24, 0.14);
+
+  /* Probability ramp, P(D) = 0, .05, .25, .4, .5, .6, .75, .95, 1 (format.js), and no data. */
+  --ramp-0: #b2182b;
+  --ramp-1: #c83438;
+  --ramp-2: #e8766c;
+  --ramp-3: #f5b7a8;
+  --ramp-4: #ece5d8;
+  --ramp-5: #acc8ec;
+  --ramp-6: #689bde;
+  --ramp-7: #2460ba;
+  --ramp-8: #144296;
+  --ramp-none: #dedad3;
+
+  /* The count (results.html): ahead but not called, nothing counted, and neither party. */
+  --lead-dem: #9dbbe6;
+  --lead-rep: #eda5a7;
+  --lead-other: #cfc9c0;
+  --called-other: #6f6a63;
+  --no-votes: #e7e1d6;
+  --uncalled: #d9d3c9;
+  --uncalled-ink: #5d574f;
+  --mark-grey: #b9b2a6; /* bars that belong to neither party */
+  --mark-other: #8a837a;
+
+  /* The four inputs of the blend, kept off blue and red. */
+  --c-fundamentals: #5b554c;
+  --c-polls: #8a6fbf;
+  --c-expert: #b8a46a;
+  --c-market: #3e8f84;
+
+  /* Tooltips are dark in both modes. */
+  --tip-bg: #1d1b18;
+  --tip-text: #f6f2ea;
+  --tip-muted: #b9b2a6;
+  --tip-rule: rgba(255, 255, 255, 0.2);
+  --tip-dem: #8fb4ee;
+  --tip-rep: #f1a1a3;
+
+  --code-bg: #fff;
+  --code-border: #efece6;
+  --code-text: #3b3833;
+  --code-kw: #7d5a86;
+  --code-str: #55784a;
+  --code-num: #94682a;
+  --code-comment: #a8a196;
 
   --font-ui: "Inter", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
   --font-display: "Inter Tight", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
@@ -52,11 +106,161 @@
   --glass-bg: rgba(255, 255, 255, 0.62);
   --glass-bg-hover: rgba(255, 255, 255, 0.8);
   --glass-border: rgba(255, 255, 255, 0.55);
+  --glass-highlight: rgba(255, 255, 255, 0.75);
+  --glass-solid: rgba(255, 255, 255, 0.97);
   --glass-blur: blur(28px) saturate(180%);
   --glass-shadow:
     0 1px 0 rgba(255, 255, 255, 0.6) inset,
     0 0 0 0.5px rgba(29, 27, 24, 0.08),
     0 18px 50px rgba(29, 27, 24, 0.16);
+}
+
+/* Dark. data-mode on <html> fixes the mode (viewport.js sets it from the host or ?mode=); with no
+   attribute the reader's system setting decides, so the same tokens follow in the media query.
+   The ground is the ink's own warm near-black, and the party colours are lifted to read on it. */
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #171512;
+  --paper: #201d19;
+  --sunken: #2a2722;
+  --border: #35312b;
+  --border-strong: #514b42;
+  --ink: #f4f0e9;
+  --text: #d6d0c6;
+  --muted: #a29b90;
+  --soft: #7d766b;
+
+  --dem: #4c8df0;
+  --dem-soft: #1c2a44;
+  --rep: #e8494e;
+  --rep-soft: #40201f;
+  --tossup: #544e44;
+  --no-race: #3a362f;
+  --accent-ink: #e8a317;
+  --on-ink: #171512;
+  --hairline: rgba(255, 255, 255, 0.1);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --chip-bg: rgba(255, 255, 255, 0.06);
+  --chip-border: rgba(255, 255, 255, 0.18);
+
+  --ramp-0: #f03e44;
+  --ramp-1: #e8494e;
+  --ramp-2: #b83f44;
+  --ramp-3: #8a3538;
+  --ramp-4: #544e44;
+  --ramp-5: #34549c;
+  --ramp-6: #3a6cc6;
+  --ramp-7: #4c8df0;
+  --ramp-8: #3e84fa;
+  --ramp-none: #3a362f;
+
+  --lead-dem: #2f4a78;
+  --lead-rep: #7a3638;
+  --lead-other: #57524a;
+  --called-other: #8a847a;
+  --no-votes: #3a362f;
+  --uncalled: #4a453d;
+  --uncalled-ink: #c9c2b6;
+  --mark-grey: #6b655c;
+
+  --c-fundamentals: #7d766b;
+  --c-polls: #9a80d0;
+  --c-expert: #ad9238;
+  --c-market: #35a39a;
+
+  --tip-bg: #2e2a25;
+
+  --code-bg: #1c1a16;
+  --code-border: #35312b;
+  --code-text: #d6d0c6;
+  --code-kw: #c49fd0;
+  --code-str: #9cc08d;
+  --code-num: #d9a85e;
+  --code-comment: #7d766b;
+
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --glass-bg: rgba(38, 35, 30, 0.68);
+  --glass-bg-hover: rgba(38, 35, 30, 0.85);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-highlight: rgba(255, 255, 255, 0.08);
+  --glass-solid: rgba(38, 35, 30, 0.97);
+  --glass-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 0 0 0.5px rgba(0, 0, 0, 0.4),
+    0 18px 50px rgba(0, 0, 0, 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) {
+    color-scheme: dark;
+    --bg: #171512;
+    --paper: #201d19;
+    --sunken: #2a2722;
+    --border: #35312b;
+    --border-strong: #514b42;
+    --ink: #f4f0e9;
+    --text: #d6d0c6;
+    --muted: #a29b90;
+    --soft: #7d766b;
+
+    --dem: #4c8df0;
+    --dem-soft: #1c2a44;
+    --rep: #e8494e;
+    --rep-soft: #40201f;
+    --tossup: #544e44;
+    --no-race: #3a362f;
+    --accent-ink: #e8a317;
+    --on-ink: #171512;
+    --hairline: rgba(255, 255, 255, 0.1);
+    --scrim: rgba(0, 0, 0, 0.6);
+    --chip-bg: rgba(255, 255, 255, 0.06);
+    --chip-border: rgba(255, 255, 255, 0.18);
+
+    --ramp-0: #f03e44;
+    --ramp-1: #e8494e;
+    --ramp-2: #b83f44;
+    --ramp-3: #8a3538;
+    --ramp-4: #544e44;
+    --ramp-5: #34549c;
+    --ramp-6: #3a6cc6;
+    --ramp-7: #4c8df0;
+    --ramp-8: #3e84fa;
+    --ramp-none: #3a362f;
+
+    --lead-dem: #2f4a78;
+    --lead-rep: #7a3638;
+    --lead-other: #57524a;
+    --called-other: #8a847a;
+    --no-votes: #3a362f;
+    --uncalled: #4a453d;
+    --uncalled-ink: #c9c2b6;
+    --mark-grey: #6b655c;
+
+    --c-fundamentals: #7d766b;
+    --c-polls: #9a80d0;
+    --c-expert: #ad9238;
+    --c-market: #35a39a;
+
+    --tip-bg: #2e2a25;
+
+    --code-bg: #1c1a16;
+    --code-border: #35312b;
+    --code-text: #d6d0c6;
+    --code-kw: #c49fd0;
+    --code-str: #9cc08d;
+    --code-num: #d9a85e;
+    --code-comment: #7d766b;
+
+    --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --glass-bg: rgba(38, 35, 30, 0.68);
+    --glass-bg-hover: rgba(38, 35, 30, 0.85);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --glass-highlight: rgba(255, 255, 255, 0.08);
+    --glass-solid: rgba(38, 35, 30, 0.97);
+    --glass-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.06) inset,
+      0 0 0 0.5px rgba(0, 0, 0, 0.4),
+      0 18px 50px rgba(0, 0, 0, 0.5);
+  }
 }
 
 * {
@@ -249,7 +453,7 @@ button {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 .levers-inner {
   padding: var(--sp-4);
@@ -275,7 +479,7 @@ button {
   width: 100%;
   padding: var(--sp-2) 0 0;
   border: 0;
-  border-top: 1px solid rgba(29, 27, 24, 0.09);
+  border-top: 1px solid var(--hairline);
   background: none;
   color: var(--ink);
   font: 700 var(--fs-sm) / 1.4 var(--font-ui);
@@ -293,7 +497,7 @@ button {
   margin-left: auto;
   font-weight: 600;
   font-size: var(--fs-xs);
-  color: #9a6a00;
+  color: var(--accent-ink);
 }
 .levers-toggle svg {
   flex: none;
@@ -324,7 +528,7 @@ button {
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .levers {
-    background: rgba(255, 255, 255, 0.97);
+    background: var(--glass-solid);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -364,8 +568,8 @@ button {
   margin-bottom: var(--sp-3);
 }
 .chip {
-  border: 1px solid rgba(29, 27, 24, 0.14);
-  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
   border-radius: 999px;
   padding: 3px 10px;
   font-size: var(--fs-sm);
@@ -376,11 +580,11 @@ button {
 .chip[aria-pressed="true"] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .lever {
   padding: var(--sp-3) 0;
-  border-top: 1px solid rgba(29, 27, 24, 0.09);
+  border-top: 1px solid var(--hairline);
 }
 .lever-top {
   display: flex;
@@ -399,7 +603,7 @@ button {
   white-space: nowrap;
 }
 .lever output.changed {
-  color: #9a6a00;
+  color: var(--accent-ink);
 }
 .lever p {
   margin: 2px 0 6px;
@@ -606,7 +810,7 @@ svg {
   overflow: visible;
 }
 .usmap .state {
-  stroke: #fff;
+  stroke: var(--bg);
   stroke-width: 0.6;
   transition: opacity var(--dur);
 }
@@ -625,7 +829,7 @@ svg {
 }
 .usmap .borders {
   fill: none;
-  stroke: #fff;
+  stroke: var(--bg);
   stroke-width: 0.8;
   pointer-events: none;
 }
@@ -739,8 +943,8 @@ rect.cell.selected {
   top: 0;
   z-index: 100;
   pointer-events: none;
-  background: var(--ink);
-  color: #f6f2ea;
+  background: var(--tip-bg);
+  color: var(--tip-text);
   font-size: var(--fs-sm);
   line-height: 1.4;
   padding: 7px 10px;
@@ -749,7 +953,7 @@ rect.cell.selected {
   box-shadow: var(--shadow-pop);
 }
 .tooltip .muted {
-  color: #b9b2a6;
+  color: var(--tip-muted);
 }
 
 /* ---- Environment formula -------------------------------------------------------------- */
@@ -774,10 +978,10 @@ rect.cell.selected {
 }
 .env-formula .term.result {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .env-formula .term.result b {
-  color: #fff;
+  color: var(--on-ink);
 }
 .env-formula .op {
   color: var(--muted);
@@ -798,7 +1002,7 @@ rect.cell.selected {
   justify-content: center;
   padding: 0 7px;
   min-width: 0;
-  color: #fff;
+  color: var(--on-mark);
   font-size: 10.5px;
   line-height: 1.15;
   white-space: nowrap;
@@ -808,16 +1012,16 @@ rect.cell.selected {
   font-size: 12px;
 }
 .blend-seg.fundamentals {
-  background: #5b554c;
+  background: var(--c-fundamentals);
 }
 .blend-seg.polls {
-  background: #8a6fbf;
+  background: var(--c-polls);
 }
 .blend-seg.expert {
-  background: #b8a46a;
+  background: var(--c-expert);
 }
 .blend-seg.market {
-  background: #3e8f84;
+  background: var(--c-market);
 }
 .mix-row {
   display: grid;
@@ -863,6 +1067,7 @@ rect.cell.selected {
   padding: 5px 9px;
   font: inherit;
   width: 220px;
+  background: var(--bg);
 }
 .check {
   font-size: var(--fs-sm);
@@ -1026,7 +1231,7 @@ td.name .clamp {
   font-size: var(--fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #9a6a00;
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
@@ -1090,7 +1295,7 @@ td.name .clamp {
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgba(29, 27, 24, 0.35);
+  background: var(--scrim);
   z-index: 40;
 }
 .drawer {
@@ -1169,7 +1374,7 @@ td.name .clamp {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: #fff;
+  background: var(--bg);
   box-shadow: 0 0 0 1px var(--ink);
 }
 .d-odds-labels {
@@ -1334,18 +1539,18 @@ table.results td {
   white-space: nowrap;
 }
 
-/* ---- Malloy code block (read-only, light) ----------------------------------------------
+/* ---- Malloy code block (read-only) -----------------------------------------------------
    Low-contrast syntax colours, kept off blue and red, which mean parties everywhere else. */
 .code-block {
   margin: 0;
   padding: var(--sp-4) var(--sp-5);
   max-height: 420px;
   overflow: auto;
-  background: #fff;
-  border: 1px solid #efece6;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
   border-radius: var(--radius);
   font: 12.5px / 1.7 var(--font-mono);
-  color: #3b3833;
+  color: var(--code-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1357,21 +1562,21 @@ table.results td {
 }
 .t-kw,
 .t-op {
-  color: #7d5a86;
+  color: var(--code-kw);
 }
 .t-def {
   color: var(--ink);
   font-weight: 600;
 }
 .t-str {
-  color: #55784a;
+  color: var(--code-str);
 }
 .t-num {
-  color: #94682a;
+  color: var(--code-num);
 }
 .t-comment,
 .t-note {
-  color: #a8a196;
+  color: var(--code-comment);
 }
 
 /* ---- Election night (results.html) ---------------------------------------------------- */
@@ -1400,7 +1605,7 @@ table.results td {
 }
 .results-banner:hover {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .results-page .top-odds {
   font-size: var(--fs-xl);
@@ -1463,7 +1668,7 @@ table tr.now td {
   padding: 0 5px;
   border-radius: 3px;
   background: var(--accent);
-  color: var(--ink);
+  color: var(--on-accent);
   font-size: 10px;
   font-weight: 800;
   text-transform: uppercase;
@@ -1492,7 +1697,7 @@ table tr.now td {
 }
 .tooltip hr {
   border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  border-top: 1px solid var(--tip-rule);
   margin: 6px 0;
 }
 details.query {

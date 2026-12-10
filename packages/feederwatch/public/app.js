@@ -18,6 +18,28 @@ let epoch = 0;
 
 const main = document.getElementById("main");
 
+// ---------------------------------------------------------------- light or dark
+// data-mode on <html> fixes the mode; with none, the reader's system setting decides (styles.css).
+// ?mode=light or ?mode=dark in the address fixes it. In a frame, the host (Credible, or Publisher's
+// own viewer) says which mode its reader chose (publisher:color-scheme, on load and on every change):
+// the app follows unless the address fixed one, and answers publisher:color-scheme-applied, so the
+// host knows the app draws that mode itself. It asks once on start, in case the host spoke first.
+{
+  const root = document.documentElement;
+  const asked = new URLSearchParams(location.search).get("mode");
+  const fixed = asked === "light" || asked === "dark";
+  if (fixed) root.dataset.mode = asked;
+  if (window.parent !== window) {
+    window.addEventListener("message", (e) => {
+      const d = e.data;
+      if (e.source !== window.parent || d?.type !== "publisher:color-scheme" || (d.mode !== "light" && d.mode !== "dark")) return;
+      if (!fixed && root.dataset.mode !== d.mode) root.dataset.mode = d.mode;
+      e.source.postMessage({ type: "publisher:color-scheme-applied", mode: root.dataset.mode }, e.origin === "null" ? "*" : e.origin);
+    });
+    window.parent.postMessage({ type: "publisher:color-scheme-request" }, location.ancestorOrigins?.[0] || "*");
+  }
+}
+
 // ---------------------------------------------------------------- tiny DOM helper
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -270,7 +292,7 @@ function pageBirds() {
     h("h1", { class: "title", text: "Feeder birds" }), lede, hero);
 
   // hero + lede: participation per season, the species count, the top bird
-  Promise.all([cached(Q.seasons(state.scope)), cached(Q.ranking(state.scope))]).then(([seasons, ranking]) => {
+  hero.reload = () => Promise.all([cached(Q.seasons(state.scope)), cached(Q.ranking(state.scope))]).then(([seasons, ranking]) => {
     const my = seasons; const s = state.scope;
     const inRange = my.filter((r) => r.season >= s.from && r.season <= s.to);
     const last = my.find((r) => r.season === s.to);
@@ -299,6 +321,7 @@ function pageBirds() {
         h("p", { class: "mid", text: F.num(full.length) }),
         h("p", { class: "note", text: `plus ${F.num(ranking.length - full.length)} slashes, hybrids and “sp.” reports` })));
   }).catch((err) => { lede.textContent = `Could not load the summary: ${err.message}`; });
+  hero.reload();
 
   // ranked table + participation map
   const tableTile = tile({
@@ -461,7 +484,7 @@ function pageSpecies() {
       sp.category === "species" ? h("a", { class: "btn", href: links.allAboutBirds, target: "_blank", rel: "noopener", text: "All About Birds ↗" }) : null),
     hero);
 
-  Promise.all([cached(Q.summary(code, state.scope)), cached(Q.speciesHistory(code, state.scope)), cached(Q.trend(code, state.scope)), cached(Q.ranking(state.scope))])
+  hero.reload = () => Promise.all([cached(Q.summary(code, state.scope)), cached(Q.speciesHistory(code, state.scope)), cached(Q.trend(code, state.scope)), cached(Q.ranking(state.scope))])
     .then(([[sum], [hist], trend, ranking]) => {
       if (!sum || !sum.site_count) { hero.replaceChildren(h("div", { class: "hero__cell" }, h("p", { class: "note", text: "No count sites in this scope." }))); return; }
       const full = ranking.filter((r) => r.category === "species");
@@ -486,6 +509,7 @@ function pageSpecies() {
           h("p", { class: "mid", text: rank >= 0 ? `#${rank + 1}` : "—" }),
           h("p", { class: "note", text: rank >= 0 ? `of ${F.num(full.length)} species in scope` : "not reported in scope" })));
     }).catch((err) => hero.replaceChildren(h("div", { class: "hero__cell" }, h("p", { class: "note", text: `Could not load: ${err.message}` }))));
+  hero.reload();
 
   // FeederWatch-style regional trend
   const regionTile = tile({
@@ -667,8 +691,8 @@ function pageSpecies() {
 // ================================================================= PAGE: compare
 function pageCompare() {
   const codes = state.compare.filter((c) => lookups.species.has(c));
-  const palette = ["--c1", "--c2", "--c3", "--c4"].map(tokenColor);
-  const colorOf = (c) => palette[codes.indexOf(c)];
+  const palette = ["--c1", "--c2", "--c3", "--c4"];
+  const colorOf = (c) => tokenColor(palette[codes.indexOf(c)]);
   const picker = h("select", { "aria-label": "Add a species" }, option("", codes.length >= 4 ? "Remove one to add another" : "+ Add a species…", true),
     ...lookups.speciesList.filter((s) => s.category === "species" && !codes.includes(s.species_code)).sort((a, b) => b.n_records - a.n_records).slice(0, 300)
       .map((s) => option(s.species_code, s.common_name, false)));
@@ -678,7 +702,7 @@ function pageCompare() {
     h("h1", { class: "title", text: "Compare birds" }),
     h("p", { class: "lede", text: `Up to four species side by side, with identical definitions, in ${scopeNoSeason()}. Add birds from the ranked list with +, from a species page, or here.` }),
     h("div", { class: "compare-legend" },
-      ...codes.map((c) => h("button", { class: "chip", type: "button", style: { background: colorOf(c) }, onclick: () => { toggleCompare(c); render({}); } },
+      ...codes.map((c) => h("button", { class: "chip", type: "button", style: { background: `var(${palette[codes.indexOf(c)]})` }, onclick: () => { toggleCompare(c); render({}); } },
         speciesName(c), h("span", { "aria-hidden": "true", text: "×" }))),
       h("div", { class: "table-tools", style: { margin: 0 } }, picker)));
   if (!codes.length) {
@@ -904,6 +928,15 @@ window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => document.querySelectorAll(".tile[data-loaded]").forEach((t) => t.reload?.()), 250);
 });
+
+// Charts read colour tokens when they draw, so a new mode (data-mode, or the system setting when
+// none is set) draws the hero and every loaded tile again, from the cached results.
+function recolour() {
+  hideTipSafe();
+  document.querySelectorAll(".hero, .tile[data-loaded]").forEach((el) => el.reload?.());
+}
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", recolour);
+new MutationObserver(recolour).observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode"] });
 
 // ---------------------------------------------------------------- boot
 async function boot() {

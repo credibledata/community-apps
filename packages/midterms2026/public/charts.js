@@ -2,8 +2,8 @@
 // plain data, sizes itself to the container's width, and wires its own tooltip and clicks.
 // Colours come from format.js (probability ramp) and the CSS tokens in styles.css.
 
-import { fmtDate, fmtMargin, fmtPct, probColor } from './format.js'
-import { visibleBand } from './viewport.js'
+import { fmtDate, fmtMargin, fmtPct, probColor, probInk, setRamp } from './format.js'
+import { onColorScheme, visibleBand } from './viewport.js'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -42,6 +42,21 @@ function frame(container, height, { minWidth = 280 } = {}) {
 
 const css = (name) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+
+// The probability ramp is the --ramp-* tokens, read again whenever the page turns light or dark.
+function readRamp() {
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  if (css('--ramp-0')) {
+    setRamp({
+      colors: Array.from({ length: 9 }, (_, i) => rgb(css(`--ramp-${i}`))),
+      none: css('--ramp-none'),
+      inkEnd: css('--on-mark'),
+      inkMid: css('--ink'),
+    })
+  }
+}
+readRamp()
+onColorScheme(readRamp)
 
 // ---- Tooltip -------------------------------------------------------------------------------
 let tipEl = null
@@ -109,6 +124,7 @@ export function usMap(container, geo, { fill, title, onClick, selected, label })
     role: 'img',
   })
   const muted = css('--no-race') || '#e7e3dc'
+  const ink = css('--ink')
   const g = s('g')
   for (const [abbr, st] of Object.entries(geo.states)) {
     const f = fill(abbr)
@@ -142,7 +158,7 @@ export function usMap(container, geo, { fill, title, onClick, selected, label })
     labels.append(
       s(
         'text',
-        { x: st.cx, y: st.cy + 4, class: 'map-label', fill: label?.(abbr) || '#1d1b18' },
+        { x: st.cx, y: st.cy + 4, class: 'map-label', fill: label?.(abbr) || ink },
         abbr
       )
     )
@@ -172,7 +188,7 @@ export function usMap(container, geo, { fill, title, onClick, selected, label })
       }),
       s(
         'text',
-        { x: x + 17, y: y + 13, class: 'map-label small', fill: f !== null ? label?.(abbr) || '#1d1b18' : '#8a837a' },
+        { x: x + 17, y: y + 13, class: 'map-label small', fill: f !== null ? label?.(abbr) || ink : css('--mark-other') },
         abbr
       )
     )
@@ -188,6 +204,7 @@ export function balanceBar(container, { segments, total, threshold, thresholdLab
   const h = 58
   const { svg, width } = frame(container, h)
   const x = linear([0, total], [0, width])
+  const onMark = css('--on-mark')
   let acc = 0
   for (const seg of segments) {
     if (seg.value <= 0) {
@@ -209,7 +226,7 @@ export function balanceBar(container, { segments, total, threshold, thresholdLab
       svg.append(
         s(
           'text',
-          { x: x(acc) + w / 2, y: 35, class: 'bar-label', fill: seg.ink || '#fff' },
+          { x: x(acc) + w / 2, y: 35, class: 'bar-label', fill: seg.ink || onMark },
           Math.round(seg.value)
         )
       )
@@ -243,6 +260,7 @@ export function seatHistogram(container, { hist, threshold, current, label = 'De
   const bw = Math.max(1, x(1) - x(0) - (hi - lo > 80 ? 0 : 1))
   const blue = css('--dem') || '#2460ba'
   const red = css('--rep') || '#c8343a'
+  const grey = css('--mark-grey')
   const ruledOut = (v) => possible && (v < possible[0] || v > possible[1])
   if (possible) {
     for (const [a, b] of [[lo - 0.5, possible[0] - 0.5], [possible[1] + 0.5, hi + 0.5]]) {
@@ -262,7 +280,7 @@ export function seatHistogram(container, { hist, threshold, current, label = 'De
         y: y(p),
         width: bw,
         height: h - m.b - y(p),
-        fill: ruledOut(v) ? '#b9b2a6' : v >= threshold ? blue : red,
+        fill: ruledOut(v) ? grey : v >= threshold ? blue : red,
         opacity: ruledOut(v) ? 0.5 : 0.88,
         ...hover(`<b>${v} ${label}</b><br>${fmtPct(p, 1)} of simulations${ruledOut(v) ? '<br><span class="muted">Ruled out by the races called so far</span>' : ''}`),
       })
@@ -322,7 +340,7 @@ export function snake(container, { items, startD, threshold, onClick, selected, 
     )
     if (cw > 22 && rows === 1) {
       svg.append(
-        s('text', { x: xx + cw / 2, y: yy + rowH / 2 + 4, class: 'cell-label', fill: it.ink ?? (it.p > 0.8 || it.p < 0.2 ? '#fff' : '#1d1b18') }, it.short)
+        s('text', { x: xx + cw / 2, y: yy + rowH / 2 + 4, class: 'cell-label', fill: it.ink ?? probInk(it.p) }, it.short)
       )
     }
   })
@@ -552,6 +570,7 @@ export function marginHistogram(container, { hist, min, p10, p90, mean }) {
   const y = linear([0, maxV * 1.1], [h - m.b, m.t])
   const blue = css('--dem') || '#2460ba'
   const red = css('--rep') || '#c8343a'
+  const grey = css('--mark-grey')
   hist.forEach((c, i) => {
     const v = min + i
     const p = c / total
@@ -564,7 +583,7 @@ export function marginHistogram(container, { hist, min, p10, p90, mean }) {
         y: y(p),
         width: Math.max(1, x(1) - x(0) - 1),
         height: h - m.b - y(p),
-        fill: v > 0 ? blue : v < 0 ? red : '#b9b2a6',
+        fill: v > 0 ? blue : v < 0 ? red : grey,
         opacity: v >= p10 && v <= p90 ? 0.95 : 0.45,
         ...hover(`<b>${v === min ? '≤ ' : v === min + n - 1 ? '≥ ' : ''}${fmtMargin(v, 0)}</b><br>${fmtPct(p, 1)} of simulations`),
       })
@@ -636,6 +655,7 @@ export function scatter(container, { points, xLabel, yLabel, height = 300, diag 
   if (diag) {
     svg.append(s('line', { x1: x(0), y1: y(0), x2: x(1), y2: y(1), class: 'ref' }))
   }
+  const ground = css('--bg')
   svg.append(
     s('text', { x: (m.l + width - m.r) / 2, y: h - 4, class: 'axis-title', 'text-anchor': 'middle' }, xLabel),
     s('text', { x: 12, y: (m.t + h - m.b) / 2, class: 'axis-title', 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + h - m.b) / 2})` }, yLabel)
@@ -647,7 +667,7 @@ export function scatter(container, { points, xLabel, yLabel, height = 300, diag 
         cy: y(p.y),
         r: p.r ?? 6,
         fill: p.color ?? probColor(p.x),
-        stroke: '#fff',
+        stroke: ground,
         'stroke-width': 1.5,
         class: p.onClick ? 'clickable' : null,
         ...hover(p.tip),
@@ -672,6 +692,7 @@ export function marginScatter(container, { points, xLabel, yLabel, height = 340,
   const x = linear([-ext, ext], [m.l, width - m.r])
   const y = linear([-ext, ext], [h - m.b, m.t])
   const clip = (v) => Math.max(-ext, Math.min(ext, v))
+  const ground = css('--bg')
   for (const t of niceTicks(-ext, ext, 6)) {
     svg.append(
       s('line', { x1: x(t), x2: x(t), y1: m.t, y2: h - m.b, class: t === 0 ? 'axis' : 'gridline' }),
@@ -701,7 +722,7 @@ export function marginScatter(container, { points, xLabel, yLabel, height = 340,
         r: p.r ?? 5,
         fill: p.color,
         opacity: p.opacity ?? 0.85,
-        stroke: '#fff',
+        stroke: ground,
         'stroke-width': 1,
         class: p.onClick ? 'clickable' : null,
         ...hover(p.tip),
