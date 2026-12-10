@@ -1,0 +1,106 @@
+// The page tables the app reads (design/tables-app.md), one source each with what a reader needs to know about its
+// numbers. The score step builds the tables already filtered and aggregated, so the model adds names and docs, not
+// computation: every page query is a small select over one of these.
+import "../tables.malloy"
+
+#(doc) The time each venue's data runs through, and its market counts. The app's "today" is the newest of these.
+source: pm_meta is pm_meta_t
+
+#(doc) Every source the app uses: what it gives, its terms quoted, and whether permission is needed under its stated licence or has been asked.
+source: pm_credits is pm_credits_t
+
+#(doc) The open questions in the news, one row per question, venue and outcome, each price beside its track record.
+source: pm_board is pm_app_board_t extend {
+  #(doc) The latest price, 0 to 1 (cents on the dollar), on the scoring basis: bid/ask midpoint or 24-hour VWAP.
+  dimension: price is price_now
+  #(doc) Of past markets in the same category, at the same distance from close, priced in the same 10-cent bin: the share that came true.
+  dimension: record_yes_rate is rec_yes_rate
+}
+
+#(doc) The last 30 days of daily prices for every market on the board and in the movers list.
+source: pm_spark is pm_app_spark_t
+
+#(doc) The 20 largest seven-day price moves among open markets with at least $10,000 traded in the week.
+source: pm_movers is pm_app_movers_t
+
+#(doc) The tracked questions a reader can open, one row each.
+source: pm_questions is pm_app_questions_t
+
+#(doc) Every venue's market for a tracked question: price, rules, money and track record.
+source: pm_q_markets is pm_app_q_markets_t
+
+#(doc) Daily prices for each tracked question, venue and outcome.
+source: pm_q_path is pm_app_q_path_t
+
+#(doc) Daily news article counts (GDELT) and Wikipedia page views for each tracked question.
+source: pm_q_news is pm_app_q_news_t
+
+#(doc) Calibration: of scored markets priced in each 10-cent bin, how many came true, by venue, category and horizon.
+source: pm_calibration is pm_app_calibration_t
+
+#(doc) Brier score, skill against the base rate and calibration slope, by venue, category and horizon.
+source: pm_skill is pm_app_skill_t
+
+#(doc) Forecast quality by how much money was traded before the horizon, 7 days before close.
+source: pm_money is pm_app_money_t
+
+#(doc) The return per dollar of buying Yes at each price and holding to settlement, before and after fees.
+source: pm_longshot is pm_app_longshot_t
+
+#(doc) Brier score for the same markets under each scoring choice.
+source: pm_scoring is pm_app_scoring_t
+
+#(doc) The 2026 midterms: how often the market favourite won, by the final margin of the race.
+source: pm_mid_margin is pm_app_mid_margin_t
+
+#(doc) The next FOMC meeting: each outcome's price by day and venue.
+source: pm_fed_next is pm_app_fed_next_t
+
+#(doc) Past FOMC meetings: the price, the day before and earlier, on the decision that was made.
+source: pm_fed_past is pm_app_fed_past_t
+
+#(doc) CPI and payrolls bracket markets the day before each release, with the first print.
+source: pm_macro is pm_app_macro_t
+
+#(doc) Monthly volume by venue and category, taker side only, as notional ($1 a contract) and premium paid.
+source: pm_volume_month is pm_app_volume_month_t extend {
+  measure:
+    #(doc) Contracts traded counted at $1 each.
+    notional_usd is notional.sum()
+    #(doc) Dollars paid for the contracts traded.
+    premium_usd is premium.sum()
+    #(doc) Premium paid, less trades flagged as wash trading (Polymarket only).
+    premium_ex_wash_usd is premium_ex_wash.sum()
+    #(doc) Rows from the stub tables (sample data).
+    sample_rows is count() { where: is_sample }
+}
+
+#(doc) Share of premium, notional and open interest by category group, the last 30 days.
+source: pm_money_vs_trading is pm_app_money_vs_trading_t
+
+#(doc) Kalshi combos: the combo's price against the product of its legs' prices at the same minute.
+source: pm_parlays is pm_app_parlays_t
+
+#(doc) The price gap between Kalshi and Polymarket on contracts hand-checked as the same.
+source: pm_two_prices is pm_app_two_prices_t
+
+#(doc) Matched contracts the two venues settled differently.
+source: pm_settle_diff is pm_app_settle_diff_t
+
+#(doc) Dated events marked on the charts: court rulings, regulator actions, venue changes.
+source: pm_dates is pm_app_dates_t
+
+#(doc) Markets with the largest share of their trading after the answer was known.
+source: pm_after_answer is pm_app_after_answer_t
+
+#(doc) Polymarket's weekly premium and the share flagged as wash trading.
+source: pm_wash_week is pm_app_wash_week_t
+
+#(doc) October 2024: Polymarket's and Kalshi's price for the presidential winner, and the most active wallets' net buying.
+source: pm_whale_2024 is pm_app_whale_2024_t
+
+#(doc) How far $100,000 of net buying moved the price, by week since the market opened.
+source: pm_depth is pm_app_depth_t
+
+#(doc) Stated numbers that live in no other page table, one row each with what it rests on: the prices-before-the-news check, the share of Polymarket dollars after the answer, listed-close markets and same-contract pairs that paid differently.
+source: pm_facts is pm_app_facts_t

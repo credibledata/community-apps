@@ -1,0 +1,19 @@
+# Tooling, the pipeline, the app source, design notes and local data stay out of what `cred publish` uploads.
+# Publisher serves the model (index.malloy, model/ and tables.malloy) and the built app in public/. A merge into main
+# publishes every committed file, and does not read this file.
+/data-local/
+/pipeline/
+/tooling/
+/app/
+/design/
+/package.json
+/package-lock.json
+/vite.config.ts
+/tsconfig.json
+/tables.local.malloy
+/.credible/
+node_modules/
+.venv/
+__pycache__/
+.gitignore
+.DS_Store

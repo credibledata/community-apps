@@ -1,0 +1,45 @@
+# The tables the named queries in index.malloy read (tooling/gen_tables.sh writes tables.malloy from this list).
+# A key after the name marks a table the daily refresh (pipeline/daily) appends versions to: it lives in the schema
+# snow_and_skiing, its rows carry built_at and removed, it is stored by that key plus built_at, and the pages read the
+# newest version of each key; the rest load whole by a person, as snow_and_skiing__<name>.
+area_card
+notable_runs
+area_profiles
+pitch_by_difficulty
+pitch_hist
+lift_mix_country
+region_alive_lost
+nh_snow_week region,season,week_of_season
+nh_snow_month region,year,month
+nsaa_season
+credits key
+april1_century
+area_station
+area_now area_id
+area_climatology
+area_curve area_id,season,dos
+area_season
+area_analogs
+area_weekly_odds
+station_card station_id
+station_fan
+station_curve station_id,season,dos
+elev_now station_id
+slow_start
+storms_of_record
+hero_daily station_id,year,dos
+white_christmas
+melt_trends
+region_january
+region_density
+april1_pairs
+year_clock hemisphere,doy
+ims_now area_id
+snowline_decade
+us_area_facts area_id
+us_region_season
+area_driver
+mountain_gate
+# read back by the daily refresh (pipeline/daily), not by a page
+daily_stations
+daily_normals

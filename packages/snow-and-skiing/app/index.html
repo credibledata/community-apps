@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowline: snow and skiing around the world</title>
+<meta name="description" content="Every ski area's terrain, today's snow against its own normal, the odds of a good base and a powder day by week, and sixty winters of snow cover.">
+<link rel="preload" href="./vendor/fonts/ibm-plex-sans-condensed-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./vendor/fonts/source-serif-4-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // the theme follows the reader's setting; ?theme=dark|light in the URL overrides it (set before first paint)
+  (function () { var m = /[?&]theme=(dark|light)/.exec(location.hash); if (m) document.documentElement.dataset.theme = m[1]; })();
+</script>
+</head>
+<body>
+<div id="app"></div>
+<script src="/sdk/publisher.js"></script>
+<script type="module" src="./src/main.tsx"></script>
+</body>
+</html>
