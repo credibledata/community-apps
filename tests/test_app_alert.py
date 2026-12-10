@@ -80,6 +80,20 @@ class AlertTest(unittest.TestCase):
         self.assertIn("needs a look", self.text(bad))
         self.assertIn("Not done: no version from this merge", self.text(bad))
 
+    def test_a_pasted_webhook_with_spaces_or_quotes_is_still_used(self):
+        for value in ("  https://hooks.slack.com/services/T/B/x\n", "'https://hooks.slack.com/services/T/B/x'"):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": value}), \
+                    mock.patch("urllib.request.urlopen") as sent:
+                sent.return_value.__enter__.return_value.status = 200
+                self.assertEqual(main(["opened", str(self.pkg), "--app-pr", self.app]), 0)
+                self.assertEqual(sent.call_args[0][0].full_url, "https://hooks.slack.com/services/T/B/x")
+
+    def test_a_secret_that_is_not_a_webhook_fails_with_a_reason(self):
+        with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": "xoxb-not-a-webhook"}), \
+                mock.patch("urllib.request.urlopen") as sent:
+            self.assertEqual(main(["opened", str(self.pkg), "--app-pr", self.app]), 1)
+            sent.assert_not_called()
+
     def test_without_a_webhook_nothing_is_posted_and_the_run_passes(self):
         with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": ""}), mock.patch("urllib.request.urlopen") as sent:
             self.assertEqual(main(["opened", str(self.pkg), "--app-pr", self.app]), 0)
