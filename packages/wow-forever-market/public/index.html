@@ -9,7 +9,9 @@
   @font-face { font-family: "Alegreya Sans"; src: url("./vendor/fonts/alegreya-sans-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
   @font-face { font-family: "Alegreya Sans"; src: url("./vendor/fonts/alegreya-sans-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
   @font-face { font-family: "Alegreya Sans"; src: url("./vendor/fonts/alegreya-sans-700.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
-  /* Dark, the default: dark navy panels in a thin frame like an in-game tooltip, gold titles. */
+  /* Style (data-style: tome, faction, plain) is the reader's; mode (data-mode: light, dark) is Credible's, or the
+     system's when the page stands alone. Tome is the base. Tome dark: navy panels in a thin frame like an in-game
+     tooltip, gold titles. */
   :root {
     color-scheme: dark;
     --bg: #070b14; --card: #0d1424; --ink: #ebe6d8; --muted: #98a1b3; --line: #222c41;
@@ -20,10 +22,13 @@
     --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --text-size: 14px;
     --page: radial-gradient(120% 70% at 50% 0%, #14213b 0%, #070b14 60%);
     --frame: 1px solid #4c5a78; --frame-shadow: inset 0 0 0 1px #0a0f1c, inset 0 0 0 2px #1c2740; --radius: 6px;
-    --tab-glow: 0 0 12px rgba(240,199,94,.45); --coin-ring: rgba(0,0,0,.5); --cut: #e0a23c;
+    --tab-glow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent); --coin-ring: rgba(0,0,0,.5); --cut: #e0a23c;
+    --tab-on: var(--accent); --tab-on-bg: transparent; --tab-on-r: 0;
+    /* Six series colours for charts of categories, the same in every style */
+    --series-1: #f0c75e; --series-2: #6aa2ff; --series-3: #f0776d; --series-4: #4cc38a; --series-5: #b35cf5; --series-6: #5fd3e6;
   }
-  /* Light: parchment, deep red tabs, a book-like text face. */
-  :root[data-look="light"] {
+  /* Tome light: parchment, deep red tabs, a book-like text face. */
+  :root[data-mode="light"] {
     color-scheme: light;
     --bg: #e7d8b4; --card: #f6edd5; --ink: #2e2114; --muted: #6c5838; --line: #d4c094;
     --accent: #8c2a1b; --accent-soft: rgba(140,42,27,.10); --on-accent: #fff8e6; --up: #1d6b3a; --down: #a3261a;
@@ -34,6 +39,55 @@
     --page: radial-gradient(140% 90% at 50% 0%, #f1e5c6 0%, #e2cfa4 70%, #d6bf8d 100%);
     --frame: 2px double #a98a52; --frame-shadow: none; --radius: 4px;
     --tab-glow: none; --coin-ring: rgba(60,40,10,.35); --cut: #9a5a00;
+    --tab-on: var(--on-accent); --tab-on-bg: var(--accent); --tab-on-r: 6px 6px 0 0;
+    --series-1: #9a6b00; --series-2: #1f5fb8; --series-3: #a3261a; --series-4: #1d6b3a; --series-5: #7b2fb8; --series-6: #0f7f8c;
+  }
+  /* Faction: Tome's faces and frames in the colours of the faction picked at the top. Horde red on dark stone,
+     Alliance blue with gold titles, and Blackwater's sea green for all factions or Blackwater. Each light block
+     sets everything its dark block does, since both match in light mode. */
+  :root[data-style="faction"] { --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent); --on-accent: #100b08; }
+  :root[data-style="faction"][data-mode="light"] { --on-accent: #ffffff; }
+  :root[data-style="faction"][data-side="Horde"] {
+    --bg: #120d0b; --page: radial-gradient(120% 70% at 50% 0%, #3a1610 0%, #120d0b 62%); --card: #1c1412; --line: #3b2620;
+    --chip: #241916; --accent: #e8553e; --head-ink: #f08a6e;
+    --frame: 1px solid #6e3a2e; --frame-shadow: inset 0 0 0 1px #160d0b, inset 0 0 0 2px #2e1a15;
+  }
+  :root[data-style="faction"][data-side="Horde"][data-mode="light"] {
+    --bg: #efe3d6; --page: radial-gradient(140% 90% at 50% 0%, #f7ece0 0%, #ead8c4 75%); --card: #fbf4ec; --line: #dcc3ad;
+    --chip: #f2e4d6; --accent: #a3261a; --head-ink: #7d1a10; --frame: 2px double #b9886e; --frame-shadow: none;
+  }
+  :root[data-style="faction"][data-side="Alliance"] {
+    --bg: #081022; --page: radial-gradient(120% 70% at 50% 0%, #132a52 0%, #081022 62%); --card: #0d1830; --line: #23345a;
+    --chip: #122042; --accent: #6aa2ff; --head-ink: #d7c38a;
+    --frame: 1px solid #445f96; --frame-shadow: inset 0 0 0 1px #070e1e, inset 0 0 0 2px #182a4c;
+  }
+  :root[data-style="faction"][data-side="Alliance"][data-mode="light"] {
+    --bg: #e4eaf3; --page: radial-gradient(140% 90% at 50% 0%, #f2f5fa 0%, #dde5f0 75%); --card: #f8fafd; --line: #c5d1e3;
+    --chip: #e9eff7; --accent: #1f4fa0; --head-ink: #16336a; --frame: 2px double #8fa5c8; --frame-shadow: none;
+  }
+  :root[data-style="faction"][data-side="All"] {
+    --bg: #071413; --page: radial-gradient(120% 70% at 50% 0%, #0f3633 0%, #071413 62%); --card: #0c1e1c; --line: #1f3a37;
+    --chip: #112825; --accent: #45c2b3; --head-ink: #e6c873;
+    --frame: 1px solid #33615b; --frame-shadow: inset 0 0 0 1px #061110, inset 0 0 0 2px #15302d;
+  }
+  :root[data-style="faction"][data-side="All"][data-mode="light"] {
+    --bg: #e2eeeb; --page: radial-gradient(140% 90% at 50% 0%, #f1f7f5 0%, #d9e9e5 75%); --card: #f7fbfa; --line: #bfd8d2;
+    --chip: #e8f2ef; --accent: #16695f; --head-ink: #0e4a43; --frame: 2px double #86b3aa; --frame-shadow: none;
+  }
+  /* Plain: Credible's own neutrals and one sans face, flat panels, underlined tabs. */
+  :root[data-style="plain"] {
+    --bg: #1c1c1a; --page: none; --card: #222220; --ink: #edebe8; --muted: #a7a5a1; --line: #43423f; --chip: #282826;
+    --accent: #dad8d4; --accent-soft: rgba(237,235,232,.08); --on-accent: #1c1c1a; --head-ink: #edebe8;
+    --head: "Helvetica Neue", Arial, system-ui, sans-serif; --text: "Helvetica Neue", Arial, system-ui, sans-serif; --text-size: 14px;
+    --frame: 1px solid #43423f; --frame-shadow: none; --radius: 8px; --tab-glow: none;
+    --tab-on: var(--ink); --tab-on-bg: transparent; --tab-on-r: 0;
+  }
+  :root[data-style="plain"][data-mode="light"] {
+    --bg: #f8f8f6; --page: none; --card: #ffffff; --ink: #30302e; --muted: #6c6b68; --line: #e6e4e1; --chip: #f1f0ed;
+    --accent: #30302e; --accent-soft: rgba(48,48,46,.06); --on-accent: #ffffff; --head-ink: #30302e;
+    --head: "Helvetica Neue", Arial, system-ui, sans-serif; --text: "Helvetica Neue", Arial, system-ui, sans-serif; --text-size: 14px;
+    --frame: 1px solid #e6e4e1; --frame-shadow: none; --radius: 8px; --tab-glow: none;
+    --tab-on: var(--ink); --tab-on-bg: transparent; --tab-on-r: 0;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page) fixed, var(--bg); color: var(--ink); min-height: 100vh;
@@ -103,10 +157,9 @@
   #t-xa th, #t-xb th { white-space: normal; vertical-align: bottom; }
   #t-xa td > .hint, #t-xb td > .hint, #t-crafts td > .hint { white-space: normal; min-width: 9em; }
   tr.gap td { height: 22px; padding: 0; border: 0; background: transparent; }
-  /* Titles, tabs and panel frames for both looks */
+  /* Titles, tabs and panel frames, from the style's tokens */
   nav button { font-family: var(--head); letter-spacing: .02em; }
-  nav button[aria-selected="true"] { color: var(--accent); text-shadow: var(--tab-glow); }
-  :root[data-look="light"] nav button[aria-selected="true"] { color: var(--on-accent); background: var(--accent); border-radius: 6px 6px 0 0; }
+  nav button[aria-selected="true"] { color: var(--tab-on); background: var(--tab-on-bg); border-radius: var(--tab-on-r); text-shadow: var(--tab-glow); }
   .card { border: var(--frame); border-radius: var(--radius); box-shadow: var(--frame-shadow); }
   :where(.card) h2 { font-family: var(--head); color: var(--head-ink); letter-spacing: .01em; }
   /* Money as coins: the letter stays for screen readers and copying, drawn as a coin */
@@ -125,9 +178,75 @@
   .split .s-cut { background: var(--cut); } .split .s-mats { background: var(--down); } .split .s-profit { background: var(--up); }
   .split .s-mark { position: absolute; top: 0; bottom: 0; width: 2px; padding: 0; background: var(--ink); }
   .split-legend { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .badge.conf-low { color: var(--down); border-color: var(--down); font-weight: 700; }
+  .badge.use { color: var(--up); border-color: var(--up); font-weight: 700; cursor: help; }
+  .badge.best { background: var(--up); color: var(--bg); border-color: var(--up); font-weight: 700; }
+  table.ways tr.group td { font: 700 11px var(--text); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 12px; border-bottom: 0; }
+  table.ways tr.left td { color: var(--muted); font-size: 13px; white-space: normal; }
+  button.jump, button.cant, button.more-paths { font: 700 12px var(--text); border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 3px; }
+  button.jump:hover, button.cant:hover, button.more-paths:hover { color: var(--accent); }
+  button.more-paths { text-decoration: underline; padding: 0; }
+  .badge.use[data-jump] { cursor: pointer; }
+  /* The craft's name may wrap, with its better use on a line of its own, so the table keeps its width */
+  #t-crafts td:first-child { white-space: normal; min-width: 12em; }
+  .use-line { margin-top: 2px; }
+  td.trend { white-space: nowrap; }
+  .spark { display: inline-flex; align-items: center; gap: 4px; }
+  .spark .pct { min-width: 3.4em; text-align: right; }
+  td.trend .falling { margin-top: 2px; }
+  .spark svg { display: block; }
+  .use-line .badge.use { margin-left: 0; white-space: nowrap; }
+  tr.flash > td { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { background: var(--accent-soft); } }
+  @media (prefers-reduced-motion: reduce) { tr.flash > td { animation: none; background: var(--accent-soft); } }
+  /* A chain of crafts, from the cheapest reagents to this one */
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; }
+  .chain .node { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 5px 9px; font-size: 13px; line-height: 1.25; }
+  .chain .node b { display: block; font-size: 14px; }
+  .chain .node.end { border-color: var(--up); box-shadow: inset 0 0 0 1px var(--up); }
+  .chain .arrow { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--muted); padding: 0 2px; }
+  .chain .arrow::after { content: "→"; font-size: 18px; line-height: 1; color: var(--ink); }
+  /* A craft opened: summary chips, then tabs */
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
+  .fact { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .fact[data-tip] { cursor: help; }
+  .i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--muted);
+       color: var(--muted); font: 700 10px var(--text); margin-left: 4px; vertical-align: 1px; cursor: help; }
+  .dtabs { display: flex; flex-wrap: wrap; gap: 2px; align-items: end; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .dtabs button { font: 600 13px var(--head); letter-spacing: .02em; background: none; border: 0; border-bottom: 2px solid transparent;
+                  color: var(--muted); padding: 8px 12px; cursor: pointer; }
+  .dtabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .dtabs-n { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; padding-bottom: 4px; }
+  .dtabs-n input { font: inherit; width: 64px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  table.ways td:first-child { white-space: normal; min-width: 14em; }
+  table.ways td.num .hint { white-space: nowrap; }
+  .badge.conf-medium { color: var(--cut); border-color: var(--cut); }
+  table.movers td:first-child { white-space: normal; overflow-wrap: anywhere; }
+  /* An instant tooltip: data-tip shows on hover or focus at once (a native title waits seconds) */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after {
+    content: attr(data-tip); position: absolute; left: -6px; top: calc(100% + 6px); z-index: 20;
+    width: max-content; max-width: min(300px, 70vw); white-space: pre-line; text-align: left;
+    font: 400 12px/1.4 var(--text); color: var(--ink); background: var(--card); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 9px; box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; }
+  td.num [data-tip]:hover::after, td.num [data-tip]:focus-visible::after { left: auto; right: -6px; }
+  /* An event behind a price move, like a blue post: its text in the tooltip */
+  .evt { display: inline-block; width: 15px; height: 15px; line-height: 15px; border-radius: 50%; text-align: center;
+         font-size: 11px; font-weight: 700; color: #fff; background: var(--q-rare); text-decoration: none; cursor: help;
+         vertical-align: 1px; margin-left: 2px; }
+  table.movers td.num { white-space: nowrap; }
   .split-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
 </style>
-<script>try { if (localStorage.getItem("look") === "light") document.documentElement.dataset.look = "light"; } catch { /* private window */ }</script>
+<script>{
+  // Before the first paint: the style and faction kept on this device, and a mode from ?mode= or the system's
+  // setting until Credible says which (the script at the end listens for it).
+  const r = document.documentElement, m = new URLSearchParams(location.search).get("mode");
+  let style = "tome", side = "All factions";
+  try { style = localStorage.getItem("style") || style; side = localStorage.getItem("gfaction") || side; } catch { /* private window */ }
+  r.dataset.style = ["tome", "faction", "plain"].includes(style) ? style : "tome";
+  r.dataset.side = side === "Horde" || side === "Alliance" ? side : "All";
+  r.dataset.mode = m === "light" || m === "dark" ? m : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+}</script>
 </head>
 <body>
 <header>
@@ -139,8 +258,8 @@
       <option>Roleplay PvP</option><option>All rulesets</option></select></label>
     <label>Faction <select id="g-faction" aria-label="Faction for every tab">
       <option>All factions</option><option>Alliance</option><option>Horde</option><option>Blackwater</option></select></label>
-    <div class="chips" id="g-look" role="group" aria-label="Light or dark">
-      <button type="button" data-v="dark" aria-pressed="true">Dark</button><button type="button" data-v="light" aria-pressed="false">Light</button></div>
+    <label>Style <select id="g-style" aria-label="Style of the page">
+      <option value="tome">Tome</option><option value="faction">Faction</option><option value="plain">Plain</option></select></label>
     <span class="hint" style="margin:0">Apply to every tab (one house when both are set). TradeSkillMaster's sales figures are region-wide.</span>
   </div>
   <nav role="tablist">
@@ -183,18 +302,19 @@
       </div>
       <div class="card span-6">
         <h2>Biggest risers, 7 days</h2>
-        <p class="hint" id="m-hint">Median price over the last 24 hours against the same 24 hours a week before, as a percentage, items with 20+ listed.</p>
-        <table id="t-risers"><thead><tr><th>Item</th><th class="num">Now</th><th class="num">7 days ago</th><th class="num">Change</th></tr></thead><tbody></tbody></table>
+        <p class="hint" id="m-hint"></p>
+        <table id="t-risers" class="movers"><thead><tr><th>Item</th><th class="num">7 days ago</th><th class="num">Now</th><th class="num">Change</th></tr></thead><tbody></tbody></table>
       </div>
       <div class="card span-6">
         <h2>Biggest fallers, 7 days</h2>
         <p class="hint">Same measure, falling.</p>
-        <table id="t-fallers"><thead><tr><th>Item</th><th class="num">Now</th><th class="num">7 days ago</th><th class="num">Change</th></tr></thead><tbody></tbody></table>
+        <table id="t-fallers" class="movers"><thead><tr><th>Item</th><th class="num">7 days ago</th><th class="num">Now</th><th class="num">Change</th></tr></thead><tbody></tbody></table>
       </div>
 
       <div class="card span-12">
         <h2>Most sold</h2>
-        <p class="hint">Sales per day across every ruleset, from TradeSkillMaster users' sales records.</p>
+        <div class="controls" style="margin-bottom:6px"><p class="hint" style="margin:0">Sales per day across every ruleset, from TradeSkillMaster users' sales records.</p>
+          <label title="Hunters' arrows and shot sell by the thousand and would fill the list"><input type="checkbox" id="m-ammo"> Include ammunition</label></div>
         <div class="scroll"><table id="t-sellers"><thead><tr><th>Item</th><th>Class</th><th class="num">Sold / day</th><th class="num">Avg sale price</th><th class="num">Market value</th><th class="num">Sale rate</th><th class="num">Traded / day</th></tr></thead><tbody></tbody></table></div>
       </div>
     </div>
@@ -215,25 +335,27 @@
       <div class="chips" id="x-rank" role="group" aria-label="Rank trades by">
         <button type="button" data-v="day" aria-pressed="true">Gold a day</button><button type="button" data-v="unit" aria-pressed="false">Profit each</button></div>
       <label title="A selling price more than half again over its usual price this week (a reset, or a few listings held high) may not hold">Sell prices <select id="x-basis"><option value="usual" selected>usual when they jump</option><option value="now">as listed now</option></select></label>
+      <label title="Deals whose selling price nothing backs: no sales in that house this week, far over what a vendor asks, or far over TradeSkillMaster's region-wide sale price"><input type="checkbox" id="x-risky"> Show risky deals</label>
+      <span class="hint" id="x-risky-n" style="margin:0"></span>
     </div>
     <div class="grid">
       <div class="card span-12">
         <h2 id="x-a-title">Buy in Blackwater, sell at home</h2>
         <p class="hint" id="x-a-hint"></p>
         <div class="scroll"><table id="t-xa"><thead><tr><th>Item</th><th class="num">Buy in Blackwater</th><th class="num" id="x-a-home">Sell at home</th>
-          <th class="num">Profit each</th><th class="num" id="x-a-sold">Home sells a day</th><th class="num">Gold a day</th></tr></thead><tbody></tbody></table></div>
+          <th class="num">Profit each</th><th class="num" id="x-a-sold">Home sells a day</th><th class="num">Gold a day</th><th class="num" title="Its typical price each day for the last week, in the house you sell in">7 days</th></tr></thead><tbody></tbody></table></div>
       </div>
       <div class="card span-12">
         <h2 id="x-b-title">Buy at home, list in Blackwater</h2>
         <p class="hint" id="x-b-hint"></p>
         <div class="scroll"><table id="t-xb"><thead><tr><th>Item</th><th class="num" id="x-b-home">Buy at home</th>
-          <th class="num" id="x-b-list">List in Blackwater at</th><th class="num">Profit each</th><th class="num" id="x-b-osold" title="The larger of what Blackwater and the other faction's house sell a day">Buyers a day</th><th class="num">Gold a day</th></tr></thead><tbody></tbody></table></div>
+          <th class="num" id="x-b-list">List in Blackwater at</th><th class="num">Profit each</th><th class="num" id="x-b-osold" title="The larger of what Blackwater and the other faction's house sell a day">Buyers a day</th><th class="num">Gold a day</th><th class="num" title="Its typical price each day for the last week, in the house you sell in">7 days</th></tr></thead><tbody></tbody></table></div>
       </div>
       <div class="card span-12">
         <h2 id="x-c-title">With an alt or friend on the other side</h2>
         <p class="hint" id="x-c-hint"></p>
         <div class="scroll"><table id="t-xc"><thead><tr><th>Item</th><th class="num">Buy</th><th class="num">Sell</th>
-          <th class="num" title="After both cuts: the selling house's 5% and Blackwater's 15% on the handoff">Profit each</th><th class="num">Sells a day</th><th class="num">Gold a day</th></tr></thead><tbody></tbody></table></div>
+          <th class="num" title="After both cuts: the selling house's 5% and Blackwater's 15% on the handoff">Profit each</th><th class="num">Sells a day</th><th class="num">Gold a day</th><th class="num" title="Its typical price each day for the last week, in the house you sell in">7 days</th></tr></thead><tbody></tbody></table></div>
       </div>
       <div class="span-12"><h2 style="font:700 16px var(--head);color:var(--head-ink);margin:8px 0 0">Alliance against Horde</h2></div>
       <div class="card kpi span-4"><div class="label">Cheaper on Alliance</div><div class="value Alliance" id="k-ally">–</div><div class="note" id="k-ally-n"></div></div>
@@ -275,8 +397,10 @@
       <label>Profession <select id="c-prof"><option value="">All professions</option></select></label>
       <label>Sells at least <select id="c-demand"><option value="0">any</option><option value="1" selected>1 a day</option><option value="5">5 a day</option><option value="20">20 a day</option></select></label>
       <label><input type="checkbox" id="c-cooldown"> Include cooldown recipes</label>
+      <label title="Value what you make at its best use: sold, or made into something that sells for more (Refined Deeprock Salt into Cured Rugged Hide)"><input type="checkbox" id="c-bestuse" checked> Value by best use</label>
       <label title="Each reagent from whichever of this house and the Blackwater house is cheaper"><input type="checkbox" id="c-bw"> Buy reagents in Blackwater too</label>
       <label title="A selling price more than half again over its usual price this week (a reset, or a few listings held high) may not hold">Sell prices <select id="c-basis"><option value="usual" selected>usual when they jump</option><option value="now">as listed now</option></select></label>
+      <label title="Products whose selling price nothing backs: no sales in that house this week, far over what a vendor asks, or far over TradeSkillMaster's region-wide sale price"><input type="checkbox" id="c-risky"> Show risky deals</label>
       <label>Sell <select id="c-sellwhere"><option value="best" selected>where it pays most</option><option value="home">at home only</option></select></label>
       <label title="Then a product can also go to the other faction's house, handed over in Blackwater at the break-even price"><input type="checkbox" id="c-alt"> I have a character on the other side</label>
       <label>Rank by <span class="chips" id="c-rank">
@@ -317,6 +441,7 @@
       <label title="When what you make goes to the auction house">Sell <select id="l-sellwhere"><option value="best" selected>where it pays most</option><option value="home">at home only</option></select></label>
       <label title="Then a product can also go to the other faction's house, handed over in Blackwater at the break-even price"><input type="checkbox" id="l-alt"> I have a character on the other side</label>
       <label>Other patterns <select id="l-other"><option value="ah" selected>If on the auction house here</option><option value="any">Any (drops, quests, unknown)</option><option value="none">None</option></select></label>
+      <label title="Auction house prices that nothing backs: no sales in that house this week, far over what a vendor asks, or far over TradeSkillMaster's region-wide sale price. Off, such a product counts at its vendor price."><input type="checkbox" id="l-risky"> Show risky prices</label>
     </div>
     <div class="grid">
       <div class="card kpi span-4"><div class="label" id="k-lcost-label">Reagents to buy</div><div class="value" id="k-lcost">–</div><div class="note" id="k-lcost-n"></div></div>
@@ -370,7 +495,7 @@
     <summary>About and privacy</summary>
     <p>Forever Market is a free, independent fan tool for the World of Warcraft: Forever auction houses in the US region: prices, what to craft, how to level a profession, where to farm, and trades between the factions. It is not affiliated with, endorsed or sponsored by Blizzard Entertainment, and has no ads and nothing for sale. Its code is open source under the MIT license.</p>
     <p><b>The data is provided "as is".</b> Auction and item data come from Blizzard's Battle.net API and the other sources credited above, gathered automatically every hour. Prices change by the minute, and estimates (sales a day, drop rates, profits, deposits) are estimates: nothing here is a guarantee, and Blizzard and the other sources make none either.</p>
-    <p><b>Privacy.</b> This page asks for no account and collects no personal information. Blizzard's auction data names no sellers or buyers. Your choices on the page (ruleset, faction, look, filters) are kept only in your own browser's local storage, to remember them next time; clear your browser's site data to remove them. The service hosting the page may keep its own records of visits, under its own privacy policy.</p>
+    <p><b>Privacy.</b> This page asks for no account and collects no personal information. Blizzard's auction data names no sellers or buyers. Your choices on the page (ruleset, faction, style, filters) are kept only in your own browser's local storage, to remember them next time; clear your browser's site data to remove them. The service hosting the page may keep its own records of visits, under its own privacy policy.</p>
   </details>
 </footer>
 
@@ -378,7 +503,37 @@
 <script src="./vendor/chart.umd.js"></script>
 <script type="module">
   const MODEL = "wow.malloy";
-  const run = (source, q) => Publisher.query(MODEL, `run: ${source} -> ${q}`);
+  // Query results, cached until the next hourly snapshot (cacheStamp is its time, set at boot):
+  // in memory for this page, so a query asked twice is fetched once, and in sessionStorage, so a
+  // reload within the hour is instant. A result too big for storage stays in memory only. Each
+  // caller gets its own copy, so one table sorting its rows never reorders another's.
+  const queryCache = new Map();
+  let cacheStamp = null;
+  function setCacheStamp(stamp) {
+    cacheStamp = stamp;
+    try {
+      for (const k of Object.keys(sessionStorage)) if (k.startsWith("q:") && !k.startsWith(`q:${stamp}|`)) sessionStorage.removeItem(k);
+    } catch { /* storage blocked */ }
+  }
+  // An item filter for a list of ids: a filter string, which compiles to one IN list. A long
+  // item_id = a | b | ... chain is many times slower to run.
+  const itemsIn = (ids) => `item_id ~ f'${[...new Set(ids.map(Number))].join(", ")}'`;
+  const run = async (source, q) => {
+    const text = `run: ${source} -> ${q}`;
+    if (!cacheStamp) return Publisher.query(MODEL, text);
+    const key = `q:${cacheStamp}|${text}`;
+    if (!queryCache.has(key)) {
+      let stored = null;
+      try { stored = sessionStorage.getItem(key); } catch { /* storage blocked */ }
+      const pending = stored ? Promise.resolve(JSON.parse(stored)) : Publisher.query(MODEL, text).then(v => {
+        try { sessionStorage.setItem(key, JSON.stringify(v)); } catch { /* too big, or storage blocked */ }
+        return v;
+      });
+      queryCache.set(key, pending);
+      pending.catch(() => queryCache.delete(key));
+    }
+    return structuredClone(await queryCache.get(key));
+  };
 
   const esc = (s) => String(s ?? "").replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   // Markup as plain text for an attribute: parsed inertly (a template runs nothing), read as text, escaped again.
@@ -466,18 +621,20 @@
   // ---- risers and fallers: by percentage or by gold per item ------------
   const movers = { rank: "pct", pct: null, gold: null };
   const signedMoney = (v) => v == null ? "–" : `<span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : "−"}${money(Math.abs(v))}</span>`;
+  const weekAgoDay = () => new Date(Date.now() - 8 * 86400000).toISOString().slice(0, 10);
   function drawMovers() {
     const set = movers[movers.rank];
     if (!set) return;
     const change = (r) => movers.rank === "gold" ? signedMoney(r.change_7d_gold) : signedPct(r.change_7d);
     const rows = (list) => list.slice(0, 12).map(r => `
-      <tr><td>${itemLink(r)}</td><td class="num">${money(r.price_now)}</td><td class="num">${money(r.price_7d_ago)}</td>
+      <tr><td>${itemLink(r)}${eventNote(r.name, weekAgoDay())}</td><td class="num">${money(r.price_7d_ago)}</td><td class="num">${money(r.price_now)}</td>
       <td class="num">${change(r)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">${scope === "All rulesets" ? "Needs 7 days of history." : "Per-ruleset history began Nov 30, 2026; movers appear from Dec 7."}</td></tr>`;
     document.querySelector("#t-risers tbody").innerHTML = rows(set.risers);
     document.querySelector("#t-fallers tbody").innerHTML = rows(set.fallers);
+    // Typical: the middle hour's 10th percentile, so an hour or two of a reset moves nothing.
     document.getElementById("m-hint").textContent = movers.rank === "gold"
-      ? "Change in median price per item, in gold: the last 24 hours against the same 24 hours a week before, items with 20+ listed."
-      : "Median price over the last 24 hours against the same 24 hours a week before, as a percentage, items with 20+ listed.";
+      ? "Change in typical price per item, in gold: the last 24 hours against the same 24 hours a week before. Typical is the middle hour's 10th percentile, so a reset that lasts an hour or two moves nothing. Items with 20+ listed."
+      : "Typical price over the last 24 hours against the same 24 hours a week before, as a percentage. Typical is the middle hour's 10th percentile, so a reset that lasts an hour or two moves nothing. Items with 20+ listed and at least 1 silver both times.";
   }
   document.getElementById("m-rank").addEventListener("click", async (ev) => {
     const v = ev.target?.dataset?.v;
@@ -499,7 +656,7 @@
       const [catalogRows, classRows, sales, trend, risers, fallers, sellers] = await Promise.all([
         run("latest", scoped("catalog")), run("latest", scoped("class_overview")), run("tsm", "class_sales"),
         run("snapshots", scoped("class_trend")), run("snapshots", scoped("risers")), run("snapshots", scoped("fallers")),
-        run("tsm", "top_sellers + { limit: 25 }"),
+        run("tsm", sellersQuery()),
       ]);
       movers.gold = null;
       if (movers.rank === "gold") {
@@ -516,17 +673,31 @@
         <td class="num">${bigGold(r.gold_listed)}</td><td class="num">${bigGold(traded[r.item_class])}</td></tr>`).join("");
       movers.pct = { risers, fallers };
       drawMovers();
+      drawSellers(sellers);
+      drawClassTrend(trend, classRows.slice(0, 6).map(r => r.item_class));
+    } catch (e) { showError("Market", e); }
+  }
+  // Most sold, ammunition left out unless asked for.
+  const sellersQuery = () => `top_sellers + { ${document.getElementById("m-ammo").checked ? "" : "where: items.item_class is null or items.item_class != 'Projectile'; "}limit: 25 }`;
+  try { document.getElementById("m-ammo").checked = localStorage.getItem("ammo") === "yes"; } catch { /* private window */ }
+  document.getElementById("m-ammo").addEventListener("change", async (ev) => {
+    try { localStorage.setItem("ammo", ev.target.checked ? "yes" : "no"); } catch { /* private window */ }
+    try { drawSellers(await run("tsm", sellersQuery())); } catch (e) { showError("Market", e); }
+  });
+  function drawSellers(sellers) {
       document.querySelector("#t-sellers tbody").innerHTML = sellers.map(r => `
         <tr><td>${itemLink(r)}</td><td>${esc(r.item_class ?? "")}</td><td class="num">${Math.round(r.daily_sales).toLocaleString()}</td>
         <td class="num">${money(r.sale_price)}</td><td class="num">${money(r.market_price)}</td><td class="num">${pct(r.avg_sale_rate)}</td>
         <td class="num">${bigGold(r.gold_traded)}</td></tr>`).join("");
-      drawClassTrend(trend, classRows.slice(0, 6).map(r => r.item_class));
-    } catch (e) { showError("Market", e); }
   }
 
+  let lastClassTrend = null;
   function drawClassTrend(rows, classes) {
     const days = [...new Set(rows.map(r => r.price_date))].sort();
-    const palette = [css("--accent"), css("--alliance"), css("--horde"), css("--q-uncommon"), css("--q-epic"), css("--blackwater")];
+    // Its own six colours, not the style's: in the Faction style the accent is the faction's own
+    // colour, and Armor (the accent) drew in the same blue as the next class.
+    lastClassTrend = [rows, classes];
+    const palette = [1, 2, 3, 4, 5, 6].map(i => css(`--series-${i}`));
     const datasets = classes.map((cls, i) => {
       const byDay = Object.fromEntries(rows.filter(r => r.item_class === cls).map(r => [r.price_date, r.gold_listed]));
       return { label: cls ?? "Unknown", data: days.map(d => byDay[d] ?? null), borderColor: palette[i], backgroundColor: palette[i], tension: .25, pointRadius: days.length < 10 ? 4 : 0, spanGaps: true };
@@ -579,6 +750,7 @@
         run("items", `{ where: item_id = ${id}; select: item_id, name, quality, item_class, item_subclass, item_level, required_level, vendor_gold }`),
       ]);
       const it = info[0] ?? { item_id: id, name: `Item ${id}` };
+      currentItemName = it.name;
       const last = hist.at(-1), weekAgo = hist.length >= 8 ? hist.at(-8) : null;
       const t = tsmRows.at(-1);
       detail.innerHTML = `
@@ -635,20 +807,49 @@
     } catch (e) { detail.innerHTML = ""; showError("Item", e); }
   }
 
+  // An event about some items (its items: names separated by ';', a trailing * matching the
+  // start of a name) or, with none, about the whole market.
+  function eventFor(ev, name) {
+    if (!ev.items) return true;
+    const n = String(name ?? "").toLowerCase();
+    return String(ev.items).split(";").map(s => s.trim().toLowerCase()).filter(Boolean)
+      .some(p => p.endsWith("*") ? n.startsWith(p.slice(0, -1)) : n === p);
+  }
+  // The events about this item (not the whole market) since a date, for a note beside it.
+  const itemEvents = (name, since) => events.filter(ev => ev.items && String(ev.event_date).slice(0, 10) >= since && eventFor(ev, name));
+  const eventNote = (name, since) => {
+    const evs = itemEvents(name, since);
+    if (!evs.length) return "";
+    const text = evs.map(ev => `${new Date(`${String(ev.event_date).slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}: ${ev.title}`).join("\n");
+    const url = evs.find(ev => ev.url)?.url;
+    return url ? ` <a class="evt" href="${esc(url)}" target="_blank" rel="noopener" data-tip="${esc(text)}" aria-label="${esc(text)}">!</a>`
+      : ` <span class="evt" data-tip="${esc(text)}" aria-label="${esc(text)}" tabindex="0">!</span>`;
+  };
+  let currentItemName = null;
   const eventLines = {
     id: "eventLines",
     afterDatasetsDraw(chart) {
       const { ctx, chartArea, scales } = chart;
       const labels = chart.data.labels;
-      for (const ev of events) {
-        const i = labels.indexOf(String(ev.event_date).slice(0, 10));
-        if (i < 0) continue;
-        const x = scales.x.getPixelForValue(i);
-        ctx.save(); ctx.strokeStyle = css("--muted"); ctx.setLineDash([4, 4]);
+      // Each event's line, and its label beside it in the first row where it overlaps no other,
+      // shortened to fit a third of the chart and flipped left of its line near the right edge.
+      ctx.save(); ctx.font = "11px system-ui";
+      const maxW = Math.max(60, Math.min(200, chartArea.width / 3)), placed = [];
+      const fit = (s) => { if (ctx.measureText(s).width <= maxW) return s; while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1); return `${s}…`; };
+      const shown = events.filter(ev => eventFor(ev, currentItemName))
+        .map(ev => ({ ev, i: labels.indexOf(String(ev.event_date).slice(0, 10)) })).filter(e => e.i >= 0)
+        .map(e => ({ ...e, x: scales.x.getPixelForValue(e.i) })).sort((a, b) => a.x - b.x);
+      for (const { ev, x } of shown) {
+        ctx.strokeStyle = css("--muted"); ctx.setLineDash([4, 4]);
         ctx.beginPath(); ctx.moveTo(x, chartArea.top); ctx.lineTo(x, chartArea.bottom); ctx.stroke();
-        ctx.fillStyle = css("--muted"); ctx.font = "11px system-ui"; ctx.fillText(ev.title, x + 4, chartArea.top + 12);
-        ctx.restore();
+        const text = fit(ev.title), w = ctx.measureText(text).width;
+        const x0 = x + 4 + w > chartArea.right ? x - 4 - w : x + 4;
+        let row = 0;
+        while (placed.some(p => p.row === row && x0 < p.x1 + 6 && x0 + w > p.x0 - 6)) row++;
+        placed.push({ x0, x1: x0 + w, row });
+        ctx.fillStyle = css("--muted"); ctx.fillText(text, x0, chartArea.top + 12 + row * 13);
       }
+      ctx.restore();
     },
   };
 
@@ -744,14 +945,25 @@
   const rulesetMarkets = new Map();
   function rulesetMarket(ruleset) {
     if (!rulesetMarkets.has(ruleset)) {
+      // The week comes from the model's daily rollups (week_prices, week_sales), which Publisher
+      // keeps built hourly: each house's share of hours an item was listed, the units then, its
+      // usual price (the median of its days' middle-hour 10th percentiles), and units sold.
       const where = ` + { where: houses.ruleset = '${ruleset}' }`;
-      rulesetMarkets.set(ruleset, Promise.all([run("latest", `trade_prices${where}`), run("sales", `faction_sales${where}`),
-        run("snapshots", `stock + { where: houses.ruleset = '${ruleset}' and houses.faction != 'All'; group_by: houses.faction; limit: 100000 }`)])
-        .then(([prices, sold, stock]) => {
+      const houses = ` + { where: houses.ruleset = '${ruleset}' and houses.faction != 'All' }`;
+      rulesetMarkets.set(ruleset, Promise.all([run("latest", `trade_prices${where}`), run("week_sales", `sold${where}`),
+        run("week_sales", `house_hours${where}`), run("week_prices", `stock${houses}`), run("week_prices", `house_hours${houses}`)])
+        .then(([prices, soldUnits, soldHours, stock, stockHours]) => {
+          const hoursOf = (rows) => Object.fromEntries(rows.map(h => [String(h.faction).toLowerCase(), h.total_hours]));
+          const sh = hoursOf(soldHours), ph = hoursOf(stockHours);
+          const perDay = (units, f) => sh[f] ? (units ?? 0) / sh[f] * 24 : null;
+          const sold = soldUnits.map(r => ({ item_id: r.item_id,
+            alliance_sold_per_day: perDay(r.alliance_units, "alliance"), horde_sold_per_day: perDay(r.horde_units, "horde"),
+            blackwater_sold_per_day: perDay(r.blackwater_units, "blackwater"), blackwater_transfers_per_day: perDay(r.blackwater_transfer_units, "blackwater") }));
           const bySold = new Map(sold.map(r => [r.item_id, r])), byStock = new Map();
           for (const st of stock) {
+            const f = String(st.faction).toLowerCase();
             if (!byStock.has(st.item_id)) byStock.set(st.item_id, {});
-            byStock.get(st.item_id)[st.faction.toLowerCase()] = { share: st.in_stock_share ?? 0, avg: st.listed_when_in_stock, p10: st.p10_week };
+            byStock.get(st.item_id)[f] = { share: ph[f] ? (st.listed_hours ?? 0) / ph[f] : 0, avg: st.listed_when_in_stock, p10: st.p10_week };
           }
           const make = (r, id) => {
             const st = byStock.get(id) ?? {};
@@ -802,6 +1014,41 @@
     const jumped = now > 0 && usual > 0 && now > JUMP * usual;
     return { now, usual, jumped, price: jumped && priceBasis() === "usual" ? usual : now };
   }
+  // How far to trust a selling price: what backs it, or what argues against it.
+  //   Low: a grey (Poor) item selling under once a day there; no sales seen in that house this
+  //        week; over VENDOR_X times what a vendor asks, for an
+  //        item vendors sell without limit; over TSM_LOW times TradeSkillMaster's region-wide
+  //        average sale price.
+  //   Medium: over TSM_MEDIUM times that average; few listed there now (a price a couple of
+  //        listings set); few sales a day; or a jump taken at today's price.
+  // Low deals are left out unless "Show risky deals" is on; the others carry a badge saying why.
+  const RISK = { VENDOR_X: 4, TSM_LOW: 3, TSM_MEDIUM: 1.75, THIN: 5, NO_SALES: 0.1, FEW_SALES: 1 };
+  const HOUSE_NAMES = { alliance: "Alliance", horde: "Horde", blackwater: "Blackwater" };
+  function confidence(m, k, price, { sold, listed, jump } = {}) {
+    const why = [], where = HOUSE_NAMES[k] ?? k;
+    if (m?.quality === "POOR" && !(sold >= 1)) why.push(["low", "a grey item: most go to a vendor, and few sell on the auction house"]);
+    if (sold != null && sold < RISK.NO_SALES) why.push(["low", `no sales seen in ${where} in the last week`]);
+    else if (sold != null && sold < RISK.FEW_SALES) why.push(["medium", `under one sold a day in ${where}`]);
+    if (m?.vendor_unlimited && m.vendor_buy_gold > 0 && price > RISK.VENDOR_X * m.vendor_buy_gold)
+      why.push(["low", `${times(price / m.vendor_buy_gold)} what vendors ask for it, ${moneyText(m.vendor_buy_gold)}`]);
+    if (m?.tsm_sale_gold > 0) {
+      const x = price / m.tsm_sale_gold;
+      if (x > RISK.TSM_LOW) why.push(["low", `${times(x)} TradeSkillMaster's region-wide average sale price, ${moneyText(m.tsm_sale_gold)}`]);
+      else if (x > RISK.TSM_MEDIUM) why.push(["medium", `${times(x)} TradeSkillMaster's region-wide average sale price, ${moneyText(m.tsm_sale_gold)}`]);
+    }
+    if (listed != null && listed > 0 && listed < RISK.THIN) why.push(["medium", `only ${listed} listed in ${where} now`]);
+    if (jump?.jumped && jump.price === jump.now) why.push(["medium", `listed at a jump from its usual ${moneyText(jump.usual)}`]);
+    const level = why.some(w => w[0] === "low") ? "low" : why.length ? "medium" : "high";
+    return { level, why: why.map(w => w[1]) };
+  }
+  const times = (x) => `${x >= 100 ? Math.round(x).toLocaleString() : x >= 10 ? Math.round(x) : x.toFixed(1)}×`;
+  const showRisky = () => document.getElementById("x-risky").checked;
+  // A badge after a price: nothing when nothing argues against it.
+  const confBadge = (c) => !c || c.level === "high" ? ""
+    : `<span class="badge conf-${c.level}" data-tip="${esc(c.why.join("\n"))}" tabindex="0">${c.level === "low" ? "risky" : "check"}</span>`;
+  const confNote = (c) => !c || c.level === "high" ? ""
+    : ` <b>${c.level === "low" ? "Risky" : "Worth a check"}:</b> ${esc(c.why.join("; "))}.`;
+
   // The flag under a price, and the sentence a detail adds.
   const jumpFlag = (j) => !j?.jumped ? "" : `<div class="hint down" style="margin:0">${priceBasis() === "usual" ? `listed at ${money(j.now)} now, a jump: its usual price` : `jumped: usually ${money(j.usual)}`}</div>`;
   const jumpNote = (j, house) => !j?.jumped ? "" : ` It's listed at ${money(j.now)} in ${house} right now, a jump from its usual ${money(j.usual)} this week: a reset, or a few listings held high, that may not hold. ${priceBasis() === "usual" ? "The sum uses the usual price." : "The sum uses today's price."}`;
@@ -864,13 +1111,15 @@
       : "";
     if (!RULESETS.includes(scope) || !home) {
       const msg = !RULESETS.includes(scope) ? "Pick a ruleset above: each ruleset has its own Blackwater house." : "Pick Alliance or Horde above as your faction.";
-      document.querySelector("#t-xa tbody").innerHTML = empty(msg, 6);
-      document.querySelector("#t-xb tbody").innerHTML = empty(msg, 6);
-      document.querySelector("#t-xc tbody").innerHTML = empty(msg, 6);
+      document.querySelector("#t-xa tbody").innerHTML = empty(msg, 7);
+      document.querySelector("#t-xb tbody").innerHTML = empty(msg, 7);
+      document.querySelector("#t-xc tbody").innerHTML = empty(msg, 7);
       return;
     }
     const cls = document.getElementById("f-class").value;
     const rows = trade.rows.filter(r => !cls || r.item_class === cls);
+    let riskyHidden = 0;
+    const safe = (x) => showRisky() || x.conf.level !== "low" || (riskyHidden++, false);
     const keep = (x) => x.profit >= MIN_PROFIT && x.profit >= MIN_MARGIN * x.cost;
     const rank = (a, b) => trade.rank === "unit" ? b.profit - a.profit : (b.perDay - a.perDay) || (b.profit - a.profit);
     const sold = (v) => v == null || v < 0.05 ? "–" : v >= 10 ? Math.round(v).toLocaleString() : v.toFixed(1);
@@ -883,14 +1132,15 @@
         const plan = listingPlan({ vendorEach: r.vendor_gold, house: hk, listed: r[`${hk}_listed`], soldPerDay: perDaySold });
         const profit = price * 0.95 - cost - plan.lossEach;
         const units = Math.min(perDaySold, r.blackwater_listed);
-        return { kind: "a", key: `a:${r.item_id}`, r, cost, price, jump, profit, plan, perDaySold, units, perDay: profit * units };
-      }).filter(keep).sort(rank).slice(0, TRADE_ROWS);
+        const conf = confidence(r, hk, price, { sold: perDaySold, listed: r[`${hk}_listed`], jump });
+        return { kind: "a", key: `a:${r.item_id}`, r, cost, price, jump, conf, profit, plan, perDaySold, units, perDay: profit * units };
+      }).filter(keep).filter(safe).sort(rank).slice(0, TRADE_ROWS);
     const ctx = { home, other, hk, ok };
     document.querySelector("#t-xa tbody").innerHTML = a.map(x => `<tr class="craft" data-key="${x.key}" aria-expanded="${trade.open === x.key}"><td>${itemLink(x.r)}</td><td class="num">${money(x.cost)}</td>
-        <td class="num">${money(x.price)}${jumpFlag(x.jump)}</td><td class="num up">${money(x.profit)}</td>
-        <td class="num">${sold(x.perDaySold)}</td><td class="num">${x.perDay > 0 ? money(x.perDay) : "–"}</td></tr>` +
-        (trade.open === x.key ? `<tr class="shop"><td colspan="6">${tradeDetail(x, ctx)}</td></tr>` : "")).join("")
-      || empty("Nothing reliably stocked in Blackwater costs less there than it sells for here, after the cut.", 6);
+        <td class="num">${money(x.price)}${confBadge(x.conf)}${jumpFlag(x.jump)}</td><td class="num up">${money(x.profit)}</td>
+        <td class="num">${sold(x.perDaySold)}</td><td class="num">${x.perDay > 0 ? money(x.perDay) : "–"}</td>${trendCell(`${scope} · ${home}`, x.r.item_id)}</tr>` +
+        (trade.open === x.key ? `<tr class="shop"><td colspan="7">${tradeDetail(x, ctx)}</td></tr>` : "")).join("")
+      || empty("Nothing reliably stocked in Blackwater costs less there than it sells for here, after the cut.", 7);
 
     // Home supply: listed now (MIN_LISTED or more), or none now but stocked in at least
     // MIN_IN_STOCK of the week's hours, priced at its usual price then and flagged.
@@ -907,17 +1157,18 @@
         const price = Math.min(bw ?? Infinity, theirs ?? Infinity), profit = price * 0.85 - cost - plan.lossEach;
         const supply = usual ? (r.stock[hk].avg ?? 0) : r[`${hk}_listed`];
         const units = Math.min(demand, supply);
-        const jump = price === theirs ? thJ : bwJ;
-        return { kind: "b", key: `b:${r.item_id}`, r, bw, theirs, cost, usual, price, jump, profit, plan, perDaySold, demand, units, perDay: profit * units, capped: theirs != null && (bw == null || theirs < bw) };
-      }).filter(keep).sort(rank).slice(0, TRADE_ROWS);
+        const jump = price === theirs ? thJ : bwJ, sk = price === theirs ? ok : "blackwater";
+        const conf = confidence(r, sk, price, { sold: demand, listed: r[`${sk}_listed`], jump });
+        return { kind: "b", key: `b:${r.item_id}`, r, bw, theirs, cost, usual, price, jump, conf, profit, plan, perDaySold, demand, units, perDay: profit * units, capped: theirs != null && (bw == null || theirs < bw) };
+      }).filter(keep).filter(safe).sort(rank).slice(0, TRADE_ROWS);
     document.querySelector("#t-xb tbody").innerHTML = b.map(x => `<tr class="craft" data-key="${x.key}" aria-expanded="${trade.open === x.key}"><td>${itemLink(x.r)}</td>
         <td class="num">${money(x.cost)}${x.usual ? '<div class="hint down" style="margin:0">none listed now: usual price</div>' : ""}</td>
-        <td class="num">${money(x.price)}${jumpFlag(x.jump)}</td>
+        <td class="num">${money(x.price)}${confBadge(x.conf)}${jumpFlag(x.jump)}</td>
         <td class="num up">${money(x.profit)}</td>
         <td class="num">${sold(x.demand)}</td>
-        <td class="num">${x.perDay > 0 ? money(x.perDay) : "–"}</td></tr>` +
-        (trade.open === x.key ? `<tr class="shop"><td colspan="6">${tradeDetail(x, ctx)}</td></tr>` : "")).join("")
-      || empty("Nothing sells for more in Blackwater, after its cut, than it costs here.", 6);
+        <td class="num">${x.perDay > 0 ? money(x.perDay) : "–"}</td>${trendCell(`${scope} · ${x.price === x.theirs ? other : "Blackwater"}`, x.r.item_id)}</tr>` +
+        (trade.open === x.key ? `<tr class="shop"><td colspan="7">${tradeDetail(x, ctx)}</td></tr>` : "")).join("")
+      || empty("Nothing sells for more in Blackwater, after its cut, than it costs here.", 7);
 
     // C: through an alt. Buy in one faction's house, hand over in Blackwater (its 15% cut on the
     // handoff price is the cost), sell in the other faction's house less 5%. The handoff price
@@ -934,19 +1185,24 @@
         const plan = listingPlan({ vendorEach: r.vendor_gold, house: to, listed: r[`${to}_listed`], soldPerDay: perDaySold });
         const profit = price * 0.95 - cost - fee - plan.lossEach;
         const units = Math.min(perDaySold, r[`${from}_listed`]);
-        c.push({ kind: "c", key, r, from, to, cost, price, jump, handoff, fee, profit, plan, perDaySold, units, perDay: profit * units });
+        const conf = confidence(r, to, price, { sold: perDaySold, listed: r[`${to}_listed`], jump });
+        c.push({ kind: "c", key, r, from, to, cost, price, jump, conf, handoff, fee, profit, plan, perDaySold, units, perDay: profit * units });
       }
     }
     const cKeep = (x) => x.profit >= MIN_PROFIT && x.profit >= MIN_MARGIN * (x.cost + x.fee);
-    const cTop = c.filter(cKeep).sort(rank).slice(0, TRADE_ROWS);
+    const cTop = c.filter(cKeep).filter(safe).sort(rank).slice(0, TRADE_ROWS);
     const side = (k) => k === hk ? home : other;
     document.querySelector("#t-xc tbody").innerHTML = cTop.map(x => `<tr class="craft" data-key="${x.key}" aria-expanded="${trade.open === x.key}"><td>${itemLink(x.r)}</td>
         <td class="num">${money(x.cost)}<div class="hint" style="margin:0">in ${side(x.from)}</div></td>
-        <td class="num">${money(x.price)}<div class="hint" style="margin:0">in ${side(x.to)}</div>${jumpFlag(x.jump)}</td>
-        <td class="num up">${money(x.profit)}</td><td class="num">${sold(x.perDaySold)}</td><td class="num">${x.perDay > 0 ? money(x.perDay) : "–"}</td></tr>` +
-        (trade.open === x.key ? `<tr class="shop"><td colspan="6">${chainDetail(x, { ...ctx, side })}</td></tr>` : "")).join("")
-      || empty("No gap between the two faction houses covers both cuts.", 6);
+        <td class="num">${money(x.price)}${confBadge(x.conf)}<div class="hint" style="margin:0">in ${side(x.to)}</div>${jumpFlag(x.jump)}</td>
+        <td class="num up">${money(x.profit)}</td><td class="num">${sold(x.perDaySold)}</td><td class="num">${x.perDay > 0 ? money(x.perDay) : "–"}</td>${trendCell(`${scope} · ${side(x.to)}`, x.r.item_id)}</tr>` +
+        (trade.open === x.key ? `<tr class="shop"><td colspan="7">${chainDetail(x, { ...ctx, side })}</td></tr>` : "")).join("")
+      || empty("No gap between the two faction houses covers both cuts.", 7);
+    loadTrends([...a.map(x => [`${scope} · ${home}`, x.r.item_id]), ...b.map(x => [`${scope} · ${x.price === x.theirs ? other : "Blackwater"}`, x.r.item_id]),
+      ...cTop.map(x => [`${scope} · ${side(x.to)}`, x.r.item_id])]);
     trade.shown = new Map([...a, ...b, ...cTop].map(x => [x.key, x]));
+    document.getElementById("x-risky-n").textContent = riskyHidden && !showRisky()
+      ? `${riskyHidden.toLocaleString()} risky deal${riskyHidden === 1 ? "" : "s"} left out` : "";
   }
 
   // The same trade without the alt: selling to the other side means listing in Blackwater
@@ -999,7 +1255,7 @@
               : `If someone else buys one first you get ${money(x.handoff * 0.85)} back, at least what you paid.`;
         return `At a Blackwater auctioneer (Booty Bay, Gadgetzan or Everlook), list them on the ${buyer} character at ${money(x.handoff)} each and buy them straight away on your ${seller} character. Blackwater keeps 15% of that price, ${money(x.fee)} each. ${why} Have both characters ready either way.`;
       })(),
-      `List them in the ${scope} ${seller} auction house at about ${money(x.price)} each. It has ${Number(r[`${x.to}_listed`]).toLocaleString()} listed now; ${perDay(r[`${x.to}_sold_per_day`])}.${jumpNote(x.jump, `the ${seller} house`)}`,
+      `List them in the ${scope} ${seller} auction house at about ${money(x.price)} each. It has ${Number(r[`${x.to}_listed`]).toLocaleString()} listed now; ${perDay(r[`${x.to}_sold_per_day`])}.${jumpNote(x.jump, `the ${seller} house`)}${confNote(x.conf)}`,
     ];
     return `<div class="controls" style="margin-bottom:8px">
         <label>Units <input type="number" class="x-n" data-key="${x.key}" min="1" max="10000" value="${n}"></label>
@@ -1035,7 +1291,7 @@
     const r = x.r, bwTowns = "Booty Bay, Gadgetzan or Everlook";
     const steps = x.kind === "a" ? [
       `At a Blackwater auctioneer (${bwTowns}), buy ${n.toLocaleString()} at up to ${money(x.cost)} each. Blackwater has ${Number(r.blackwater_listed).toLocaleString()} listed now, and had some listed in ${Math.round(100 * r.bw_in_stock)}% of the last week's hours${r.bw_listed_avg != null ? `, about ${Math.round(r.bw_listed_avg).toLocaleString()} at a time` : ""}.`,
-      `List them in the ${scope} ${home} auction house at about ${money(x.price)} each. It has ${Number(r[`${hk}_listed`]).toLocaleString()} listed now; ${perDay(r[`${hk}_sold_per_day`])}.${jumpNote(x.jump, `the ${home} house`)}`,
+      `List them in the ${scope} ${home} auction house at about ${money(x.price)} each. It has ${Number(r[`${hk}_listed`]).toLocaleString()} listed now; ${perDay(r[`${hk}_sold_per_day`])}.${jumpNote(x.jump, `the ${home} house`)}${confNote(x.conf)}`,
     ] : [
       (() => {
         const st = r.stock?.[hk];
@@ -1049,7 +1305,7 @@
         : x.capped
           ? `Blackwater asks ${money(x.bw)} (${Number(r.blackwater_listed).toLocaleString()} listed), but the ${other} house asks only ${money(x.theirs)}, so ${other} players buy from you only under that: list a little below it.`
           : `That is Blackwater's own price now (${Number(r.blackwater_listed).toLocaleString()} listed)${x.theirs != null ? `, under the ${other} house's ${money(x.theirs)}` : ""}.`),
-      `Who buys it: in Blackwater, ${perDay(r.blackwater_sold_per_day)}${bwTransfers(r)}; in the ${other} house, ${perDay(r[`${ok}_sold_per_day`])}.${jumpNote(x.jump, x.jump === undefined ? "" : (x.price === x.theirs ? `the ${other} house` : "Blackwater"))}`,
+      `Who buys it: in Blackwater, ${perDay(r.blackwater_sold_per_day)}${bwTransfers(r)}; in the ${other} house, ${perDay(r[`${ok}_sold_per_day`])}.${jumpNote(x.jump, x.jump === undefined ? "" : (x.price === x.theirs ? `the ${other} house` : "Blackwater"))}${confNote(x.conf)}`,
     ];
     return `<div class="controls" style="margin-bottom:8px">
         <label>Units <input type="number" class="x-n" data-key="${x.key}" min="1" max="10000" value="${n}"></label>
@@ -1147,20 +1403,23 @@
       if (evState.open !== ev.holiday_id) return;
       if (!rows.length) { box.innerHTML = `<p class="hint">Nothing on the auction house that ${esc(ev.event_name)}'s quests ask for.</p>`; return; }
       const ids = [...new Set(rows.map(r => Number(r.item_id)))];
-      const moves = await run("snapshots", `{ where: ${inScope()} and item_id = ${ids.join(" | ")}; group_by: item_id; aggregate: price_now, price_7d_ago, change_7d }`);
+      // Both prices the middle hour's 10th percentile of their 24 hours, so a reset hour moves nothing.
+      const moves = await run("snapshots", `moves + { where: ${inScope()} and ${itemsIn(ids)} }`);
       const byId = new Map(moves.map(m => [m.item_id, m]));
       const seen = new Set();
+      const change = (r) => byId.get(r.item_id)?.change_7d;
+      // Biggest rise over 7 days first; items with no price a week ago last, by quest.
       const out = rows.filter(r => r.price_now != null || r.listed_now != null).filter(r => {
         const k = `${r.item_id}:${r.via_name ?? ""}`; if (seen.has(k)) return false; seen.add(k); return true;
-      });
-      box.innerHTML = `<div class="scroll"><table><thead><tr><th>Item</th><th>Why</th><th class="num">Asked for</th><th class="num">Price now</th><th class="num">7 days ago</th><th class="num">Change</th><th class="num">Listed</th></tr></thead><tbody>
+      }).sort((a, b) => (change(b) ?? -Infinity) - (change(a) ?? -Infinity) || String(a.quest).localeCompare(String(b.quest)));
+      box.innerHTML = `<div class="scroll"><table><thead><tr><th>Item</th><th>Why</th><th class="num">Asked for</th><th class="num">7 days ago</th><th class="num">Price now</th><th class="num">Change</th><th class="num">Listed</th></tr></thead><tbody>
         ${out.map(r => { const m = byId.get(r.item_id) ?? {}; return `<tr>
           <td>${itemLink({ item_id: r.item_id, name: r.name, quality: r.quality })}</td>
           <td>${r.role === "turn-in" ? `turn in: ${esc(r.quest)}` : `crafts ${esc(r.via_name)} (${esc(r.quest)})`}</td>
-          <td class="num">${r.qty}</td><td class="num">${money(r.price_now)}</td><td class="num">${money(m.price_7d_ago)}</td>
+          <td class="num">${r.qty}</td><td class="num">${money(m.price_7d_ago)}</td><td class="num">${money(m.price_now ?? r.price_now)}</td>
           <td class="num">${m.change_7d == null ? "–" : signedPct(m.change_7d)}</td><td class="num">${r.listed_now == null ? "–" : Number(r.listed_now).toLocaleString()}</td></tr>`; }).join("")}
         </tbody></table></div>
-        <p class="hint" style="margin:8px 0 0">From Classic Era's quests (CMaNGOS classic-db): Forever may have changed some. Items not on the auction house are left out.</p>`;
+        <p class="hint" style="margin:8px 0 0">Biggest rise over 7 days first. Prices are each day's middle hour, so an hour of a reset moves nothing. From Classic Era's quests (CMaNGOS classic-db): Forever may have changed some. Items not on the auction house are left out.</p>`;
     } catch (e) { box.innerHTML = ""; showError("World events", e); }
   }
   document.getElementById("t-events").addEventListener("click", (ev) => {
@@ -1179,7 +1438,7 @@
     get(k, d) { try { return localStorage.getItem(`craft.${k}`) ?? d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`craft.${k}`, v); } catch { /* private window */ } },
   };
-  const craft = { rank: "profit", raw: [], rows: [], open: null, crafts: 1 };
+  const craft = { rank: "profit", raw: [], rows: [], open: null, crafts: 1, uses: new Map(), recipeLines: new Map(), byKey: new Map(), best: new Map() };
   // Buying reagents in Blackwater too: each reagent from whichever of this house and the
   // ruleset's Blackwater house is cheaper; the product still sells here. The model carries
   // both sets of prices (the *_bw fields) and this picks one.
@@ -1220,6 +1479,8 @@
       }
     }
     for (const v of out) {
+      const vk = v.where === "home" ? hk : v.where === "blackwater" ? (v.capped ? (hk === "horde" ? "alliance" : "horde") : "blackwater") : String(v.house).toLowerCase();
+      v.conf = hasMarket ? confidence(m, vk, v.price, { sold: v.sold, listed: v.listed || null, jump: v.jump }) : null;
       v.plan = listingPlan({ vendorEach: (r.vendor_value ?? 0) / units, house: v.where === "blackwater" ? "blackwater" : v.where === "alt" ? "faction" : hk,
         listed: v.listed, soldPerDay: hasMarket ? v.sold : null, units });
       v.value = (v.price * (1 - v.cut) - v.fee - v.plan.lossEach) * units;   // one craft's product, before reagents
@@ -1228,14 +1489,18 @@
   }
   function adoptVenue(r, market = craft.market) {
     const vs = venues(r, market?.get(r.product_item_id), !!market);
-    const usable = vs.filter(v => !v.needsAlt || craftAlt());
+    const usable = vs.filter(v => (!v.needsAlt || craftAlt()) && (showRisky() || v.conf?.level !== "low"));
     const pick = sellWhere() === "home" ? usable.find(v => v.where === "home") : usable.reduce((a, v) => (!a || v.value > a.value ? v : a), null);
-    if (!pick) return { ...r, sale_value: null };
+    if (!pick) return { ...r, sale_value: null, risky: vs.some(v => (!v.needsAlt || craftAlt()) && v.conf?.level === "low") };
     return { ...r, venues: vs, venue: pick, sale_value: pick.value, product_price: pick.price, product_listed: pick.listed,
       sold_per_day_tsm: r.sold_per_day, sold_per_day: pick.sold ?? null };
   }
   function setCraftRows() {
-    craft.rows = craft.raw.map(adoptCraft).filter(r => r.unpriced_reagents === 0).map(r => adoptVenue(r)).filter(r => r.sale_value != null);
+    const all = craft.raw.map(adoptCraft).filter(r => r.unpriced_reagents === 0).map(r => adoptVenue(r));
+    craft.byKey = new Map(all.map(r => [`${r.recipe_id}:${r.house_id}`, r]));
+    craft.best = new Map();
+    craft.rows = all.filter(r => r.sale_value != null);
+    craft.riskyHidden = all.filter(r => r.sale_value == null && r.risky).length;
   }
   const venueName = (v) => v.where === "home" ? v.house : v.where === "blackwater" ? "Blackwater" : v.house;
   const vendorFactor = () => (1 - Number(document.getElementById("c-barter").value)) * (1 - Number(document.getElementById("c-rep").value));
@@ -1248,17 +1513,27 @@
   const cooldownText = (h) => h == null ? "" : h < 36 ? `${Math.round(h)} hour${Math.round(h) === 1 ? "" : "s"}` : `${Math.round(h / 24 * 10) / 10} days`;
 
   // How a recipe is learned and what it costs: short for a table cell, long for a title.
-  function learnInfo(r) {
+  // The recipe's pattern, plans or tool by name. With links: on the auction house here, its name opens
+  // Item lookup and Wowhead follows; not listed (a drop, a quest), its name opens Wowhead.
+  function patternRef(r, fallback, links) {
+    const name = r.recipe_item_name, id = Number(r.recipe_item_id);
+    if (!links || !name || !id) return esc(name ?? fallback);
+    const wh = `https://www.wowhead.com/forever/item=${id}`;
+    return r.pattern_ah_price != null
+      ? `${itemLink({ item_id: id, name })} (<a href="${wh}" target="_blank" rel="noopener">Wowhead</a>)`
+      : `<a href="${wh}" target="_blank" rel="noopener">${esc(name)}</a>`;
+  }
+  function learnInfo(r, links = false) {
     const ah = r.pattern_ah_price != null ? `${money(r.pattern_ah_price)} on the auction house here` : null;
     switch (r.learned_from) {
       case "automatic": return { short: "Known", long: "Learned with the profession" };
       case "trainer": return { short: `Trainer ${money(r.trainer_fee_gold)}`, long: `Any ${esc(r.profession)} trainer, ${money(r.trainer_fee_gold)}, from skill ${r.learn_skill}` };
       case "vendor": return { short: `Vendor ${money(r.pattern_vendor_gold)}${r.pattern_limited ? "*" : ""}`,
-        long: `${esc(r.recipe_item_name ?? "Its pattern")} from ${esc(r.pattern_vendors ?? "a vendor")}, ${money(r.pattern_vendor_gold)}${r.pattern_limited ? " (limited stock)" : ""}, from skill ${r.learn_skill}${ah ? `; or ${ah}` : ""}` };
+        long: `${patternRef(r, "Its pattern", links)} from ${esc(r.pattern_vendors ?? "a vendor")}, ${money(r.pattern_vendor_gold)}${r.pattern_limited ? " (limited stock)" : ""}, from skill ${r.learn_skill}${ah ? `; or ${ah}` : ""}` };
       case "tool": return { short: `Tool${r.pattern_ah_price != null ? ` ${money(r.pattern_ah_price)}` : ""}`,
-        long: `Use ${esc(r.recipe_item_name ?? "a tool")}${r.learn_skill ? ` (needs ${esc(r.profession)} ${r.learn_skill})` : ""}; it is not used up${ah ? `; ${ah}` : ""}` };
+        long: `Use ${patternRef(r, "a tool", links)}${r.learn_skill ? ` (needs ${esc(r.profession)} ${r.learn_skill})` : ""}; it is not used up${ah ? `; ${ah}` : ""}` };
       case "pattern": return { short: r.pattern_ah_price != null ? `AH ${money(r.pattern_ah_price)}` : "Drop or quest",
-        long: `${esc(r.recipe_item_name ?? "A pattern")}, from a drop, quest or other source${ah ? `; ${ah}` : ""}, from skill ${r.learn_skill}` };
+        long: `${patternRef(r, "A pattern", links)}, from a drop, quest or other source${ah ? `; ${ah}` : ""}, from skill ${r.learn_skill}` };
       default: return { short: "Unknown", long: "Not in Classic Era's trainer or vendor data: most of these are new in Forever" };
     }
   }
@@ -1289,6 +1564,18 @@
     for (const el of sels) el.addEventListener("change", () => {
       for (const o of sels) o.value = el.value;
       store.set("basis", el.value);
+      if (loaded.factions) drawTrades();
+      setCraftRows(); if (loaded.crafting) drawCrafts();
+      if (loaded.leveling && level.rawRecipes) { setLevelRecipes(); drawRoute(); }
+    });
+  }
+  // Risky deals: one setting, on Cross-faction and on Earn.
+  {
+    const boxes = ["x-risky", "c-risky", "l-risky"].map(id => document.getElementById(id));
+    for (const el of boxes) el.checked = store.get("risky", "no") === "yes";
+    for (const el of boxes) el.addEventListener("change", () => {
+      for (const o of boxes) o.checked = el.checked;
+      store.set("risky", el.checked ? "yes" : "no");
       if (loaded.factions) drawTrades();
       setCraftRows(); if (loaded.crafting) drawCrafts();
       if (loaded.leveling && level.rawRecipes) { setLevelRecipes(); drawRoute(); }
@@ -1327,8 +1614,16 @@
       craft.rank = v; setChips("c-rank", v); drawCrafts();
     });
     for (const id of ["c-prof", "c-demand", "c-cooldown"]) document.getElementById(id).addEventListener("change", drawCrafts);
+    const bu = document.getElementById("c-bestuse");
+    bu.checked = store.get("bestuse", "1") === "1";
+    bu.addEventListener("change", () => { store.set("bestuse", bu.checked ? "1" : "0"); drawCrafts(); });
     document.getElementById("c-search").addEventListener("input", drawCrafts);
     document.querySelector("#t-crafts tbody").addEventListener("click", (ev) => {
+      const jump = ev.target.closest("[data-jump]"), cant = ev.target.closest("[data-cant]"), uncant = ev.target.closest("[data-uncant]");
+      if (jump) { jumpTo(jump.dataset.jump); return; }
+      if (cant) { setCant(Number(cant.dataset.cant), true); return; }
+      if (uncant) { setCant(Number(uncant.dataset.uncant), false); return; }
+      if (ev.target.closest(".more-paths")) { craft.allPaths = true; drawCrafts(); return; }
       if (ev.target.closest("a.item, input")) return;
       const tr = ev.target.closest("tr.craft");
       if (!tr) return;
@@ -1344,9 +1639,22 @@
     if (faction()) where.push(`houses.faction = '${faction()}'`);
     if (RULESETS.includes(scope)) where.push(`houses.ruleset = '${scope}'`);
     try {
-      const [raw, market] = await Promise.all([run("craft", `opportunities + { where: ${where.join(" and ")} }`),
-        RULESETS.includes(scope) ? rulesetMarket(scope).catch(() => null) : null]);
+      const [raw, market, uses] = await Promise.all([run("craft", `opportunities + { where: ${where.join(" and ")} }`),
+        RULESETS.includes(scope) ? rulesetMarket(scope).catch(() => null) : null,
+        run("craft", `uses + { where: ${where.join(" and ")} }`).catch(() => [])]);
       craft.raw = raw; craft.market = market?.byItem ?? null;
+      // Where each reagent goes (house:reagent -> the recipes using it), and each recipe's
+      // reagents (house:recipe -> its lines), for valuing an item at its best use.
+      craft.uses = new Map(); craft.recipeLines = new Map();
+      for (const u of uses) {
+        const list = (u.used_in ?? []).map(x => ({ recipe_id: x.recipe_id, quantity: x.quantity, unit: x.unit_price, from_vendor: x.from_vendor }));
+        craft.uses.set(`${u.house_id}:${u.reagent_item_id}`, list);
+        for (const x of list) {
+          const k = `${u.house_id}:${x.recipe_id}`;
+          if (!craft.recipeLines.has(k)) craft.recipeLines.set(k, []);
+          craft.recipeLines.get(k).push({ ...x, reagent_item_id: u.reagent_item_id, reagent_name: u.reagent_name });
+        }
+      }
       setCraftRows();
       craft.open = null;
       const sel = document.getElementById("c-prof"), keep = sel.value;
@@ -1357,6 +1665,13 @@
     } catch (e) { showError("Professions: Earn", e); }
   }
 
+  // The better use, named in the table: "→ Big Iron Bomb +3g 10s". Clicking it goes to the first step.
+  function useBadge(r) {
+    if (!r.best) return "";
+    const q = r.best, first = q.steps[0];
+    const text = `Worth ${moneyText(q.value)} made into ${pathName(q)}, against ${moneyText(q.value - q.gain)} sold: ${moneyText(q.gain)} more.${q.k < q.units - 1e-9 ? ` That counts ${Number(q.k.toFixed(2))} of the ${q.units} you make, what ${q.end.product_name} sells in ${ROUTE_DAYS} days; the rest sold.` : ""}\n${[...new Set(q.steps.map(s => s.profession))].join(", ")}. Click to go to ${first.product_name}.`;
+    return `<div class="use-line"><span class="badge use" role="button" tabindex="0" data-jump="${first.recipe_id}:${r.house_id}" data-tip="${esc(text)}">→ ${esc(q.end.product_name)} +${money(q.gain)}</span></div>`;
+  }
   function drawCrafts() {
     const prof = document.getElementById("c-prof").value;
     const minSold = Number(document.getElementById("c-demand").value);
@@ -1365,42 +1680,245 @@
     const key = (r) => ({ profit: r.profit, roi: r.ret ?? -Infinity, daily: r.daily }[craft.rank]);
     // A search shows every recipe whose product or name matches, profitable or not.
     const q = document.getElementById("c-search").value.trim().toLowerCase();
-    const rows = craft.rows.map(withDiscount)
+    craft.best = new Map();
+    const rows = craft.rows.map(withDiscount).map(r => {
+      const best = rowBest(r);
+      if (!best) return r;
+      const profit = best.profit;
+      return { ...r, best, sold_profit: r.profit, ...(bestUseOn() ? { profit, ret: r.cost > 0 ? profit / r.cost : null, daily: profit * (r.sold_per_day ?? 0) } : {}) };
+    })
       .filter(r => q ? `${r.product_name} ${r.recipe_name}`.toLowerCase().includes(q)
         : r.profit > 0 && (!prof || r.profession === prof) && (r.sold_per_day ?? 0) >= minSold && (cooldowns || !r.has_cooldown))
       .sort((a, b) => key(b) - key(a));
     const best = rows[0];
     document.getElementById("k-crafts").textContent = rows.length.toLocaleString();
     document.getElementById("k-crafts-n").textContent = best ? `best: ${best.product_name}, ${moneyText(best.profit)} a craft` : "with the filters above";
-    document.querySelector("#t-crafts thead").innerHTML = `<tr><th>Makes</th><th>Profession</th><th>Learn</th>${allHouses ? "<th>House</th>" : ""}
-      <th class="num">Cost a craft</th><th class="num">Sells for</th><th class="num">Profit a craft</th><th class="num">Return</th>
-      <th class="num" title="Estimated sales a day in the house it sells in (our hourly snapshots, last 7 days)">Sold / day</th><th class="num" title="Listed now in the house it sells in">Listed</th></tr>`;
-    const cols = allHouses ? 10 : 9;
+    document.querySelector("#t-crafts thead").innerHTML = `<tr><th>Makes</th><th>Learn</th>${allHouses ? "<th>House</th>" : ""}
+      <th class="num">Cost a craft</th><th class="num">Sells for</th><th class="num">Profit a craft${bestUseOn() ? "<br>at its best use" : ""}</th>
+      <th class="num" title="The product's typical price each day for the last week, where it sells">7 days</th>
+      <th class="num" title="Estimated sales a day in the house it sells in (our hourly snapshots, last 7 days)">Sold / day</th></tr>`;
+    const cols = allHouses ? 8 : 7;
     const shown = rows.slice(0, 100);
     document.querySelector("#t-crafts tbody").innerHTML = shown.map(r => {
       const k = `${r.recipe_id}:${r.house_id}`, open = craft.open === k;
       const made = r.units_made > 1 ? ` <span class="badge">×${Number(r.units_made.toFixed(1))}</span>` : "";
       const cd = r.has_cooldown ? `<span class="badge" title="${esc(r.cooldown_group)}">${cooldownText(r.cooldown_hours)} cooldown</span>` : "";
       return `<tr class="craft" data-key="${esc(k)}" aria-expanded="${open}">
-        <td>${itemLink({ item_id: r.product_item_id, name: r.product_name, quality: r.product_quality })}${made}${cd}</td>
-        <td>${esc(r.profession)}</td><td title="${plainAttr(learnInfo(r).long)}">${learnInfo(r).short}</td>${allHouses ? `<td>${esc(r.house_name)}</td>` : ""}
+        <td>${itemLink({ item_id: r.product_item_id, name: r.product_name, quality: r.product_quality })}${made}${cd}${useBadge(r)}</td>
+        <td title="${plainAttr(learnInfo(r).long)}">${esc(r.profession)}<div class="hint" style="margin:0">${learnInfo(r).short}</div></td>${allHouses ? `<td>${esc(r.house_name)}</td>` : ""}
         <td class="num">${money(r.cost)}</td><td class="num">${money(r.sale_value)}${r.units_made > 1 ? `<div class="hint" style="margin:0">${Number(r.units_made.toFixed(1))} × ${money(r.product_price)}</div>` : ""}${
           r.venue?.where === "blackwater" ? '<div class="hint" style="margin:0">in Blackwater</div>'
           : r.venue?.where === "alt" ? `<div class="hint" style="margin:0">in ${esc(r.venue.house)}, via your alt</div>`
-          : r.venue?.usual ? '<div class="hint down" style="margin:0">none listed now: usual price</div>' : ""}${jumpFlag(r.venue?.jump)}</td>
-        <td class="num ${r.profit >= 0 ? "up" : "down"}">${r.profit >= 0 ? "" : "−"}${money(Math.abs(r.profit))}${r.has_cooldown ? `<div class="hint" style="margin:0">per cooldown · ${money(r.profit * 24 / r.cooldown_hours)} a day</div>` : ""}</td><td class="num">${pct(r.ret)}</td>
-        <td class="num">${r.sold_per_day == null || r.sold_per_day < 0.05 ? "–" : r.sold_per_day.toFixed(r.sold_per_day < 10 ? 1 : 0)}</td>
-        <td class="num">${(r.product_listed ?? 0).toLocaleString()}</td></tr>` +
+          : r.venue?.usual ? '<div class="hint down" style="margin:0">none listed now: usual price</div>' : ""}${confBadge(r.venue?.conf)}${jumpFlag(r.venue?.jump)}</td>
+        <td class="num ${r.profit >= 0 ? "up" : "down"}">${r.profit >= 0 ? "" : "−"}${money(Math.abs(r.profit))}${r.best && bestUseOn() ? `<div class="hint" style="margin:0;white-space:nowrap">${r.sold_profit >= 0 ? "" : "−"}${money(Math.abs(r.sold_profit))} if sold</div>` : ""}${r.has_cooldown ? `<div class="hint" style="margin:0">per cooldown · ${money(r.profit * 24 / r.cooldown_hours)} a day</div>` : ""}${craft.rank === "roi" ? `<div class="hint" style="margin:0">${pct(r.ret)} return</div>` : ""}</td>
+        ${trendCell(sellArea(r), r.product_item_id)}
+        <td class="num">${r.sold_per_day == null || r.sold_per_day < 0.05 ? "–" : r.sold_per_day.toFixed(r.sold_per_day < 10 ? 1 : 0)}</td></tr>` +
         (open ? `<tr class="shop"><td colspan="${cols}" id="shop-${esc(k)}"><p class="hint">Loading the shopping list…</p></td></tr>` : "");
     }).join("") || `<tr><td colspan="${cols}" class="empty">${q ? `No recipe here makes "${esc(q)}" with every reagent priced.` : "No profitable crafts with these filters."}</td></tr>`;
-    document.getElementById("c-more").textContent = rows.length > 100 ? `Showing the top 100 of ${rows.length.toLocaleString()}.` : "";
+    loadTrends(shown.map(r => [sellArea(r), r.product_item_id]));
+    document.getElementById("c-more").textContent = (rows.length > 100 ? `Showing the top 100 of ${rows.length.toLocaleString()}.` : "")
+      + (craft.riskyHidden && !showRisky() ? ` ${craft.riskyHidden.toLocaleString()} recipe${craft.riskyHidden === 1 ? "" : "s"} left out: they only sell at risky prices.` : "");
     if (craft.open) {
       const r = rows.find(x => `${x.recipe_id}:${x.house_id}` === craft.open);
       if (r) drawShopping(r); else craft.open = null;
     }
   }
 
+  // ---- 7 days: a sparkline of each day's typical price, in Earn and Cross-faction -------
+  // One query per table for the items it shows, in the house each one sells in, cached by
+  // "area|item". A fall of 20% or more over the week is marked: a deal on it may not last.
+  const trends = new Map(), TREND_FALL = -0.2;
+  const trendCell = (area, item) => `<td class="num trend" data-trend="${esc(area)}|${Number(item)}">${trendHtml(area, Number(item))}</td>`;
+  function trendHtml(area, item) {
+    const s = trends.get(`${area}|${item}`);
+    if (!s) return '<span class="hint">…</span>';
+    const pts = s.filter(x => x.v > 0);
+    if (pts.length < 2) return '<span class="hint">–</span>';
+    const W = 64, H = 18, lo = Math.min(...pts.map(x => x.v)), hi = Math.max(...pts.map(x => x.v));
+    const xy = pts.map((x, i) => `${(i * (W - 2) / (pts.length - 1) + 1).toFixed(1)},${(H - 2 - (hi > lo ? (x.v - lo) / (hi - lo) : 0.5) * (H - 4)).toFixed(1)}`).join(" ");
+    const change = pts.at(-1).v / pts[0].v - 1, cls = change >= 0 ? "up" : "down";
+    const tip = pts.map(x => `${new Date(`${String(x.d).slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}: ${moneyText(x.v)}`).join("\n");
+    return `<span class="spark" tabindex="0" data-tip="${esc(`${area}, each day's middle hour:\n${tip}`)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="var(--${cls})" stroke-width="1.5"/></svg>`
+      + `<span class="pct ${cls}">${signedPct(change)}</span></span>${change <= TREND_FALL ? '<div class="falling"><span class="badge conf-medium">falling</span></div>' : ""}`;
+  }
+  async function loadTrends(pairs) {
+    const want = pairs.filter(([a, i]) => a && i && !trends.has(`${a}|${i}`));
+    if (want.length) {
+      const areas = [...new Set(want.map(x => x[0]))], items = [...new Set(want.map(x => Number(x[1])))];
+      for (const [a, i] of want) trends.set(`${a}|${i}`, []);
+      try {
+        const rows = await run("week_prices", `daily + { where: (area ? ${areas.map(a => `'${a.replace(/'/g, "")}'`).join(" | ")}) and ${itemsIn(items)} }`);
+        for (const r of rows) {
+          const k = `${r.area}|${r.item_id}`;
+          if (!trends.has(k)) trends.set(k, []);
+          trends.get(k).push({ d: r.d, v: r.typical });
+        }
+      } catch (e) { console.error("7 days", e); }
+    }
+    document.querySelectorAll("td.trend[data-trend]").forEach(td => {
+      const [a, i] = td.dataset.trend.split("|");
+      td.innerHTML = trendHtml(a, Number(i));
+    });
+  }
+  // The house a craft's product sells in, as an area ("Normal · Blackwater").
+  const sellArea = (r) => `${String(r.house_name).split(" · ")[0]} · ${r.venue ? venueName(r.venue) : String(r.house_name).split(" · ")[1]}`;
+
   const shoppingCache = new Map();
+  // ---- a craft opened: summary chips, then three tabs ------------------------
+  // Ways to sell (shown first): every way to turn the product into gold, in a fixed order (your
+  // house, trade chat, selling the cooldown, Blackwater, the other faction's house through an alt),
+  // each with what to ask and its profit a craft. The sum: where the sale price goes at the chosen
+  // way. Reagents and learning: what to buy, where, and how to learn the recipe.
+  craft.tab = "ways";
+  const plainText = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.textContent; };
+  const tipI = (text) => ` <span class="i" tabindex="0" data-tip="${esc(text)}">i</span>`;
+  const signedMoney2 = (v) => v < 0 ? `−${money(-v)}` : money(v);
+  const soldText = (s) => s == null || s < 0.05 ? "no sales seen in the last week" : `${s >= 10 ? Math.round(s).toLocaleString() : s.toFixed(1)} sold a day`;
+
+  // ---- best use: sold, or made into something worth more ---------------------
+  // A path from an item through up to CHAIN_DEPTH recipes, ending in a product that is sold:
+  // Silver Contact → Big Iron Bomb, or Silver Contact → Big Iron Bomb → Pet Bombling. A unit of the
+  // item down a path is worth the end product's sale (after cuts and expected deposit losses, where it
+  // sells best) less every step's other reagents. Recipes whose every selling price is risky are left
+  // out unless "Show risky deals" is on; recipes marked "I can't make this" are always left out.
+  const CHAIN_DEPTH = 3, ROUTE_DAYS = 3;
+  craft.cant = (() => { try { return new Set(JSON.parse(localStorage.getItem("cantmake") || "[]")); } catch { return new Set(); } })();
+  function setCant(id, on) {
+    if (on) craft.cant.add(id); else craft.cant.delete(id);
+    try { localStorage.setItem("cantmake", JSON.stringify([...craft.cant])); } catch { /* private window */ }
+    drawCrafts();
+  }
+  function itemPaths(item, house, depth = CHAIN_DEPTH, seen = new Set()) {
+    const key = `${house}:${item}:${depth}`;
+    if (craft.best.has(key)) return craft.best.get(key);
+    const out = { paths: [], riskyLeft: 0, cantLeft: [] };
+    craft.best.set(key, out);   // set first, so a cycle reads an empty answer
+    if (depth > 0 && !seen.has(item)) {
+      const next = new Set(seen).add(item);
+      for (const u of craft.uses.get(`${house}:${item}`) ?? []) {
+        const b = craft.byKey.get(`${u.recipe_id}:${house}`);
+        if (!b || b.product_item_id === item || !(u.quantity > 0)) continue;
+        if (craft.cant.has(b.recipe_id)) { if (!out.cantLeft.includes(b)) out.cantLeft.push(b); continue; }
+        if (b.sale_value == null) { if (b.risky) out.riskyLeft++; continue; }
+        const bUnits = b.units_made || 1, per = bUnits / u.quantity;   // b's product a unit of the item
+        const other = (withDiscount(b).cost - u.quantity * (u.from_vendor ? u.unit * vendorFactor() : u.unit)) / u.quantity;
+        out.paths.push({ steps: [b], perUnit: b.sale_value / u.quantity - other, endPerUnit: per, end: b, other });
+        for (const q of itemPaths(b.product_item_id, house, depth - 1, next).paths) {
+          out.paths.push({ steps: [b, ...q.steps], perUnit: per * q.perUnit - other, endPerUnit: per * q.endPerUnit, end: q.end, other: other + per * q.other });
+        }
+      }
+    }
+    return out;
+  }
+  // A path's worth for one craft of r: only as many of r's units as the path's end product sells
+  // in ROUTE_DAYS days go down it; the rest are sold.
+  function routed(r, path) {
+    const units = r.units_made || 1, sell = r.sale_value / units;
+    const absorb = Math.max(0, (path.end.sold_per_day ?? 0) * ROUTE_DAYS / path.endPerUnit);
+    const k = path.perUnit > sell ? Math.min(units, absorb) : 0;
+    const value = k * path.perUnit + (units - k) * sell;
+    return { ...path, k, units, value, profit: value - withDiscount(r).cost, gain: value - units * sell };
+  }
+  function craftPaths(r) {
+    const found = itemPaths(r.product_item_id, r.house_id);
+    return { ...found, paths: found.paths.map(q => routed(r, q)).sort((a, c) => c.profit - a.profit) };
+  }
+  const pathName = (q) => q.steps.map(s => s.product_name).join(" → ");
+  const bestUseOn = () => document.getElementById("c-bestuse").checked;
+  // A row's best path, when it beats selling by a useful margin.
+  function rowBest(r) {
+    if (r.sale_value == null) return null;
+    const best = craftPaths(r).paths[0];
+    return best && best.gain >= 0.25 && best.gain >= 0.03 * r.sale_value ? best : null;
+  }
+  // Open a recipe's row in the table, searching for it when the filters hide it.
+  function jumpTo(key) {
+    const target = craft.byKey.get(key);
+    if (!target) return;
+    craft.open = key; craft.allPaths = false;
+    drawCrafts();
+    let tr = document.querySelector(`#t-crafts tr.craft[data-key="${key}"]`);
+    if (!tr) { document.getElementById("c-search").value = target.product_name; craft.open = key; drawCrafts(); tr = document.querySelector(`#t-crafts tr.craft[data-key="${key}"]`); }
+    if (tr) { tr.scrollIntoView({ block: "center" }); tr.classList.add("flash"); setTimeout(() => tr.classList.remove("flash"), 1600); }
+  }
+
+  // The craft's priciest auction house reagent, and the most it can cost: buying it to make this
+  // pays under `buy`; one already held is worth making into this under `hold` (sold, it nets 95%).
+  function reagentLimit(r, lines) {
+    const ah = lines.filter(x => onAh(x) && x.quantity > 0 && x.unit > 0);
+    if (!ah.length || r.sale_value == null) return null;
+    const key = ah.reduce((a, x) => (x.unit * x.quantity > a.unit * a.quantity ? x : a));
+    const others = lines.reduce((s, x) => s + x.unit * x.quantity, 0) - key.unit * key.quantity;
+    const buy = (r.sale_value - others) / key.quantity;
+    return { key, buy, hold: buy / 0.95 };
+  }
+
+  // Every way to sell a craft's product, a craft at a time. Off the auction house, in your own
+  // faction: a range, from what the auction house would leave you (take no less) to what a buyer
+  // would otherwise pay there (ask).
+  function waysToSell(r) {
+    const units = r.units_made || 1, vs = r.venues ?? [], out = [];
+    const home = vs.find(v => v.where === "home");
+    craft.best = new Map();
+    const at = (v, extra) => ({ chosen: v === r.venue, conf: v.conf, profit: v.value - r.cost, ...extra });
+    if (home) out.push(at(home, { name: `${home.house} auction house`,
+      how: `your house, ${Math.round(home.cut * 100)}% cut · ${soldText(home.sold)}, ${Number(home.listed ?? 0).toLocaleString()} listed`,
+      ask: `list at ${money(home.price)}`, sub: home.usual ? "its usual price: none listed now" : "its 10th percentile now" }));
+    if (home && home.price > 0) {
+      const keep = 1 - home.cut, loss = home.plan?.lossEach ?? 0, floor = home.price * keep - loss;
+      if ((home.price - floor) * units >= 0.5) out.push({ name: "Trade chat, your faction", conf: home.conf,
+        how: "no cut, no deposit · to a buyer in your faction",
+        ask: `ask ${money(home.price)}`, sub: `take no less than ${money(floor)}`,
+        profit: [floor * units - r.cost, home.price * units - r.cost],
+        tip: `A buyer in your faction pays at most what your house asks, ${moneyText(home.price)}. The auction house would leave you ${moneyText(floor)} each after its ${Math.round(home.cut * 100)}% cut${loss >= 0.0001 ? " and expected deposit losses" : ""}, so below that, list it instead. You and the buyer split the cut.` });
+      if (r.has_cooldown) {
+        const low = Math.max(0, floor * units - r.cost), high = Math.max(0, home.price * units - r.cost * 0.95);
+        out.push({ name: "Sell the cooldown, their mats", conf: home.conf,
+          how: `"WTS ${esc(r.recipe_name)}, your mats" · they bring ${money(r.cost)} of reagents, and the fee is your profit`,
+          ask: `ask ${money(high)} fee`, sub: `take no less than ${money(low)}`, profit: [low, high],
+          tip: `The buyer brings the reagents and pays a fee. Up to ${moneyText(high)} saves them gold against buying ${units > 1 ? "them" : "it"} for ${moneyText(home.price * units)} and selling their reagents for about ${moneyText(r.cost * 0.95)}. Making and listing it yourself would clear ${moneyText(low)}, so take no less.` });
+      }
+    }
+    for (const v of vs.filter(v => v.where === "blackwater")) out.push(at(v, { name: "Blackwater",
+      how: `${Math.round(v.cut * 100)}% cut · ${soldText(v.sold)}, ${Number(v.listed ?? 0).toLocaleString()} listed`,
+      ask: `list at ${money(v.price)}`, sub: v.capped ? `under the ${esc(v.other)} house's price` : "Blackwater's 10th percentile now" }));
+    for (const v of vs.filter(v => v.where === "alt")) out.push(at(v, { name: `${v.house} house, through your alt`,
+      how: `5% cut, and Blackwater's 15% on the handoff · ${soldText(v.sold)}${craftAlt() ? "" : " · counted once you tick “I have a character on the other side”"}`,
+      ask: `list at ${money(v.price)}`, sub: `after handing off at ${money(v.handoff)} in Blackwater` }));
+    out.forEach(w => { w.group = "Sell it"; });
+    // Made into something else: every path, grouped by its first step (groups in order of their
+    // best path, a group's shorter paths first), five at first.
+    if (r.sale_value != null) {
+      const found = craftPaths(r), fmt = (x) => Number(x.toFixed(2)).toLocaleString();
+      const groups = new Map();
+      for (const q of found.paths.filter(q => q.perUnit > 0)) {
+        const g = q.steps[0].recipe_id;
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(q);
+      }
+      const ordered = [...groups.values()].flatMap(list => list.sort((a, c) => a.steps.length - c.steps.length || c.profit - a.profit));
+      const limit = craft.allPaths ? ordered.length : 5;
+      for (const q of ordered.slice(0, limit)) {
+        const E = q.end, price = E.venue?.price ?? E.product_price;
+        const steps = q.steps.map((s, i) => `${i ? " → " : ""}${esc(s.product_name)}<button type="button" class="jump" data-jump="${s.recipe_id}:${r.house_id}" title="Go to ${esc(s.product_name)}" aria-label="Go to ${esc(s.product_name)}">↗</button><button type="button" class="cant" data-cant="${s.recipe_id}" title="I can't make ${esc(s.product_name)}: leave it out" aria-label="I can't make ${esc(s.product_name)}">×</button>`).join("");
+        out.push({ group: "Make it into…", conf: E.venue?.conf, profit: q.profit, nameHtml: steps,
+          how: `${q.steps.map(s => `${esc(s.profession)}, ${learnInfo(s).short}${s.has_cooldown ? `, a ${cooldownText(s.cooldown_hours)} cooldown` : ""}`).join(" · then ")}${q.other > 0.00005 ? ` · plus ${money(q.other)} of other reagents a ${esc(r.product_name)}` : ""} · ${esc(E.product_name)}: ${soldText(E.sold_per_day)}, ${Number(E.product_listed ?? 0).toLocaleString()} listed`,
+          ask: `${q.endPerUnit >= 1 ? `1 ${esc(r.product_name)} makes ${fmt(q.endPerUnit)} ${esc(E.product_name)}` : `1 ${esc(E.product_name)} uses ${fmt(1 / q.endPerUnit)} ${esc(r.product_name)}`}, list at ${money(price)}`,
+          sub: q.k <= 0 ? `too few ${esc(E.product_name)} sell to count` : q.k < q.units - 1e-9 ? `counts ${fmt(q.k)} of the ${fmt(q.units)} you make, what sells in ${ROUTE_DAYS} days; the rest sold` : `${money(Math.abs(q.gain))} ${q.gain >= 0 ? "more" : "less"} than selling ${q.units > 1 ? "them" : "it"}`,
+          tip: `Worth it while ${r.product_name} sells under ${moneyText(q.perUnit / (1 - (r.venue?.cut ?? 0.05)))}; above that, sell it instead.` });
+      }
+      if (ordered.length > limit) out.push({ group: "Make it into…", leftHtml: `<button type="button" class="more-paths">Show ${ordered.length - limit} more</button>` });
+      if (found.riskyLeft) out.push({ group: "Make it into…", left: `${found.riskyLeft} use${found.riskyLeft === 1 ? "" : "s"} left out, ${found.riskyLeft === 1 ? "its price" : "their prices"} backed by nothing. Tick "Show risky deals" to see ${found.riskyLeft === 1 ? "it" : "them"}.` });
+      if (found.cantLeft.length) out.push({ group: "Make it into…", leftHtml: `Marked as can't make: ${found.cantLeft.map(b => `${esc(b.product_name)} <button type="button" class="cant" data-uncant="${b.recipe_id}">undo</button>`).join(", ")}` });
+    }
+    // The best way overall.
+    const top = out.filter(w => w.profit != null).reduce((a, w) => {
+      const hi = Array.isArray(w.profit) ? w.profit[1] : w.profit, ah = a ? (Array.isArray(a.profit) ? a.profit[1] : a.profit) : -Infinity;
+      return hi > ah ? w : a; }, null);
+    if (top && top.group === "Make it into…") top.best = true;
+    return out;
+  }
+
   async function drawShopping(r) {
     const k = `${r.recipe_id}:${r.house_id}`;
     const cell = document.getElementById(`shop-${k}`);
@@ -1425,12 +1943,63 @@
       });
       const total = lines.reduce((s, x) => s + x.total, 0);
       const madeTotal = lines.reduce((s, x) => s + (x.make ? x.make.each : x.unit) * x.need, 0);
-      cell.innerHTML = `<div class="controls" style="margin-bottom:8px">
-          <label>Crafts <input type="number" id="c-n" min="1" max="1000" value="${n}"></label>
-          <span class="hint" style="margin:0">${esc(r.recipe_name)} · ${esc(r.house_name)}${r.units_made > 1 ? ` · makes ${Number(r.units_made.toFixed(1))} each` : ""}</span>
-        </div>
-        <p class="hint" style="margin:0 0 8px">Learn it: ${learnInfo(r).long}. Not counted in the profit.</p>
-        ${r.has_cooldown ? `<p class="hint" style="margin:0 0 8px">Cooldown: ${cooldownText(r.cooldown_hours)}${r.cooldown_group !== r.recipe_name ? `, shared with every recipe in ${esc(r.cooldown_group)}: making any one starts it for all` : ""}. The profit shown is for one craft, so per cooldown: about ${money(r.profit * 24 / r.cooldown_hours)} a day if you make it every time it is ready${r.cooldown_hours < 12 ? " (and are there to)" : ""}.</p>` : ""}
+      const lim = reagentLimit(r, lines), ways = waysToSell(r), info = learnInfo(r);
+      const chain = (() => {
+        const x = lines.find(l => l.make);
+        if (!x) return "";
+        const m = x.make, mLines = craft.recipeLines.get(`${r.house_id}:${m.recipe_id}`) ?? [];
+        const others = lines.filter(l => l !== x);
+        const fromScratch = r.sale_value - x.make.each * x.quantity - others.reduce((s, l) => s + l.unit * l.quantity, 0);
+        const per = m.has_cooldown ? `a ${esc(m.learned_from === "tool" ? m.recipe_item_name : m.recipe_name)} cooldown` : "craft";
+        const step = (label) => `<div class="arrow">${label}</div>`;
+        return `<p class="hint" style="margin:0 0 4px;font-size:14px;color:var(--ink)"><b>From scratch</b>, about <b class="up">${money(fromScratch)}</b> a ${per}:</p>
+          <div class="chain" role="img" aria-label="${esc(`${mLines.map(l => l.reagent_name).join(" and ")}, through ${m.recipe_name}, to ${x.reagent_name}, to ${r.product_name}`)}">
+            <div class="node"><b>${esc(mLines.map(l => `${l.quantity > 1 ? `${l.quantity} ` : ""}${l.reagent_name}`).join(" + ") || "Its reagents")}</b>buy ${money(x.make.each * (m.units_made || 1))}</div>
+            ${step(`${esc(m.learned_from === "tool" ? m.recipe_item_name : m.recipe_name)}${m.has_cooldown ? ` · ${cooldownText(m.cooldown_hours)}` : ""}`)}
+            <div class="node"><b>${x.quantity > 1 ? `${x.quantity} ` : ""}${esc(x.reagent_name)}</b>${m.sale_value != null ? `or sell ${money(m.sale_value / (m.units_made || 1) * x.quantity)}` : "made"}</div>
+            ${step(`${others.length ? `+ ${esc(others.map(l => l.reagent_name).join(", "))} · ` : ""}${esc(r.profession)}`)}
+            <div class="node end"><b>${r.units_made > 1 ? `${Number(r.units_made.toFixed(1))} ` : ""}${esc(r.product_name)}</b>sell ${money(r.sale_value)}</div>
+          </div>`;
+      })();
+      const fact = (html, tip) => `<span class="fact"${tip ? ` tabindex="0" data-tip="${esc(tip)}"` : ""}>${html}</span>`;
+      const chips = [
+        r.best && bestUseOn()
+          ? fact(`Profit <b class="up">${signedMoney2(r.profit)}</b> a craft made into ${esc(pathName(r.best))}`, `Sold instead, ${moneyText(r.sold_profit)} a craft.`)
+          : fact(`Profit <b class="${r.profit >= 0 ? "up" : "down"}">${signedMoney2(r.profit)}</b> a craft${r.venue ? ` in ${esc(venueName(r.venue))}` : ""}`),
+        r.has_cooldown ? fact(`Cooldown <b>${cooldownText(r.cooldown_hours)}</b> · ${money(r.profit * 24 / r.cooldown_hours)} a day`,
+          `${cooldownText(r.cooldown_hours)}${r.cooldown_group !== r.recipe_name ? `, shared with every recipe in ${r.cooldown_group}: making any one starts it for all` : ""}. About ${moneyText(r.profit * 24 / r.cooldown_hours)} a day if you make it whenever it is ready.`) : "",
+        !lim ? "" : lim.buy > 0
+          ? fact(`Buy ${esc(lim.key.reagent_name)} under <b>${money(lim.buy)}</b>`,
+              `Buying ${lim.key.reagent_name} to make this pays while it costs under ${moneyText(lim.buy)} (${moneyText(lim.key.unit)} now). Above that, don't buy it for this craft. One you already hold is still worth making into this until ${lim.key.reagent_name} passes ${moneyText(lim.hold)}; past that, selling it earns more.`)
+          : fact(`No price of ${esc(lim.key.reagent_name)} makes this pay`),
+        fact(`Learn: <b>${info.short}</b>`, plainText(info.long)),
+      ].filter(Boolean).join("");
+      const waysHtml = ways.length ? `<div class="scroll"><table class="ways"><thead><tr><th>Way to sell</th><th class="num">Ask</th><th class="num">Profit a craft</th></tr></thead><tbody>${
+        ways.map((w, i) => {
+          const head = i === 0 || ways[i - 1].group !== w.group ? `<tr class="group"><td colspan="3">${esc(w.group)}</td></tr>` : "";
+          if (w.left) return `${head}<tr class="left"><td colspan="3">${esc(w.left)}</td></tr>`;
+          if (w.leftHtml) return `${head}<tr class="left"><td colspan="3">${w.leftHtml}</td></tr>`;
+          const [lo, hi] = Array.isArray(w.profit) ? w.profit : [w.profit, w.profit];
+          return `${head}<tr><td><b>${w.nameHtml ?? esc(w.name)}</b>${w.best ? ' <span class="badge best">best</span>' : ""}${w.chosen ? ' <span class="badge">chosen</span>' : ""}${w.tip ? tipI(w.tip) : ""}${confBadge(w.conf)}<div class="hint" style="margin:0">${w.how}</div></td>
+            <td class="num"><b>${w.ask}</b><div class="hint" style="margin:0">${w.sub}</div></td>
+            <td class="num ${hi >= 0 ? "up" : "down"}">${Math.abs(hi - lo) < 0.00005 ? signedMoney2(lo) : `${signedMoney2(lo)} – ${signedMoney2(hi)}`}</td></tr>`;
+        }).join("")}</tbody></table></div>` : `<p class="empty">No auction house price for ${esc(r.product_name)} here.</p>`;
+      const dataNote = `${(r.product_listed ?? 0).toLocaleString()} listed now where it sells; ${r.sold_per_day == null || r.sold_per_day < 0.05 ? "no sales seen there in the last week" : `about ${r.sold_per_day.toFixed(1)} sold a day there`} (our estimates from the hourly snapshots)${r.sold_per_day_tsm != null ? `; TradeSkillMaster sees about ${r.sold_per_day_tsm.toFixed(1)} a day across the whole region` : ""}. Prices are each house's 10th percentile, so a big order climbs past it.`;
+      const depositTip = r.venue?.plan ? plainText(depositNote(r.venue.plan, r.units_made * n, r.venue.where === "blackwater" ? "Blackwater" : `the ${venueName(r.venue)} house`)) : null;
+      const reagentsHtml = `<div class="scroll"><table><thead><tr><th>Reagent</th><th class="num">Need</th><th>Buy from</th><th class="num">Each</th><th class="num">Total</th><th class="num">On the AH</th></tr></thead><tbody>${
+        lines.map(x => `<tr><td>${itemLink({ item_id: x.reagent_item_id, name: x.reagent_name })}</td><td class="num">${x.need.toLocaleString()}</td><td>${esc(x.buy_at)}</td>
+          <td class="num">${money(x.unit)}</td><td class="num">${money(x.total)}</td>
+          <td class="num ${onAh(x) && (x.listed ?? 0) < x.need ? "down" : ""}">${x.listed == null ? "–" : x.listed.toLocaleString()}</td></tr>` +
+          (x.make ? `<tr><td colspan="6" class="hint" style="padding-left:20px">or make it: ${esc(x.make.recipe_name)} (${esc(x.make.profession)}${x.make.learned_from === "tool" ? `, with ${esc(x.make.recipe_item_name)}` : ""}) for ${money(x.make.each)} each${x.make.has_cooldown ? `, one per ${cooldownText(x.make.cooldown_hours)} cooldown` : ""}</td></tr>` : "")).join("")}
+        </tbody></table></div>
+        <p class="hint" style="margin:8px 0 0">Learn it: ${learnInfo(r, true).long}. Not counted in the profit.</p>`;
+      const tabs = [["ways", "Ways to sell"], ["sum", "The sum"], ["reagents", "Reagents and learning"]];
+      const tab = tabs.some(x => x[0] === craft.tab) ? craft.tab : "ways";
+      cell.innerHTML = `${chain}<div class="facts">${chips}</div>
+        <div class="dtabs" role="tablist">${tabs.map(([key, label]) => `<button type="button" role="tab" data-pane="${key}" aria-selected="${key === tab}">${label}</button>`).join("")}
+          <label class="dtabs-n">Crafts <input type="number" id="c-n" min="1" max="1000" value="${n}"></label></div>
+        <div class="dpane" data-pane="ways"${tab === "ways" ? "" : " hidden"}>${waysHtml}</div>
+        <div class="dpane" data-pane="sum"${tab === "sum" ? "" : " hidden"}>
         ${(() => {
           // Where the sale price goes; when the costs pass the sale, the bar spans the costs and a mark shows the sale.
           const v = r.venue ?? { cut: 0.05, fee: 0 };
@@ -1466,21 +2035,13 @@
             (madeTotal < total - 0.0001 ? `<tr><td colspan="5"><b>Profit making the reagents marked above yourself</b>${lines.some(x => x.make?.has_cooldown) ? `<div class="hint" style="margin:0">A reagent made on a cooldown could be sold instead, so most of that is what selling it would bring; the craft itself adds ${money(net - fee - loss - madeTotal - lines.filter(x => x.make?.has_cooldown).reduce((a, x) => a + (x.make.sale_value / (x.make.units_made || 1) - x.make.each) * x.need, 0))}.</div>` : ""}</td><td class="num up"><b>${moneyExact(net - fee - loss - madeTotal)}</b></td><td></td></tr>` : "");
         })()}
         </tbody></table></div>
-        ${(r.venues ?? []).length > 1 ? `<h3 style="font:700 14px var(--head);color:var(--head-ink);margin:12px 0 4px">Where to sell it</h3>
-        <div class="scroll"><table><thead><tr><th>Sell in</th><th class="num">Price each</th><th class="num">Cuts</th><th class="num" title="Refunded when it sells; an expected relist loses it">Deposit</th><th class="num">Profit a craft</th><th class="num">Sold a day there</th><th class="num">Listed there</th></tr></thead><tbody>
-          ${[...r.venues].sort((a, b) => b.value - a.value).map(v => {
-            const each = v.value - r.cost, chosen = v === r.venue;
-            const what = v.where === "home" ? `${esc(v.house)}, your house${v.usual ? " (usual price: none listed now)" : ""}`
-              : v.where === "blackwater" ? `Blackwater${v.capped ? `, under the ${esc(v.other)} price` : ""}${(() => { const t = bwTransfers(craft.market?.get(r.product_item_id)); return t ? `<div class="hint" style="margin:0">${t.slice(2)}</div>` : ""; })()}`
-              : `${esc(v.house)}, through your alt${craftAlt() ? "" : ' <span class="hint" style="margin:0">(tick "I have a character on the other side")</span>'}`;
-            return `<tr><td>${what}${chosen ? ' <span class="badge">chosen</span>' : ""}</td><td class="num">${money(v.price)}</td>
-              <td class="num">${Math.round(v.cut * 100)}%${v.fee ? ` + ${money(v.fee)} handoff` : ""}</td>
-              <td class="num">${money(v.plan.depositEach * r.units_made)}<div class="hint" style="margin:0">${v.plan.hours} h${v.plan.waitH == null ? " · no sales seen" : ` · ${Math.round(100 * v.plan.pExpire)}% may expire`}</div></td>
-              <td class="num ${each >= 0 ? "up" : "down"}">${each >= 0 ? "" : "−"}${money(Math.abs(each))}</td>
-              <td class="num">${v.sold == null || v.sold < 0.05 ? "–" : v.sold.toFixed(v.sold < 10 ? 1 : 0)}</td><td class="num">${Number(v.listed ?? 0).toLocaleString()}</td></tr>`;
-          }).join("")}
-        </tbody></table></div>` : ""}
-        <p class="hint" style="margin:8px 0 0">${(r.product_listed ?? 0).toLocaleString()} listed now where it sells; ${r.sold_per_day == null || r.sold_per_day < 0.05 ? "no sales seen there in the last week" : `about ${r.sold_per_day.toFixed(1)} sold a day there`} (our estimates from the hourly snapshots)${r.sold_per_day_tsm != null ? `; TradeSkillMaster sees about ${r.sold_per_day_tsm.toFixed(1)} a day across the whole region` : ""}. ${r.venue?.plan ? ` ${depositNote(r.venue.plan, r.units_made * n, r.venue.where === "blackwater" ? "Blackwater" : `the ${esc(venueName(r.venue))} house`)}` : ""} Prices are each house's 10th percentile, so a big order climbs past it.</p>`;
+        <p class="hint" style="margin:8px 0 0">${depositTip ? `Deposits${tipI(depositTip)} · ` : ""}Where these numbers come from${tipI(dataNote)}</p></div>
+        <div class="dpane" data-pane="reagents"${tab === "reagents" ? "" : " hidden"}>${reagentsHtml}</div>`;
+      cell.querySelectorAll(".dtabs button").forEach(b => b.addEventListener("click", () => {
+        craft.tab = b.dataset.pane;
+        cell.querySelectorAll(".dtabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+        cell.querySelectorAll(".dpane").forEach(pn => { pn.hidden = pn.dataset.pane !== b.dataset.pane; });
+      }));
       cell.querySelector("#c-n").addEventListener("change", (ev) => {
         const v = Math.max(1, Math.min(1000, Math.floor(Number(ev.target.value) || 1)));
         craft.crafts = v; drawShopping(r);
@@ -1683,6 +2244,12 @@
     return { steps, gaps, objective };
   }
 
+  // A step whose reagents from the auction house need more than are listed there now: buying them
+  // all climbs past the price the step is costed at.
+  function shortBadge(r, crafts) {
+    const short = (level.lines ?? []).filter(l => l.recipe_id === r.recipe_id && onAh(l) && (l.listed ?? 0) < l.quantity * crafts);
+    return !short.length ? "" : ` <span class="badge conf-medium" tabindex="0" data-tip="${esc(short.map(l => `${l.reagent_name}: need ${(l.quantity * crafts).toLocaleString()}, ${(l.listed ?? 0).toLocaleString()} listed now`).join("\n"))}">short on the AH</span>`;
+  }
   function drawRoute() {
     const fromEl = document.getElementById("l-from"), toEl = document.getElementById("l-to");
     const from = Math.max(1, Math.min(299, Math.floor(Number(fromEl.value) || 1)));
@@ -1745,7 +2312,8 @@
       const badge = (st.cooldown ? `<span class="badge" title="${esc(r.cooldown_group)}: ${cooldownText(r.cooldown_hours)}">1 craft, then ${cooldownText(r.cooldown_hours)} cooldown</span>`
           : `<span class="badge">${color(r, st.from)} → ${color(r, st.to - 1)}</span>`) +
         (st.outside ? ` <span class="badge" title="Nothing the options allow covers these points">only option</span>` : "") +
-        (opts.mode === "sell" && st.ahCrafts > 0 ? ` <span class="badge" title="Sell this many on the auction house, the rest to a vendor">sell ${st.ahCrafts} on the AH</span>` : "");
+        (opts.mode === "sell" && st.ahCrafts > 0 ? ` <span class="badge" title="Sell this many on the auction house, the rest to a vendor">sell ${st.ahCrafts} on the AH</span>` : "") +
+        ((opts.mode === "sell" && st.ahCrafts > 0) || opts.sell === "ah" ? confBadge(r.venue?.conf) : "") + shortBadge(r, st.crafts);
       const key = `${r.recipe_id}:${st.from}`, open = level.open === key;
       rows.push(`<tr class="craft" data-key="${esc(key)}" aria-expanded="${open}"><td>${st.from}–${st.to}</td><td>${made} ${badge}</td>
         <td>${src}</td><td class="num">${st.crafts.toLocaleString()}</td><td class="num">${money(r.gross)}</td>
@@ -1792,7 +2360,7 @@
         <label>Crafts <input type="number" id="l-n" min="1" max="5000" value="${n}"></label>
         <span class="hint" style="margin:0">${esc(r.recipe_name)} · skill ${st.from}–${st.to} · ${st.crafts} expected for this step${r.units_made > 1 ? ` · makes ${Number(r.units_made.toFixed(1))} each` : ""}</span>
       </div>
-      <p class="hint" style="margin:0 0 8px">Learn it: ${learnInfo(r).long}.</p>
+      <p class="hint" style="margin:0 0 8px">Learn it: ${learnInfo(r, true).long}.</p>
       <table><thead><tr><th>Reagent</th><th class="num">Need</th><th>Buy from</th><th class="num">Each</th><th class="num">Total</th><th class="num">On the AH</th></tr></thead><tbody>
       ${lines.map(x => `<tr><td>${itemLink({ item_id: x.reagent_item_id, name: x.reagent_name })}</td><td class="num">${x.need.toLocaleString()}</td>
         <td>${esc(x.buy_at)}</td><td class="num">${money(x.unit)}</td><td class="num">${money(x.total)}</td>
@@ -1820,14 +2388,24 @@
   // every house combined (0).
   const RULESET_SCOPE = { "PvP": 1001, "Normal": 1002, "Roleplay": 1003, "Roleplay PvP": 1015 };
   const farmHouse = () => faction() ? HOUSES[scope][faction()] : RULESETS.includes(scope) ? RULESET_SCOPE[scope] : 0;
+  // A drop's auction house price in this house: its 10th percentile, believed up to RISK.VENDOR_X
+  // times what vendors ask (items they sell without limit) and RISK.TSM_LOW times TradeSkillMaster's
+  // region-wide average sale price; past either, that anchor (the model's ah_unit, for house h).
+  const AH_UNIT = `(pick anchor_item.vendor.vendor_unit_price when anchor_item.vendor_unlimited and h.p10_unit > ${RISK.VENDOR_X} * anchor_item.vendor.vendor_unit_price
+    pick anchor_tsm.avg_sale_price when anchor_tsm.avg_sale_price > 0 and h.p10_unit > ${RISK.TSM_LOW} * anchor_tsm.avg_sale_price
+    else h.p10_unit)`;
   // Worth the auction house price when it can sell there for more than a vendor pays.
-  const unitValue = "pick h.p10_unit when tradeable and h.p10_unit > sell_price else sell_price";
+  const unitValue = `pick ${AH_UNIT} when tradeable and ${AH_UNIT} > sell_price else sell_price`;
   const priced = (q) => Publisher.query(MODEL, `run: dungeon_drops extend { join_one: h is latest on h.item_id = item_id and h.house_id = ${farmHouse()} } -> ${q}`);
   // The same for Forever's loot as EG Link players recorded it (an item Forever added may
   // have no vendor price or binding on record).
-  const unitValueF = "pick h.p10_unit when tradeable and h.p10_unit > ifnull(sell_price, 0) else ifnull(sell_price, 0)";
+  const unitValueF = `pick ${AH_UNIT} when tradeable and ${AH_UNIT} > ifnull(sell_price, 0) else ifnull(sell_price, 0)`;
   const pricedF = (q) => Publisher.query(MODEL, `run: forever_drops extend { join_one: h is latest on h.item_id = item_id and h.house_id = ${farmHouse()} } -> ${q}`);
   const perKill = (n) => n >= 1 ? n.toFixed(1) : n >= 0.1 ? n.toFixed(2) : `1 in ${Math.round(1 / n).toLocaleString()}`;
+  // A drop valued below its listed price, because an anchor said the listing would not sell there.
+  const capBadge = (r) => r.sold_at !== "Auction house" || !(r.listed_unit > r.unit * 1.0001) ? ""
+    : `<span class="badge conf-medium" tabindex="0" data-tip="${esc(`Listed at ${moneyText(r.listed_unit)} here, valued at ${moneyText(r.unit)}: ${
+        r.vendor_buy > 0 && Math.abs(r.unit - r.vendor_buy) < 0.00005 ? "what vendors ask for it" : "TradeSkillMaster's region-wide average sale price"}`)}">capped</span>`;
 
   async function loadFarming() {
     for (const [id, key, def] of [["f-level", "flevel", "60"], ["f-margin", "fmargin", "10"]]) {
@@ -1875,7 +2453,7 @@
             aggregate:
               steady is sum(per_run * (${unitValue})) { where: not is_long_shot } / 10000
               long_shots is sum(per_run * (${unitValue})) { where: is_long_shot } / 10000
-              on_ah is sum(per_run * h.p10_unit) { where: tradeable and h.p10_unit > sell_price } / 10000 }`),
+              on_ah is sum(per_run * ${AH_UNIT}) { where: tradeable and ${AH_UNIT} > sell_price } / 10000 }`),
         pricedF(`{ where: is_boss; group_by: map_id, dungeon
             aggregate: bosses is count(npc_id), loot is sum(chance * (${unitValueF})) / 10000
               fewest is kills.min(), most is kills.max() }`).catch(() => []),
@@ -1975,9 +2553,10 @@
     try {
       const rows = await priced(`{ where: map_id = ${Number(mapId)}${bosses ? " and is_boss" : ""}
           group_by: item_id, item_name, quality, binding, is_long_shot,
-            sold_at is pick 'Auction house' when tradeable and h.p10_unit > sell_price else 'Vendor'
+            sold_at is pick 'Auction house' when tradeable and ${AH_UNIT} > sell_price else 'Vendor'
           aggregate: per_run is per_run.sum(), unit is max(${unitValue}) / 10000, value is sum(per_run * (${unitValue})) / 10000
-            listed is max(h.quantity)
+            listed is max(h.quantity), listed_unit is max(h.p10_unit) / 10000
+            tsm_sale is max(anchor_tsm.avg_sale_price) / 10000, vendor_buy is max(anchor_item.vendor.vendor_unit_price) / 10000
           order_by: value desc
           limit: 20000 }`);
       if (farm.open !== mapId || !cell.isConnected) return;
@@ -1985,7 +2564,7 @@
       const gold = farm.gold.get(mapId) ?? 0;
       const perRun = (n) => n >= 1 ? n.toFixed(1) : n >= 0.1 ? n.toFixed(2) : `1 in ${Math.round(1 / n).toLocaleString()}`;
       const itemRow = (r) => `<tr><td style="padding-left:20px">${itemLink({ item_id: r.item_id, name: r.item_name, quality: r.quality })}${r.binding === "on pickup" ? ' <span class="badge">soulbound</span>' : ""}</td>
-          <td>${esc(r.sold_at)}</td><td class="num">${perRun(r.per_run)}</td><td class="num">${money(r.unit)}</td><td class="num">${money(r.value)}</td>
+          <td>${esc(r.sold_at)}</td><td class="num">${perRun(r.per_run)}</td><td class="num">${money(r.unit)}${capBadge(r)}</td><td class="num">${money(r.value)}</td>
           <td class="num ${r.sold_at === "Auction house" && r.listed != null && r.per_run > r.listed / 4 ? "down" : ""}">${r.listed == null ? "–" : Number(r.listed).toLocaleString()}</td></tr>`;
       const section = (title, note, list) => {
         const shown = list.slice(0, TOP), rest = list.slice(TOP);
@@ -2061,6 +2640,7 @@
       const [[fresh], covRows, evs, cal] = await Promise.all([run("latest", "freshness"), run("snapshots", "coverage"), run("events", "timeline"),
         run("calendar", "markers").catch(() => [])]);
       events = [...evs, ...cal];
+      if (fresh?.snapshot_time) setCacheStamp(String(fresh.snapshot_time));
       const cov = covRows.find(r => r.area === "All rulesets");
       if (fresh) {
         const when = new Date(fresh.snapshot_time).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -2069,19 +2649,22 @@
           (cov ? ` · history from ${String(cov.first_snapshot).slice(0, 10)}` : "");
       }
       await loadMarket();
+      // Most people go to Earn or Cross-faction next: start the ruleset's week of data now.
+      if (RULESETS.includes(scope)) rulesetMarket(scope).catch(() => {});
       const m = location.hash.match(/item=(\d+)/);
       if (m) openItem(Number(m[1]));
     } catch (e) { showError("Loading", e); }
   })();
 
-  // ---- light / dark -----------------------------------------------------------
-  // Dark (the tooltip look) is the default; the choice is remembered on this device. The head
-  // script sets it before the first paint; charts drawn earlier take the new axis colours here.
-  function setLook(v) {
-    const light = v === "light";
-    if (light) document.documentElement.dataset.look = "light"; else delete document.documentElement.dataset.look;
-    document.querySelectorAll("#g-look button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.v === "light") === light)));
-    try { localStorage.setItem("look", light ? "light" : "dark"); } catch { /* private window */ }
+  // ---- style and mode ---------------------------------------------------------
+  // Light or dark is the host's: Credible (or Publisher's own viewer) frames the page and sends the reader's mode
+  // as publisher:color-scheme, on load, on every change and when asked. The page answers
+  // publisher:color-scheme-applied, which tells the host it draws that mode itself, so the host stops holding the
+  // frame light. Standing alone, the system setting decides, and ?mode= fixes one for a preview or a screenshot.
+  // The style (Tome, Faction, Plain) is the reader's, kept on this device; Faction takes the faction picker's colours.
+  const root = document.documentElement;
+  const modeFixed = ["light", "dark"].includes(new URLSearchParams(location.search).get("mode"));
+  function recolour(redrawItem = true) {
     for (const ch of Object.values(Chart.instances ?? {})) {
       for (const sc of Object.values(ch.options.scales ?? {})) {
         if (sc.ticks) sc.ticks.color = css("--muted");
@@ -2090,11 +2673,43 @@
       if (ch.options.plugins?.legend?.labels) ch.options.plugins.legend.labels.color = css("--muted");
       ch.update("none");
     }
-    // The item charts' lines are the houses' and the look's colours: draw them again.
-    if (typeof currentItem !== "undefined" && currentItem != null && !document.getElementById("tab-item").hidden) openItem(currentItem);
+    if (lastClassTrend) drawClassTrend(...lastClassTrend);
+    // The item charts' lines are the houses' and the style's colours: draw them again.
+    if (redrawItem && typeof currentItem !== "undefined" && currentItem != null && !document.getElementById("tab-item").hidden) openItem(currentItem);
   }
-  document.querySelectorAll("#g-look button").forEach(b => b.addEventListener("click", () => setLook(b.dataset.v)));
-  setLook(document.documentElement.dataset.look === "light" ? "light" : "dark");
+  function setMode(mode) {
+    if (root.dataset.mode === mode) return;   // the same mode again redraws nothing
+    root.dataset.mode = mode;
+    recolour();
+  }
+  function setStyle(style) {
+    root.dataset.style = style;
+    document.getElementById("g-style").value = style;
+    try { localStorage.setItem("style", style); } catch { /* private window */ }
+    recolour();
+  }
+  // The faction handler redraws every tab itself, the item chart included.
+  function setSide(faction) {
+    root.dataset.side = faction === "Horde" || faction === "Alliance" ? faction : "All";
+    if (root.dataset.style === "faction") recolour(false);
+  }
+  document.getElementById("g-style").addEventListener("change", (ev) => {
+    if (["tome", "faction", "plain"].includes(ev.target.value)) setStyle(ev.target.value);
+  });
+  document.getElementById("g-style").value = root.dataset.style;
+  document.getElementById("g-faction").addEventListener("change", (ev) => setSide(ev.target.value));
+  if (window.parent !== window) {
+    addEventListener("message", (e) => {
+      const d = e.data;
+      if (e.source !== window.parent || !d || d.type !== "publisher:color-scheme" || !["light", "dark"].includes(d.mode)) return;
+      if (!modeFixed) setMode(d.mode);
+      e.source.postMessage({ type: "publisher:color-scheme-applied", mode: root.dataset.mode }, e.origin === "null" ? "*" : e.origin);
+    });
+    // The request carries nothing: it asks in case the host spoke before this page was listening.
+    window.parent.postMessage({ type: "publisher:color-scheme-request" }, location.ancestorOrigins?.[0] || "*");
+  } else if (!modeFixed) {
+    matchMedia("(prefers-color-scheme: light)").addEventListener("change", (q) => setMode(q.matches ? "light" : "dark"));
+  }
 </script>
 </body>
 </html>

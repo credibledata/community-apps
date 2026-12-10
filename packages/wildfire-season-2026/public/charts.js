@@ -45,16 +45,20 @@ const lum = (color) => {
   return [c.r, c.g, c.b].map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0)
 }
 const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
-/** Text on a fill: white or the page's darkest text, whichever has the higher contrast. */
+/** Text on a fill: the light ink or the dark ink, whichever has the higher contrast. Never the page's text colour,
+ * which is light on a dark page. */
 function inkOn(fill) {
-  const dark = token('--text-strong') || '#1a1714'
-  return ratio(fill, '#ffffff') >= ratio(fill, dark) ? '#ffffff' : dark
+  const dark = token('--ink-dark') || '#1a1714'
+  const light = token('--ink-light') || '#ffffff'
+  return ratio(fill, light) >= ratio(fill, dark) ? light : dark
 }
-/** A series colour darkened until it reads as text on the page, at 4.5:1. */
+/** A series colour moved away from the page, darker on a light page and lighter on a dark one, until it reads as
+ * text on it, at 4.5:1. */
 function readable(color) {
   const bg = token('--bg') || '#ffffff'
+  const away = lum(bg) < 0.18 ? 'brighter' : 'darker'
   let c = d3.rgb(color)
-  for (let i = 0; i < 20 && ratio(c.formatHex(), bg) < 4.5; i++) c = c.darker(0.15)
+  for (let i = 0; i < 20 && ratio(c.formatHex(), bg) < 4.5; i++) c = c[away](0.15)
   return c.formatHex()
 }
 /** A change's class: good, bad or neutral, by which way is good news ('rise' or 'fall'); neutral when not said. */

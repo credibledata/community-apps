@@ -24,18 +24,27 @@
 
 source: items is forever.table('history.items') extend {
   primary_key: item_id
+  #(doc) What vendors ask for the item, when any sells it (CMaNGOS's vendors, Forever's prices)
+  join_one: vendor is forever.table('vendor_items') on vendor.item_id = item_id
   dimension:
     vendor_gold is vendor_sell_price / 10000
+    #(doc) A vendor's price for one unit, gold, when a vendor sells it; null when none does
+    vendor_buy_gold is vendor.vendor_unit_price / 10000
+    #(doc) Some vendor sells it in unlimited stock, so nobody need pay more than vendor_buy_gold
+    vendor_unlimited is vendor.limited = false
 }
 
 source: houses is forever.table('houses') extend {
   primary_key: house_id
 }
 
+#(doc) Dated events that move prices (launches, raids opening, patch notes), from events.csv.
+#(doc) items: which items it explains, as names separated by ';', a trailing * matching any name
+#(doc) that starts so ("Craftsman's Writ*"); empty for an event about the whole market.
 source: events is forever.table('events') extend {
   #(doc) Event markers for charts, newest first
   view: timeline is {
-    group_by: event_date, kind, title, url
+    group_by: event_date, kind, title, url, items
     order_by: event_date desc
   }
 }
@@ -43,6 +52,7 @@ source: events is forever.table('events') extend {
 source: latest is forever.table('latest_market') extend {
   join_one: items with item_id
   join_one: houses with house_id
+  join_one: tsm_now is forever.table('tsm_latest') on tsm_now.item_id = item_id
 
   dimension:
     #(doc) "All rulesets" or a ruleset's name for the combined rows; null for a single house
@@ -60,7 +70,11 @@ source: latest is forever.table('latest_market') extend {
     median_gold is typical_unit / 10000
     p10_gold is p10_unit / 10000
     min_gold is min_unit / 10000
-    listed_gold is quantity * typical_unit / 10000
+    #(doc) Gold listed for this item: units times its typical price, left out when that price is
+    #(doc) 100,000 gold or more. No Classic item trades near that; such listings are jokes or typos at
+    #(doc) the auction house's 9,999,999g cap (one Common Brown Shirt in Normal Horde, Dec 7, 2026), and
+    #(doc) one of them would outweigh every other listing in its class.
+    listed_gold is pick 0 when typical_unit >= 1000000000 else quantity * typical_unit / 10000
 
   measure:
     median_price is median_gold.avg()
@@ -142,9 +156,14 @@ source: latest is forever.table('latest_market') extend {
   #(doc) Each item's 10th-percentile price and units listed in each of a ruleset's three houses
   #(doc) now, for trades through the Blackwater (neutral) house: the only one both factions use.
   #(doc) Refine with where: houses.ruleset = 'Normal'; across rulesets the prices average.
+  #(doc) With the anchors a selling price is checked against: a vendor's price for it, and
+  #(doc) TradeSkillMaster's region-wide average sale price and market value, gold.
   view: trade_prices is {
     where: is_house
-    group_by: item_id, items.name, items.item_class, items.quality, items.vendor_gold
+    group_by: item_id, items.name, items.item_class, items.quality, items.vendor_gold,
+      items.vendor_buy_gold, items.vendor_unlimited
+      tsm_sale_gold is tsm_now.avg_sale_price / 10000
+      tsm_market_gold is tsm_now.market_value / 10000
     aggregate: alliance_p10, horde_p10, blackwater_p10, alliance_listed, horde_listed, blackwater_listed
     limit: 50000
   }
@@ -191,7 +210,8 @@ source: snapshots is forever.table('history.market_snapshots') extend {
     median_gold is typical_unit / 10000
     p10_gold is p10_unit / 10000
     min_gold is min_unit / 10000
-    listed_gold is quantity_at_snapshot * typical_unit / 10000
+    #(doc) Gold listed: units times typical price, left out at 100,000 gold or more (see latest)
+    listed_gold is pick 0 when typical_unit >= 1000000000 else quantity_at_snapshot * typical_unit / 10000
 
   measure:
     #(doc) Average over the snapshots in the group: a day's value is the mean of its hours
@@ -277,19 +297,93 @@ source: snapshots is forever.table('history.market_snapshots') extend {
     order_by: price_date
   }
 
-  #(doc) The last 24 hours against the same 24 hours a week before, items with 20+ listed
-  view: movers is {
+  #(doc) Each item's typical price over the last 24 hours against the same 24 hours a week
+  #(doc) before. Typical: the middle hour's 10th percentile, a median of the hours, so an hour or two
+  #(doc) of a reset (one item left, listed at 500 times its price) moves nothing. Refine with
+  #(doc) where: area = 'Normal · Horde' and item_id = 4536 | 2589, which filters the first stage.
+  view: moves is {
+    where: snapshot_at > now - 24 hours or snapshot_at ? now - 8 days to now - 7 days
     group_by: area, item_id, items.name, items.item_class, items.quality
-    aggregate: price_now, price_7d_ago, change_7d, change_7d_gold, quantity_now
-    having: price_now > 0 and price_7d_ago > 0 and quantity_now >= 20
+      period is pick 'now' when snapshot_at > now - 24 hours else 'ago'
+      snapshot_at
+    aggregate: price is p10_gold.max(), qty is quantity_at_snapshot.sum(), one is count()
+  } -> {
+    group_by: area, item_id, name, item_class, quality, period, snapshot_at, price, qty
+    calculate:
+      rn is row_number() { partition_by: area, item_id, period; order_by: price asc }
+      n is sum_window(sum(one)) { partition_by: area, item_id, period }
+  } -> {
+    group_by: area, item_id, name, item_class, quality
+    aggregate:
+      price_now is price.avg() { where: period = 'now' and rn >= n / 2 and rn <= n / 2 + 1 }
+      price_7d_ago is price.avg() { where: period = 'ago' and rn >= n / 2 and rn <= n / 2 + 1 }
+      quantity_now is qty.avg() { where: period = 'now' }
+  } -> {
+    select: area, item_id, name, item_class, quality, price_now, price_7d_ago, quantity_now
+      change_7d is price_now / nullif(price_7d_ago, 0) - 1
+      change_7d_gold is price_now - price_7d_ago
   }
 
-  #(doc) Biggest moves by percentage
-  view: risers is movers + { order_by: change_7d desc; limit: 25 }
-  view: fallers is movers + { order_by: change_7d asc; limit: 25 }
+  #(doc) Each item's typical price each day of the last 8: the middle hour's 10th percentile, so an
+  #(doc) hour of a reset moves nothing. For a sparkline; refine with
+  #(doc) where: area = 'Normal · Horde' and item_id = 4536 | 2589, which filters the first stage.
+  view: daily is {
+    where: snapshot_at > now - 8 days
+    group_by: area, item_id, d is snapshot_at.day, snapshot_at
+    aggregate: price is p10_gold.max(), one is count()
+  } -> {
+    group_by: area, item_id, d, snapshot_at, price
+    calculate:
+      rn is row_number() { partition_by: area, item_id, d; order_by: price asc }
+      n is sum_window(sum(one)) { partition_by: area, item_id, d }
+  } -> {
+    group_by: area, item_id, d
+    aggregate: typical is price.avg() { where: rn >= n / 2 and rn <= n / 2 + 1 }
+    order_by: d
+    limit: 50000
+  }
+
+  #(doc) One day of hourly snapshots rolled up per house and item, for history.daily_prices
+  #(doc) (scripts/rollup.py writes each day as it fills): the hours it was listed and the house's
+  #(doc) hours that day, its middle hour's 10th percentile, its average typical price, its lowest
+  #(doc) price, and the units and gold listed summed over its hours (copper; gold listed leaves out
+  #(doc) price-cap listings). Refine with where: snapshot_at.day = @2026-12-09 and house_id = 114.
+  #(doc) One row per day, house and item, materialized as daily_prices. Integer sums are cast to
+  #(doc) BIGINT: DuckDB sums integers as 128-bit, which DuckLake stores as DOUBLE and cannot serve.
+  view: day_rollup is {
+    where: data_source = 'Blizzard snapshot'
+    group_by: d is snapshot_at::date, house_id, item_id, snapshot_at
+    aggregate:
+      p10 is p10_unit.max(), typical is typical_unit.max(), low is min_unit.min()
+      units is quantity_at_snapshot.sum(), gold is listed_gold.sum(), one is count()
+      house_hours is all(count(snapshot_at), d, house_id)
+  } -> {
+    group_by: d, house_id, item_id, snapshot_at, p10, typical, low, units, gold, house_hours
+    calculate:
+      rn is row_number() { partition_by: d, house_id, item_id; order_by: p10 asc }
+      n is sum_window(sum(one)) { partition_by: d, house_id, item_id }
+  } -> {
+    group_by: d, house_id, item_id
+    aggregate:
+      listed_hours is n.max()::"BIGINT"
+      day_hours is house_hours.max()
+      p10_median is p10.avg() { where: rn >= n / 2 and rn <= n / 2 + 1 }
+      typical_avg is typical.avg()
+      min_low is low.min()
+      units_sum is units.sum()::"BIGINT"
+      gold_sum is gold.sum()
+  }
+
+  #(doc) moves, for items priced both times with 20+ listed now: the risers and fallers below.
+  view: movers is moves -> { where: price_now > 0 and price_7d_ago > 0 and quantity_now >= 20; select: * }
+
+  #(doc) Biggest moves by percentage, items at 1 silver or more both times (from 1 copper, any
+  #(doc) listing is a thousandfold rise)
+  view: risers is movers -> { where: price_now >= 0.01 and price_7d_ago >= 0.01; select: *; order_by: change_7d desc; limit: 25 }
+  view: fallers is movers -> { where: price_now >= 0.01 and price_7d_ago >= 0.01; select: *; order_by: change_7d asc; limit: 25 }
   #(doc) Biggest moves in gold per item
-  view: risers_gold is movers + { order_by: change_7d_gold desc; limit: 25 }
-  view: fallers_gold is movers + { order_by: change_7d_gold asc; limit: 25 }
+  view: risers_gold is movers -> { select: *; order_by: change_7d_gold desc; limit: 25 }
+  view: fallers_gold is movers -> { select: *; order_by: change_7d_gold asc; limit: 25 }
 }
 
 source: tsm is forever.table('tsm_latest') extend {
@@ -553,6 +647,21 @@ source: craft is forever.table('craft_lines') extend {
     order_by: quantity desc
   }
 
+  #(doc) Where each reagent goes: for each house and reagent, the recipes that use it, nested, with
+  #(doc) how many each takes and what one costs there (a vendor's price when no dearer than the
+  #(doc) auction house's 10th percentile), gold. With opportunities it values a crafted item at its
+  #(doc) best use: sold, or made into something worth more (Refined Deeprock Salt into Cured Rugged
+  #(doc) Hide). Refine with where: houses.ruleset = 'Normal' and houses.faction = 'Horde'.
+  view: uses is {
+    group_by: house_id, reagent_item_id, reagent_name
+    nest: used_in is {
+      group_by: recipe_id, quantity
+        unit_price is pick vendor_unit / 10000 when buy_from_vendor else ah_unit / 10000
+        from_vendor is buy_from_vendor
+    }
+    limit: 100000
+  }
+
   #(doc) Every recipe of a profession in one house with its thresholds, how it is learned and
   #(doc) what one craft costs, for planning the cheapest route up a profession. Includes recipes
   #(doc) that make no item (enchants) and products with no auction house price. Refine with
@@ -625,6 +734,20 @@ source: sales is forever.table('history.sales_estimates') extend {
     gone_rate is gone_listings.sum() / nullif(eligible_listings.sum(), 0)
     #(doc) Share of gone listings that were reposted
     repost_rate is reposted_listings.sum() / nullif(gone_listings.sum(), 0)
+
+  #(doc) One day of sales estimates rolled up per house and item, for history.daily_sales
+  #(doc) (scripts/rollup.py): units sold (gone, less reposts, plus stacks that shrank, less likely
+  #(doc) alt transfers), units gone, reposted and transferred, and the house's hours of estimates
+  #(doc) that day. Refine with where: data_at.day = @2026-12-09.
+  view: day_rollup is {
+    group_by: d is data_at::date, house_id, item_id
+    aggregate:
+      sold_units is units_out.sum()::"BIGINT"
+      gone_units_sum is sum(gone_units + partial_units)::"BIGINT"
+      reposted_sum is reposted_units.sum()::"BIGINT"
+      transfer_sum is transfer_units_counted.sum()::"BIGINT"
+      day_hours is all(count(data_at), d, house_id)
+  }
 
   #(doc) Hours and houses collected so far
   view: coverage is {
@@ -757,23 +880,33 @@ source: dungeon_mobs is forever.table('dungeon_mobs') extend {
 #(doc) the query with a join to latest on house_id.
 source: dungeon_drops is forever.table('dungeon_drops') extend {
   join_one: px is latest on px.item_id = item_id and px.house_id = 0
-
+  #(doc) The anchors a listed price is checked against: TradeSkillMaster's region-wide average
+  #(doc) sale price, and what vendors ask
+  join_one: anchor_tsm is tsm on anchor_tsm.item_id = item_id
+  join_one: anchor_item is items on anchor_item.item_id = item_id
   dimension:
+    #(doc) Its auction house price, copper: the 10th percentile listed, believed up to 4 times
+    #(doc) what vendors ask (items they sell without limit) and 3 times TradeSkillMaster's
+    #(doc) region-wide average sale price; past either, that anchor is the price. One drop
+    #(doc) listed at 500 times what it sells for would otherwise make a dungeon look rich.
+    ah_unit is pick anchor_item.vendor.vendor_unit_price when anchor_item.vendor_unlimited and px.p10_unit > 4 * anchor_item.vendor.vendor_unit_price
+      pick anchor_tsm.avg_sale_price when anchor_tsm.avg_sale_price > 0 and px.p10_unit > 3 * anchor_tsm.avg_sale_price
+      else px.p10_unit
     #(doc) An item seen less than once in ten runs (from every mob in the dungeon together):
     #(doc) worth its share on average, rarely in one run
     is_long_shot is item_per_run < 0.1
     #(doc) Can be sold on the auction house: not soulbound, not a quest item
     tradeable is binding = 'none' or binding = 'on equip' or binding = 'on use'
-    #(doc) What one drop is worth, copper: its auction house 10th percentile when it can be
+    #(doc) What one drop is worth, copper: its auction house price (ah_unit) when it can be
     #(doc) sold there, is listed and beats the vendor, else its vendor price
-    unit_value is pick px.p10_unit when tradeable and px.p10_unit > sell_price else sell_price
+    unit_value is pick ah_unit when tradeable and ah_unit > sell_price else sell_price
 
   measure:
     expected_per_run is per_run.sum()
     #(doc) Gold a run's drops are worth (auction house where they sell there, vendor otherwise)
     loot_value is sum(per_run * unit_value) / 10000
     #(doc) Of that, from the auction house
-    ah_value is sum(per_run * px.p10_unit) { where: tradeable and px.p10_unit > sell_price } / 10000
+    ah_value is sum(per_run * ah_unit) { where: tradeable and ah_unit > sell_price } / 10000
     #(doc) Of loot_value, from drops seen at least once in ten runs: what a run usually brings
     steady_value is loot_value { where: not is_long_shot }
     #(doc) Of loot_value, from long shots: rare drops, the average of many runs
@@ -806,13 +939,24 @@ source: dungeon_drops is forever.table('dungeon_drops') extend {
 #(doc) One row per creature per item EG Link players saw it drop in a dungeon or raid
 source: forever_drops is forever.table('forever_drops') extend {
   join_one: px is latest on px.item_id = item_id and px.house_id = 0
+  #(doc) The anchors a listed price is checked against: TradeSkillMaster's region-wide average
+  #(doc) sale price, and what vendors ask
+  join_one: anchor_tsm is tsm on anchor_tsm.item_id = item_id
+  join_one: anchor_item is items on anchor_item.item_id = item_id
   dimension:
+    #(doc) Its auction house price, copper: the 10th percentile listed, believed up to 4 times
+    #(doc) what vendors ask (items they sell without limit) and 3 times TradeSkillMaster's
+    #(doc) region-wide average sale price; past either, that anchor is the price. As in
+    #(doc) dungeon_drops.
+    ah_unit is pick anchor_item.vendor.vendor_unit_price when anchor_item.vendor_unlimited and px.p10_unit > 4 * anchor_item.vendor.vendor_unit_price
+      pick anchor_tsm.avg_sale_price when anchor_tsm.avg_sale_price > 0 and px.p10_unit > 3 * anchor_tsm.avg_sale_price
+      else px.p10_unit
     #(doc) Can be sold on the auction house (an item Forever added may have no binding on
     #(doc) record yet: then whether it is listed decides)
     tradeable is binding is null or binding = 'none' or binding = 'on equip' or binding = 'on use'
-    #(doc) What one drop is worth, copper: the auction house 10th percentile when it can be
+    #(doc) What one drop is worth, copper: its auction house price (ah_unit) when it can be
     #(doc) sold there for more than a vendor pays, else the vendor price
-    unit_value is pick px.p10_unit when tradeable and px.p10_unit > ifnull(sell_price, 0) else ifnull(sell_price, 0)
+    unit_value is pick ah_unit when tradeable and ah_unit > ifnull(sell_price, 0) else ifnull(sell_price, 0)
   measure:
     #(doc) Gold a kill's drops are worth on average
     loot_per_kill is sum(chance * unit_value) / 10000
@@ -830,4 +974,104 @@ source: forever_drops is forever.table('forever_drops') extend {
 source: forever_mobs is forever.table('forever_mobs') extend {
   measure:
     gold_per_kill_gold is gold_per_kill.sum() / 10000
+}
+
+// ---------------------------------------------------------------------------------------
+// Daily rollups, materialized by Publisher (#(materialize)) and rebuilt by the package's hourly
+// schedule (publisher.json), so a week's prices and sales read a few thousand rows a house a day
+// instead of summarizing every hourly row on each view.
+//   daily_sales: incremental on the day; a refresh re-reads the newest day or two and replaces
+//     them, so today's rows keep up as the hours arrive.
+//   daily_prices: the last 10 days, rebuilt whole each run. Its middle hour needs a window
+//     function, which an incremental source cannot use yet; 10 days bound the rebuild.
+// ---------------------------------------------------------------------------------------
+
+#(doc) Each day's sales estimates per house and item: units sold, gone, reposted and likely
+#(doc) transferred, and the house's hours of estimates that day
+#(materialize) name="daily_sales" refresh="incremental" watermark="d"
+source: daily_sales is sales -> day_rollup
+
+#(doc) The last 10 days' prices per house and item: hours listed and the house's hours, the
+#(doc) middle hour's 10th percentile, the average typical price, the lowest price, and units and
+#(doc) gold listed summed over the hours (copper; gold leaves out price-cap listings)
+#(materialize) name="daily_prices"
+source: daily_prices is snapshots -> day_rollup + { where: snapshot_at > now - 10 days }
+
+#(doc) A week from the daily rollups, for Cross-faction, Earn and Level. Refine every view
+#(doc) with where: houses.ruleset = 'Normal' and houses.faction != 'All'.
+source: week_prices is daily_prices extend {
+  join_one: houses with house_id
+  dimension:
+    area is pick houses.ruleset when houses.faction = 'All' else concat(houses.ruleset, ' · ', houses.faction)
+    p10_gold is p10_median / 10000
+
+  #(doc) Each item's last 7 days in each house: hours listed, units listed in those hours, and its
+  #(doc) usual price (the median of its daily middle-hour 10th percentiles), gold
+  view: stock is {
+    where: d > (now - 7 days)::date
+    group_by: item_id, faction is houses.faction, d
+    aggregate: hrs is listed_hours.sum(), units is units_sum.sum(), p10 is p10_gold.max(), one is count()
+  } -> {
+    group_by: item_id, faction, d, hrs, units, p10
+    calculate:
+      rn is row_number() { partition_by: item_id, faction; order_by: p10 asc }
+      n is sum_window(sum(one)) { partition_by: item_id, faction }
+  } -> {
+    group_by: item_id, faction
+    aggregate:
+      listed_hours is hrs.sum()
+      listed_when_in_stock is units.sum() / nullif(hrs.sum(), 0)
+      p10_week is p10.avg() { where: rn >= n / 2 and rn <= n / 2 + 1 }
+    limit: 100000
+  }
+
+  #(doc) Each house's snapshot hours over the last 7 days: what an item's listed hours are a share of
+  view: house_hours is {
+    where: d > (now - 7 days)::date
+    group_by: faction is houses.faction, house_id, d
+    aggregate: h is day_hours.max()
+  } -> {
+    group_by: faction
+    aggregate: total_hours is h.sum()
+  }
+
+  #(doc) Each item's typical price each day of the last 8 (the middle hour's 10th percentile),
+  #(doc) for a sparkline. Refine with where: (area ? 'Normal · Horde') and (item_id = 4536 | 2589).
+  view: daily is {
+    where: d > (now - 8 days)::date
+    group_by: area, item_id, d
+    aggregate: typical is p10_gold.max()
+    order_by: d
+    limit: 100000
+  }
+}
+
+#(doc) A week of sales from the daily rollup, for Cross-faction, Earn and Level. Refine with
+#(doc) where: houses.ruleset = 'Normal'.
+source: week_sales is daily_sales extend {
+  join_one: houses with house_id
+  join_one: items with item_id
+
+  #(doc) Each item's units sold, and Blackwater's likely alt transfers, in each faction's house over
+  #(doc) the last 7 days (divide by the house's hours, from house_hours, for a rate)
+  view: sold is {
+    where: d > (now - 7 days)::date
+    group_by: item_id
+    aggregate:
+      alliance_units is sold_units.sum() { where: houses.faction = 'Alliance' }
+      horde_units is sold_units.sum() { where: houses.faction = 'Horde' }
+      blackwater_units is sold_units.sum() { where: houses.faction = 'Blackwater' }
+      blackwater_transfer_units is transfer_sum.sum() { where: houses.faction = 'Blackwater' and items.item_class != 'Projectile' }
+    limit: 100000
+  }
+
+  #(doc) Each faction's house's hours of sales estimates over the last 7 days
+  view: house_hours is {
+    where: d > (now - 7 days)::date
+    group_by: faction is houses.faction, house_id, d
+    aggregate: h is day_hours.max()
+  } -> {
+    group_by: faction
+    aggregate: total_hours is h.sum()
+  }
 }

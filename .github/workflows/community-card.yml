@@ -1,9 +1,14 @@
-# When an app's community-card.json reaches main (an app's pull request merged), open a pull request on the
-# community site, credibledata/community, listing it on the Apps page. A person merges that one: merging deploys
-# the site.
+# When an app's community-card.json reaches main (an app's pull request merged): wait for the version that merge
+# publishes, make the app public to anyone signed in to Credible, then list it on the community site's Apps page by
+# merging the listing pull request app-pr.yml opened beside it (or one opened now), which deploys the site. Slack
+# hears what went live and what did not. An app that did not publish, or could not be made public, is not listed: its
+# listing pull request stays open for a person.
 #
-# Needs the repository secret COMMUNITY_SITE_TOKEN: a fine-grained token with Contents and Pull requests write on
-# credibledata/community only. It runs on pushes to main, never on a pull request, so a fork never sees it.
+# Secrets: COMMUNITY_SITE_TOKEN, a fine-grained token with Contents and Pull requests write on credibledata/community
+# only; CREDIBLE_GROUP_TOKEN, an access token of the community-publishers group in the community organization
+# (modeler on community-apps and a member of the organization); SLACK_WEBHOOK_URL, an incoming webhook (without it
+# the message is printed in the run, not posted). It runs on pushes to main, never on a pull request, so a fork never
+# sees them.
 name: Community card
 
 on:
@@ -18,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   cards:
@@ -42,7 +48,8 @@ jobs:
             names="$ONE"
           else
             case "$BEFORE" in ""|0000000000000000000000000000000000000000) BEFORE=$(git rev-list --max-parents=0 "$AFTER" | tail -1) ;; esac
-            names=$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- 'packages/*/community-card.json' | cut -d/ -f2 | sort -u)
+            # A card added is a new app; a changed card belongs to an app already listed, which the site changes by hand.
+            names=$(git diff --name-only --diff-filter=A "$BEFORE" "$AFTER" -- 'packages/*/community-card.json' | cut -d/ -f2 | sort -u)
           fi
           for n in $names; do
             echo "$n" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$' || { echo "::error::$n is not a package name"; exit 1; }
@@ -64,6 +71,7 @@ jobs:
     concurrency:
       group: community-card-${{ matrix.package }}
       cancel-in-progress: false
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,9 +83,57 @@ jobs:
           token: ${{ secrets.COMMUNITY_SITE_TOKEN }}
           path: site
 
-      - name: Open its pull request
+      - name: Sign cred in as the community-publishers group
+        env:
+          TOKEN: ${{ secrets.CREDIBLE_GROUP_TOKEN }}
+        run: |
+          export HOME="$RUNNER_TEMP/cred"
+          mkdir -p "$HOME"
+          npx -y @credibledata/cred-cli@0.0.113 set-access-token -o community "$TOKEN" > /dev/null
+          npx -y @credibledata/cred-cli@0.0.113 set environment community-apps
+
+      - name: Wait for its version, then make it public
+        id: publish
+        continue-on-error: true
+        env:
+          CRED: env HOME=${{ runner.temp }}/cred npx -y @credibledata/cred-cli@0.0.113
+          PACKAGE: ${{ matrix.package }}
+          # A run by hand lists an app published earlier, so it takes the newest READY version.
+          COMMIT: ${{ github.event_name == 'workflow_dispatch' && 'any' || github.sha }}
+        run: python3 scripts/publish_public.py "$PACKAGE" --commit "$COMMIT" --out "$RUNNER_TEMP/result.json"
+
+      - name: List it, and merge the listing once the site's check passes
+        id: list
+        if: steps.publish.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.COMMUNITY_SITE_TOKEN }}
           PACKAGE: ${{ matrix.package }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
-        run: python3 scripts/community_card.py "packages/$PACKAGE" --site site --pr --source "$SOURCE"
+        run: |
+          out=$(python3 scripts/community_card.py "packages/$PACKAGE" --site site --pr --source "$SOURCE")
+          echo "$out"
+          url=$(echo "$out" | sed -n 's/^Listed: //p' | tail -1)
+          [ -n "$url" ] || exit 0
+          # The site's own build runs on the pull request; a listing it cannot build never reaches main.
+          sleep 20
+          gh pr checks "$url" -R credibledata/community --watch --fail-fast --interval 20
+          gh pr merge "$url" -R credibledata/community --squash --delete-branch
+          python3 -c 'import json, sys; p, u = sys.argv[1:]; r = json.load(open(p)); r["listing_merged"] = u; json.dump(r, open(p, "w"))' "$RUNNER_TEMP/result.json" "$url"
+
+      - name: Tell Slack
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          PACKAGE: ${{ matrix.package }}
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          LIST_OUTCOME: ${{ steps.list.outcome }}
+        run: |
+          # The app's pull request, from the merge commit; the commit itself when it came another way.
+          app_pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" -q '.[0].html_url' 2>/dev/null || true)
+          r="$RUNNER_TEMP/result.json"
+          [ -f "$r" ] || echo '{"problems": ["the publish step did not finish"]}' > "$r"
+          if [ "$LIST_OUTCOME" = failure ]; then
+            python3 -c 'import json, sys; p = sys.argv[1]; r = json.load(open(p)); r.setdefault("problems", []).append("the listing was not merged: see this run"); json.dump(r, open(p, "w"))' "$r"
+          fi
+          python3 scripts/app_alert.py live "packages/$PACKAGE" --app-pr "${app_pr:-$COMMIT_URL}" --result "$r"

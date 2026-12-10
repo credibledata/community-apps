@@ -1,0 +1,187 @@
+// Walk every page at phone and desktop width, light and dark, against the local Publisher (tooling/serve.sh), and
+// report: console errors, horizontal scroll, overlapping text inside a chart, charts with nothing drawn, words that
+// must never show (undefined, NaN, null, em dashes), words that read as betting promotion, betting language and stock
+// "AI" phrasing in the app's own prose, a price over 100 cents or
+// a percent over 100, slow queries, sample-data stamps and "coming soon" sections; and on the board, that every
+// track record matches its row in the calibration table and that the app's "today" is the newest time in pm_meta.
+// Screenshots go to data-local/work/app/shots.
+//   node tooling/app_checks.mjs [route ...] [--widths=390,1440] [--themes=light,dark] [--no-shots]
+import { createRequire } from "node:module";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright-core");
+
+const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const BASE = process.env.APP_URL ?? "http://localhost:4330/environments/community-apps/packages/prediction-markets/index.html";
+const OUT = path.join(PKG, "data-local", "work", "app", "shots");
+const args = process.argv.slice(2);
+const opt = (k, d) => (args.find((a) => a.startsWith(`--${k}=`))?.split("=")[1] ?? d);
+const ROUTES = {
+  // one route per way a number is made: the board (and each filter), a binary and a multi-outcome question, a question
+  // with no Wikipedia article or news, a far-off question on a named outcome, a link to no question, and every chapter.
+  // Question ids are real ones from pm_app_questions.
+  board: "#/board",
+  "board-fed": "#/board?s=fed_economy&sort=move",
+  "board-poly": "#/board?s=world&v=polymarket&sort=close",
+  "board-movers": "#/board?m=all",
+  "q-multi": "#/q/fed-jan-2027",
+  "q-binary": "#/q/us-recession-2026?r=all",
+  "q-noviews": "#/q/clarity-act?r=30",
+  "q-far": "#/q/dem-nominee-2028?o=Gavin%20Newsom",
+  "q-unknown": "#/q/not-a-question",
+  trust: "#/trust",
+  "trust-filtered": "#/trust?cat=politics_us&hz=h7&p=85&vh=h1",
+  fed: "#/fed",
+  "fed-payrolls": "#/fed?v=polymarket&d=30&s=payrolls",
+  business: "#/business",
+  "business-poly": "#/business?v=polymarket",
+  strange: "#/strange",
+  about: "#/about",
+};
+const want = args.filter((a) => !a.startsWith("--"));
+const routes = Object.entries(ROUTES).filter(([k]) => !want.length || want.includes(k));
+const widths = opt("widths", "390,1440").split(",").map(Number);
+const themes = opt("themes", "light,dark").split(",");
+// a price above 100 cents or a share above 100 percent is a formatting bug; the cent sign follows the number
+const WRONG = /(?<![\d.,+−-])(10[1-9]|1[1-9]\d|[2-9]\d\d|\d{4,})¢|(?<![\d.,+−-])(10[1-9]|1[1-9]\d|[2-9]\d\d|\d{4,})(\.\d+)?%/g;
+// betting promotion never shows: the app states prices and records, it does not tip
+const PROMO = /\b(bet now|place a bet|buy now|sign up|free bet|bonus|odds boost|sure thing|lock of the|can't lose|referral)\b/i;
+// betting language and stock "AI" phrasing never show in the app's own words (market titles from the venues are
+// quoted as they are, so the check reads only the app's prose: headings, findings, notes, labels, legends and tips)
+const BANNED = [
+  /\b(bets?|betting|bettors?|wagers?|wagering|gambl\w*|punters?|odds|jackpot|free money)\b/i,
+  /\b(dive into|deep dive|delve\w*|landscape|unlock\w*|leverag\w*|seamless\w*|robust|game[- ]changer|navigat\w*|tapestry|realm|empower\w*|harness\w*|elevat\w*|insights?|journey|crucial|pivotal|in today's)\b/i,
+  /\bit's not (just )?[\w ]{1,30}, it's\b/i,
+  /\bnot just\b[^.]{1,60}\bbut\b/i,
+];
+const PROSE = "h1, h2, h3, .lede, .finding, .how, .note, .muted, .legend, .tip, .rwords, .q-meta, .sec-label, .stated, .prose, .rules-list, .plain, .foot, .controls, .big-answer, .panel-lab, .mast nav, th";
+const shots = !args.includes("--no-shots");
+await mkdir(OUT, { recursive: true });
+
+async function settle(page, timeout = 30000) {
+  const end = Date.now() + timeout;
+  let calm = 0;
+  while (Date.now() < end) {
+    const busy = await page.evaluate(() => !document.querySelector("#app .mast") || (window.__pm?.inflight ?? 1) > 0 || !!document.querySelector('[aria-busy="true"]')).catch(() => true);
+    calm = busy ? 0 : calm + 1;
+    if (calm >= 3) return true;
+    await page.waitForTimeout(250);
+  }
+  return false;
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? path.join(process.env.HOME, "Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell") });
+const problems = [];
+const slow = new Map();
+const soon = new Map();
+const samples = new Map();
+for (const [name, hash] of routes) {
+  for (const width of widths) {
+    for (const theme of themes) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      const errs = [];
+      page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errs.push(m.text()); });
+      page.on("pageerror", (e) => errs.push(String(e)));
+      await page.goto(BASE + hash, { waitUntil: "domcontentloaded" });
+      const ok = await settle(page);
+      await page.waitForTimeout(400);
+      const tag = `${name} ${width} ${theme}`;
+      if (!ok) problems.push(`${tag}: never settled`);
+      errs.forEach((e) => problems.push(`${tag}: console: ${e.slice(0, 200)}`));
+      // tooltips exist only while the pointer is on a mark: once per route and unit system (desktop, light), hover the
+      // first two marks of each chart and its middle (line charts and maps), and keep what each tip says
+      const tips = [];
+      if (width === Math.max(...widths) && theme === themes[0]) {
+        for (const ch of (await page.$$("[data-chart]")).slice(0, 16)) {
+          try {
+            for (const m of (await ch.$$('svg [role="img"][aria-label], svg [role="link"]')).slice(0, 2)) {
+              await m.hover({ timeout: 800, force: true });
+              const t = await ch.$eval(".tip", (e) => e.textContent).catch(() => null);
+              if (t) tips.push(t);
+            }
+            const box = await ch.boundingBox();
+            if (box && box.width > 0) {
+              await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
+              const t = await ch.$eval(".tip", (e) => e.textContent).catch(() => null);
+              if (t) tips.push(t);
+            }
+          } catch { /* a mark that moved away: skip it */ }
+        }
+        await page.mouse.move(0, 0);
+      }
+      // the board: every track record equals its pm_app_calibration row (venue all), and "today" is pm_meta's newest time
+      if (name.startsWith("board") && width === widths[0] && theme === themes[0]) {
+        const chk = await page.evaluate(async () => {
+          const out = [];
+          const meta = window.__pm?.rows?.meta?.rows ?? [];
+          const newest = meta.map((r) => Date.parse(String(r.data_through_ts).replace(" ", "T"))).filter((x) => !isNaN(x));
+          if (!newest.length) out.push("no pm_meta rows");
+          else if (Math.abs(Date.parse(window.__pm.today) - Math.max(...newest)) > 1000) out.push(`today ${window.__pm.today} is not pm_meta's newest ${new Date(Math.max(...newest)).toISOString()}`);
+          const board = window.__pm?.rows?.board?.rows ?? [];
+          const grid = await window.Publisher.query("index.malloy", "", { queryName: "track_grid", givens: {} });
+          let checked = 0;
+          for (const b of board) {
+            if (b.rec_horizon == null) { if (b.rec_n != null) out.push(`${b.market_id}: n without a horizon`); continue; }
+            const g = grid.find((r) => r.category === b.category && r.horizon === b.rec_horizon && Math.abs(r.bin_lo - b.rec_bin_lo) < 1e-9);
+            if (!g) { out.push(`${b.market_id}: no calibration row for ${b.category} ${b.rec_horizon} ${b.rec_bin_lo}`); continue; }
+            if (Math.abs(g.n - b.rec_n) > 0 || Math.abs(g.yes_rate - b.rec_yes_rate) > 1e-9) out.push(`${b.market_id}: record ${b.rec_n}/${b.rec_yes_rate} differs from calibration ${g.n}/${g.yes_rate}`);
+            const bin = Math.min(0.9, Math.floor(b.price_now * 10) / 10);
+            if (Math.abs(bin - b.rec_bin_lo) > 1e-9) out.push(`${b.market_id}: price ${b.price_now} is not in bin ${b.rec_bin_lo}`);
+            checked++;
+          }
+          return { out, checked, rows: board.length };
+        });
+        chk.out.slice(0, 8).forEach((o) => problems.push(`${tag}: board record: ${o}`));
+        console.log(`  board records: ${chk.checked} of ${chk.rows} rows checked against the calibration table, ${chk.out.length} problems`);
+      }
+      const r = await page.evaluate(([wrong, promo, tips, banned, prose_sel]) => {
+        const out = { hscroll: document.documentElement.scrollWidth > window.innerWidth + 1, overlaps: [], empty: [], words: [], soon: [], timings: window.__pm?.timings ?? [], stamps: document.querySelectorAll(".stamp").length, errors: [] };
+        for (const ch of document.querySelectorAll("[data-chart]")) {
+          const has = ch.querySelector("svg *, canvas");
+          if (!has) out.empty.push(ch.getAttribute("data-chart"));
+          const texts = [...ch.querySelectorAll("svg text")].map((t) => ({ t: t.textContent, b: t.getBoundingClientRect() })).filter((x) => x.b.width > 0 && x.t.trim());
+          for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+            const a = texts[i].b, b = texts[j].b;
+            const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (ox > 2 && oy > 3) out.overlaps.push(`${ch.getAttribute("data-chart")}: "${texts[i].t}" / "${texts[j].t}"`);
+          }
+          const box = ch.getBoundingClientRect();
+          for (const t of texts) if (t.b.right > box.right + 40 || t.b.left < box.left - 40) out.overlaps.push(`${ch.getAttribute("data-chart")}: "${t.t}" runs outside the chart`);
+        }
+        // the page's text, plus what only a hover, a title or a screen reader shows
+        const attrs = [...document.querySelectorAll("[title], [aria-label]")].flatMap((e) => [e.getAttribute("title"), e.getAttribute("aria-label")]).filter(Boolean).join("\n");
+        const body = document.body.innerText + "\n" + attrs + "\n" + tips.join("\n");
+        for (const w of ["undefined", "NaN", "null", "—", "[object Object]", "Infinity"]) if (body.includes(w)) out.words.push(w);
+        const svgText = [...document.querySelectorAll("svg text")].map((t) => t.textContent).join("\n");
+        out.units = [...new Set([...(body + "\n" + svgText).matchAll(new RegExp(wrong, "g"))].map((m) => m[0]))].slice(0, 8);
+        const pm = new RegExp(promo, "i").exec(body); if (pm) out.words.push(`promotion: ${pm[0]}`);
+        const prose = [...document.querySelectorAll(prose_sel)].map((e) => e.textContent).join("\n") + "\n" + tips.join("\n");
+        for (const b of banned) { const m = new RegExp(b[0], b[1]).exec(prose); if (m) out.words.push(`banned phrase: ${m[0]}`); }
+        for (const s of document.querySelectorAll(".soon")) out.soon.push(s.textContent.replace(/^Coming soon\.\s*/, "").slice(0, 90));
+        for (const s of document.querySelectorAll(".error")) out.errors.push(s.textContent.slice(0, 200));
+        return out;
+      }, [WRONG.source, PROMO.source, tips, BANNED.map((b) => [b.source, b.flags]), PROSE]);
+      if (r.hscroll) problems.push(`${tag}: horizontal scroll`);
+      r.empty.forEach((c) => problems.push(`${tag}: empty chart ${c}`));
+      [...new Set(r.overlaps)].slice(0, 6).forEach((o) => problems.push(`${tag}: overlap ${o}`));
+      r.words.forEach((w) => problems.push(`${tag}: shows "${w}"`));
+      if (r.units.length) problems.push(`${tag}: impossible values ${r.units.join(", ")}`);
+      r.errors.forEach((w) => problems.push(`${tag}: error state: ${w}`));
+      for (const t of r.timings) if (!t.cached && t.ms > 1000) slow.set(t.name, Math.max(slow.get(t.name) ?? 0, t.ms));
+      if (r.soon.length) soon.set(name, r.soon);
+      if (r.stamps) samples.set(name, r.stamps);
+      if (shots) await page.screenshot({ path: path.join(OUT, `${name}-${width}-${theme}.png`), fullPage: true });
+      await ctx.close();
+    }
+  }
+  console.log(`checked ${name}`);
+}
+await browser.close();
+console.log("\nProblems:" + (problems.length ? "\n  " + [...new Set(problems)].join("\n  ") : " none"));
+console.log("\nQueries over 1 s:" + (slow.size ? "\n  " + [...slow].map(([n, ms]) => `${n} ${ms} ms`).join("\n  ") : " none"));
+console.log("\nSample-data stamps:" + (samples.size ? "\n  " + [...samples].map(([n, c]) => `${n}: ${c}`).join("\n  ") : " none"));
+console.log("\nComing soon:" + (soon.size ? "\n  " + [...soon].map(([n, s]) => `${n}: ${s.length} sections`).join("\n  ") : " none"));
+process.exit(problems.length ? 1 : 0);

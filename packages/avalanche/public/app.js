@@ -1278,8 +1278,45 @@ async function boot() {
   }
 }
 
-// Charts read colour tokens when they draw, so redraw when the theme flips: the OS setting, or a
-// host page stamping data-theme on <html>.
+// Light or dark. Credible, or Publisher's own viewer, shows the app in a frame and tells it which
+// mode its reader chose (publisher:color-scheme, on load and on every change). The app follows it
+// unless the address fixes one (?mode=light or ?mode=dark), and answers
+// publisher:color-scheme-applied, so the host knows this app draws that mode itself and stops
+// holding its frame light. It also asks once on start, in case the host spoke before the frame was
+// listening. With no host and no ?mode=, the reader's system setting decides (styles.css).
+{
+  const root = document.documentElement
+  const asked = new URLSearchParams(location.search).get('mode')
+  const fixed = asked === 'light' || asked === 'dark'
+  if (fixed) {
+    root.dataset.theme = asked
+  }
+  if (window.parent !== window) {
+    addEventListener('message', (e) => {
+      const d = e.data
+      if (e.source !== window.parent || d?.type !== 'publisher:color-scheme') {
+        return
+      }
+      if (d.mode !== 'light' && d.mode !== 'dark') {
+        return
+      }
+      if (!fixed && root.dataset.theme !== d.mode) {
+        root.dataset.theme = d.mode
+      }
+      e.source.postMessage(
+        { type: 'publisher:color-scheme-applied', mode: root.dataset.theme },
+        e.origin === 'null' ? '*' : e.origin,
+      )
+    })
+    window.parent.postMessage(
+      { type: 'publisher:color-scheme-request' },
+      location.ancestorOrigins?.[0] || '*',
+    )
+  }
+}
+
+// Charts read colour tokens when they draw, so redraw when the theme flips: the OS setting, or the
+// host's mode stamped as data-theme on <html>.
 const redrawAll = () => {
   charts.clearTokens()
   for (const t of Object.values(tiles)) {

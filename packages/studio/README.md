@@ -11,15 +11,15 @@ tables in the environment's `community` database, models it in Malloy, builds th
 and opens a pull request on this repository. The tables are not in the pull request; the app's README names them
 and the scripts that rebuild them.
 
-Merging that pull request publishes the app. The app's `community-card.json` then reaches `main`, and the
-[community-card workflow](../../.github/workflows/community-card.yml) opens a pull request on the community site
-listing it. Merging that one deploys the site.
+When that pull request opens, the [app-pr workflow](../../.github/workflows/app-pr.yml) opens a pull request on the
+community site listing the app, and posts both, with the posts from the app's `share.md`, to Slack. Merging the
+app's pull request publishes the app; the [community-card workflow](../../.github/workflows/community-card.yml) then
+makes it public to anyone signed in to Credible and merges the listing, which deploys the site.
 
 - `skill_sets/app-builder/`: the `app-builder` skill set. Its `app-builder` skill holds what the builder does and
-  the rules it keeps, and its editor's read; the other skills say how it finds and fetches data, builds an app, and
-  draws its card art.
-- `skill_sets/draft-posts/`: the `draft-posts` skill set. Its `social-posts` skill says how to draft the posts that
-  share a published app.
+  the rules it keeps, and its editor's read; the other skills say how it finds and fetches data, builds an app,
+  draws its card art, and drafts the posts that share an app (`social-posts`), which a build writes as the app's
+  `share.md`.
 - `workflows/`: the jobs below, one brief each.
 - `scripts/card_art.py`: the check a card's art must pass, run by the builder and by the listing workflow.
 - `templates/data-app/`: the page, frame, chart module and styles each app starts from. The agent computer mounts
@@ -47,7 +47,7 @@ this package, since its agent computer mounts it.
   set.
 - **Draft posts** (workflow `draft-posts`) drafts the LinkedIn and X posts that share a published app, and replies
   with them in the chat. In a chat in the community-apps environment, ask for them by app: "Draft posts for
-  us-power-grid", naming a date if they go out on another day. Naming it picks the `draft-posts` skill set. Each
+  us-power-grid", naming a date if they go out on another day. Naming it picks the `app-builder` skill set. Each
   number in a draft comes from a query the chat ran on the app's model, the links go straight to the app, tagged
   with the post date, and the reply ends with the rows to add to the posts ledger in Credible's
   `community_engagement` package once the posts are out. It writes nothing and posts nothing.

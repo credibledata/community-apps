@@ -1,4 +1,7 @@
+/* Light is the default. data-mode="dark" on <html> draws the dark palette below; with no data-mode the reader's system
+   setting decides. app.js sets data-mode from ?mode= or from the host. */
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --surface: #ffffff;
   --surface-2: #f4f2ec;
@@ -8,11 +11,18 @@
   --border-strong: #c9c1b6;
   --band: #1f1c19;
   --band-text: #f4f2ee;
+  --band-line: rgb(255 255 255 / 0.3); /* on the band: a field's border, its fill and its placeholder */
+  --band-wash: rgb(255 255 255 / 0.08);
+  --band-muted: rgb(255 255 255 / 0.6);
 
   --text-strong: #1a1714;
   --text: #3a352f;
   --text-muted: #6e675f;
   --text-soft: #9a938a;
+  --ink-light: #ffffff; /* a label on a filled mark: whichever of the two reads better on that fill */
+  --ink-dark: #1a1714;
+  --logo-ink: #1a1a1a; /* the letters of Credible's logo on a light header */
+  --logo-plate: #ffffff; /* the chip behind the logo on the band */
 
   /* The colours below are chosen per app ("Colour"); these are a starting point that passes the palette check. */
   --accent: #0b6e69; /* electric: the EV share, the lead number and the selection */
@@ -38,6 +48,8 @@
 
   --grid: #ece8e1;
   --period: #f2c94c2e;
+  --shadow: rgb(0 0 0 / 0.14); /* a list that opens over the page */
+  --shadow-strong: rgb(0 0 0 / 0.18); /* the tooltip */
 
   --font-ui: "Figtree Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Liberation Sans", system-ui, sans-serif;
   --font-display: var(--font-ui);
@@ -66,6 +78,111 @@
   --radius: 8px;
 }
 
+/* Dark: chosen for this app, not light turned over. The two blocks below hold the same values: the first when
+   data-mode says dark, the second when nothing is said and the reader's system is dark. */
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  /* The ground: a deep tint of the teal, never black; a list or a bar that lies over the page is one step lighter. */
+  --bg: #0f1716;
+  --surface: #162120;
+  --surface-2: #1d2a29;
+  --nodata: #36403f;
+  --panel: #141f1d;
+  --border: #273432;
+  --border-strong: #445552;
+  --band: #080d0c;
+  --band-text: #f1f5f4;
+
+  --text-strong: #eef5f3;
+  --text: #cfdbd8;
+  --text-muted: #9aaba7;
+  --text-soft: #6f807c;
+  --logo-ink: #ffffff;
+
+  --accent: #31b2af;
+  --accent-soft: #123431;
+  --up: #f0806a;
+  --down: #6aa9e6;
+
+  /* The same meanings as in light, each stepped up to stand off the dark ground and apart from its neighbours. */
+  --c-bar: #5c7976;
+  --c1: #31b2af;
+  --c2: #e87a32;
+  --c3: #897cdc;
+  --c4: #7d7268;
+  --c5: #c69612;
+  --c6: #a59c92;
+
+  /* The teal ramp turned over: little is a deep teal near the ground, much is pale, so more still reads as more. */
+  --seq-0: #142826;
+  --seq-1: #135c56;
+  --seq-2: #1f857b;
+  --seq-3: #5aaca3;
+  --seq-4: #9fd3ca;
+  --seq-5: #d3ebe7;
+
+  --grid: #202b29;
+  --period: #f2c94c24;
+  --shadow: rgb(0 0 0 / 0.5);
+  --shadow-strong: rgb(0 0 0 / 0.6);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) {
+    color-scheme: dark;
+    /* The ground: a deep tint of the teal, never black; a list or a bar that lies over the page is one step lighter. */
+    --bg: #0f1716;
+    --surface: #162120;
+    --surface-2: #1d2a29;
+    --nodata: #36403f;
+    --panel: #141f1d;
+    --border: #273432;
+    --border-strong: #445552;
+    --band: #080d0c;
+    --band-text: #f1f5f4;
+
+    --text-strong: #eef5f3;
+    --text: #cfdbd8;
+    --text-muted: #9aaba7;
+    --text-soft: #6f807c;
+    --logo-ink: #ffffff;
+
+    --accent: #31b2af;
+    --accent-soft: #123431;
+    --up: #f0806a;
+    --down: #6aa9e6;
+
+    /* The same meanings as in light, each stepped up to stand off the dark ground and apart from its neighbours. */
+    --c-bar: #5c7976;
+    --c1: #31b2af;
+    --c2: #e87a32;
+    --c3: #897cdc;
+    --c4: #7d7268;
+    --c5: #c69612;
+    --c6: #a59c92;
+
+    /* The teal ramp turned over: little is a deep teal near the ground, much is pale, so more still reads as more. */
+    --seq-0: #142826;
+    --seq-1: #135c56;
+    --seq-2: #1f857b;
+    --seq-3: #5aaca3;
+    --seq-4: #9fd3ca;
+    --seq-5: #d3ebe7;
+
+    --grid: #202b29;
+    --period: #f2c94c24;
+    --shadow: rgb(0 0 0 / 0.5);
+    --shadow-strong: rgb(0 0 0 / 0.6);
+  }
+}
+/* Words that are true of one mode only: .in-light shows on the light page, .in-dark on the dark one. */
+.in-dark { display: none; }
+:root[data-mode="dark"] .in-light { display: none; }
+:root[data-mode="dark"] .in-dark { display: inline; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) .in-light { display: none; }
+  :root:not([data-mode="light"]) .in-dark { display: inline; }
+}
+
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-md)/1.5 var(--font-ui); font-variant-numeric: tabular-nums; }
 a { color: var(--accent); text-decoration: none; }
@@ -84,19 +201,21 @@ strong { color: var(--text-strong); font-weight: 650; }
 .app-name { display: flex; flex-direction: column; gap: 2px; color: inherit; }
 .app-name:hover { text-decoration: none; }
 .app-name__eyebrow { font: 600 var(--fs-xs)/1.3 var(--font-ui); letter-spacing: var(--tr-caps); text-transform: uppercase; }
-/* Credible's logo in the credit line: always dark with its blue dot, so on the dark band it sits on a white chip */
+/* Credible's logo in the credit line: dark with its blue dot, so on the dark band it sits on a white chip. On a light
+   header there is no chip and its letters take --logo-ink, which is white in dark mode. */
 .credible-logo { display: inline-block; height: 1.35em; width: auto; margin-left: 0.3em; vertical-align: -0.4em; }
-.app-header .credible-logo { padding: 2px 4px; background: #ffffff; border-radius: 2px; box-sizing: content-box; }
+.app-header .credible-logo { padding: 2px 4px; background: var(--logo-plate); border-radius: 2px; box-sizing: content-box; }
 :is([data-masthead="light"], [data-masthead="bar"]) .app-header .credible-logo { padding: 0; background: none; }
+:is([data-masthead="light"], [data-masthead="bar"]) .app-header .credible-logo path[fill="#1a1a1a"] { fill: var(--logo-ink); }
 .app-name__title { font: 400 var(--fs-2xl)/1.1 var(--font-display); letter-spacing: -0.015em; }
 .app-nav { display: flex; gap: var(--sp-4); flex: 1; }
 .app-nav a { color: var(--band-text); padding: var(--sp-1) 0; border-bottom: 2px solid transparent; font-weight: 400; }
 .app-nav a:hover { text-decoration: none; border-bottom-color: currentColor; }
 .app-nav a[aria-current="page"] { font-weight: 600; border-bottom-color: currentColor; }
 .search { position: relative; }
-.search input { width: 240px; padding: var(--sp-2) var(--sp-3); border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.3); background: rgb(255 255 255 / 0.08); color: var(--band-text); font: inherit; }
-.search input::placeholder { color: rgb(255 255 255 / 0.6); }
-.search ul { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 260px; margin: 0; padding: var(--sp-1); list-style: none; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }
+.search input { width: 240px; padding: var(--sp-2) var(--sp-3); border-radius: 999px; border: 1px solid var(--band-line); background: var(--band-wash); color: var(--band-text); font: inherit; }
+.search input::placeholder { color: var(--band-muted); }
+.search ul { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 260px; margin: 0; padding: var(--sp-1); list-style: none; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px var(--shadow); }
 .search li { padding: var(--sp-2) var(--sp-3); border-radius: 6px; cursor: pointer; }
 .search li[aria-selected="true"], .search li:hover { background: var(--accent-soft); }
 
@@ -197,11 +316,11 @@ select, .btn { font: 500 var(--fs-sm)/1.2 var(--font-ui); padding: 7px 12px; bor
 
 /* Maps */
 .map svg { display: block; width: 100%; height: auto; }
-.map path.area { stroke: #ffffff; stroke-width: 0.6; cursor: pointer; }
+.map path.area { stroke: var(--bg); stroke-width: 0.6; cursor: pointer; }
 .map path.area:hover { stroke: var(--text-strong); stroke-width: 1.2; }
 .map path.area.is-selected { stroke: var(--text-strong); stroke-width: 2; }
 .map path.area-ring { fill: none; stroke: var(--text-strong); stroke-width: 2; pointer-events: none; }
-.map path.mesh { fill: none; stroke: #ffffff; stroke-width: 0.8; pointer-events: none; }
+.map path.mesh { fill: none; stroke: var(--bg); stroke-width: 0.8; pointer-events: none; }
 .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-muted); margin-top: var(--sp-2); }
 .map-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .map-legend i { display: inline-block; width: 22px; height: 10px; }

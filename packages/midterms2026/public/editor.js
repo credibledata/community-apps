@@ -1,4 +1,4 @@
-// A quiet, read-only Malloy code block in light mode.
+// A quiet, read-only Malloy code block.
 
 import { esc } from './publisher.js'
 
