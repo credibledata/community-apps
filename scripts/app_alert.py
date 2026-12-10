@@ -109,7 +109,7 @@ def live_message(package: Path, app_pr: str, result: dict) -> dict:
     lines += [f"Not done: {esc(p)}" for p in problems]
     head = f"*{esc(name)} is live*" if version and not problems else f"*{esc(name)} needs a look*"
     return {"text": f"{name}: " + ("live" if version and not problems else "needs a look"),
-            "blocks": [section(head + f" ({link(app_pr, pr_label(app_pr))})\n" + "\n".join(lines))]}
+            "blocks": [section(head + (f" ({link(app_pr, pr_label(app_pr))})" if app_pr else "") + "\n" + "\n".join(lines))]}
 
 
 def post(message: dict) -> int:
