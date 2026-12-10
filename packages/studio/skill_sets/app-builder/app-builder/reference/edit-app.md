@@ -65,14 +65,13 @@ Then read it as a stranger who opens it from a post, knowing nothing but the pos
     both; `?check=1#/` passes too. Someone who has never heard of
     the subject knows from that screen alone what the number means, why it matters this week, and what to do next,
     without opening an info mark.
-11. **Would they repost it?** Write the post: what a person posts on LinkedIn or X to share the app, two or three
-    sentences in plain words, with the headline finding and its number, why it matters this week, and what a
-    reader can look up in the app, then `<link to the app>` for the person to fill in, and the shot to attach
-    (`final-first-phone.jpg` or `final-first-desktop.jpg`). Every number in it is one the first screen shows. No
-    hashtags, no emoji. It goes in the hand-over and the pull request's description. When you cannot write two
-    sentences a stranger would repost, from findings the app shows, the app has no headline worth sharing: say so
-    first in the hand-over, as the `app-builder` skill says, put that reason where the post would go, and leave the
-    decision to the reviewer rather than polishing the rest.
+11. **Would they repost it?** Write the posts: `share.md` in the package, as the `social-posts` skill's section 8
+    says, with the headline finding and its number, why it matters this week, and what a reader can look up in the
+    app. Every number in them is one the first screen shows. The LinkedIn post goes in the hand-over and the pull
+    request's description too. When you cannot write two sentences a stranger would repost, from findings the app
+    shows, the app has no headline worth sharing: say so first in the hand-over, as the `app-builder` skill says,
+    write that reason in `share.md` as section 8 says, and leave the decision to the reviewer rather than
+    polishing the rest.
 
 12. **Can a stranger read every card?** Read each card's title and first sentence aloud, as to someone who has
     never seen the subject: do they know what is being compared, by name, and what it shows? Rewrite any that leads

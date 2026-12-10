@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 import os
 import sys
 import tempfile
@@ -195,18 +196,25 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.run_main(), 0)
         self.assertEqual(json.loads(self.listed.read_text())["accent"], "#123456")
 
-    def test_an_app_with_its_own_default_skills_is_listed(self):
-        # The default skill set holds a package's own house skills; an app may have one and is still an app.
-        (self.pkg / "publisher.json").write_text(json.dumps({"name": "coffee-prices-2026", "skillSets": {"default": {"path": "skills"}}}))
+    def test_an_app_with_its_own_skills_and_workflows_is_listed(self):
+        # An app may keep its own skill sets and a refresh workflow, as snow-and-skiing does; it is still an app.
+        (self.pkg / "publisher.json").write_text(json.dumps({
+            "name": "coffee-prices-2026", "skillSets": {"default": {"path": "skills"}, "refresh": {"path": "r"}},
+            "workflows": {"daily-refresh": {}}}))
         self.assertEqual(self.run_main(), 0)
         self.assertTrue(self.listed.exists())
+
+    def test_a_package_with_no_app_is_refused(self):
+        # studio builds apps and serves none, so it is never listed even with a card.
+        shutil.rmtree(self.pkg / "public")
+        with self.assertRaises(SystemExit) as e:
+            self.run_main()
+        self.assertIn("has no public/ app", str(e.exception))
+        self.assertFalse(self.listed.exists())
 
     def test_refusals_name_their_reason(self):
         cases = [
             ("publisher.json", json.dumps({"name": "other"}), "not the folder's"),
-            ("publisher.json", json.dumps({"name": "coffee-prices-2026", "agents": {"a": {}}}), "holds agents"),
-            ("publisher.json", json.dumps({"name": "coffee-prices-2026", "workflows": {"w": {}}}), "holds workflows"),
-            ("publisher.json", json.dumps({"name": "coffee-prices-2026", "skillSets": {"analyst": {}}}), "holds skill sets"),
             ("community-card.json", "{", "cannot be read"),
             ("community-card.json", json.dumps({**CARD, "tag": "News"}), "tag must be one of"),
         ]
@@ -255,6 +263,7 @@ class MainTest(unittest.TestCase):
                        capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual(sorted(files), ["public/thumbnails/coffee-prices-2026.svg", "src/content/listed/coffee-prices-2026.json"])
         self.assertIn("Its art is the app's own card.svg", log.read_text())
+        self.assertIn("Merging deploys the site", log.read_text())
 
         log.write_text("")
         self.pkg = self.tmp / "packages" / "tea-prices"
@@ -263,8 +272,10 @@ class MainTest(unittest.TestCase):
         (self.pkg / "community-card.json").write_text(json.dumps({**CARD, "name": "Tea"}))
         (self.pkg / "card.svg").write_text(ART.replace("</svg>", "<script/></svg>"))
         sp.run(["git", "checkout", "-q", "main"], cwd=self.site, check=True)
-        self.assertEqual(main([str(self.pkg), "--site", str(self.site), "--pr"]), 0)
+        self.assertEqual(main([str(self.pkg), "--site", str(self.site), "--pr", "--app-pr", "https://example.test/app/7"]), 0)
         self.assertIn("Its card.svg was not used: <script> is not a drawing element", log.read_text())
+        self.assertIn("Opened with https://example.test/app/7. Merging that pull request publishes the app", log.read_text())
+        self.assertNotIn("Merging deploys the site", log.read_text())
 
         # Both were opened from the same main, as the workflow opens them. Merged one after the other, neither conflicts.
         sp.run(["git", "checkout", "-q", "main"], cwd=self.site, check=True)

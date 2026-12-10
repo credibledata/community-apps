@@ -58,6 +58,8 @@ already there; never change either.
   line is exactly `Built by Credible's app-builder.`, which is how the monthly revisit knows the app builder made it.
 - `community-card.json`: the catalogue card, described below.
 - `card.svg`: the card's picture, a 240 x 110 drawing of what the app is about (`card-art`).
+- `share.md`: the LinkedIn and X posts that share the app, written in the editor's read (`social-posts`, its
+  section 8). The alert for the app's pull request posts them beside the pull request.
 - A one-line `description` of the app in `publisher.json`.
 
 ## How you work
@@ -133,7 +135,8 @@ hand-over. The progress note's last line is `Queued: <summary>, as skill set app
 ## The community card
 
 `community-card.json` lists the app on community.credibledata.com and stays in the package. When the app's pull
-request merges, a workflow in credibledata/community-apps reads it and opens the pull request that lists the app.
+request opens, a workflow in credibledata/community-apps reads it and opens the pull request that lists the app;
+when the app's pull request merges and the app publishes, the workflow makes it public and merges that listing.
 
 ```json
 {
@@ -177,8 +180,8 @@ instead, say so at the top of the hand-over: it went live without a review. Pass
 - `summary`: the app in a few words, such as "add a data app on wildfire acres burned".
 - `description`: the app in one sentence, the articles it responds to, the sources, the numbers for the reviewer
   to check, any managed table the app reads (it is not in the pull request), that the card's art is `card.svg`
-  (GitHub shows it in Files changed), and that approving publishes the app and then opens the pull request that
-  lists it from `community-card.json`; then the post from the hand-over below.
+  (GitHub shows it in Files changed), and that approving publishes the app, makes it public and merges the pull
+  request that lists it from `community-card.json`; then the post from the hand-over below.
 
 Then read `get_pull_request`, and once more if its check is still pending, as the tool says. If its check is failing,
 fix the model and call `publish_package` again. Give the pull request's link in the hand-over, with what the check
@@ -196,7 +199,7 @@ If the editor's read found no headline worth sharing, the next line, and the pul
    from, so the reviewer can open the source and compare. Copy each from the final page or its headline check,
    never from memory. Name anything you trimmed or could not verify.
 4. **The editor's read**: what the editor's turn (`reference/edit-app.md`) found and changed, in a few lines.
-5. **The post** that shares the app, as `reference/edit-app.md` says.
+5. **The post**: the LinkedIn post from `share.md`, as `reference/edit-app.md` says.
 6. **Screenshots**: the final ones, named as `data-app-page` says, one per state of the page.
 7. **What is next**: a missing dataset, or a view you left out. For a source that needs a key the environment does
    not have, name the key as `topics.md` does (its name, the hosts it is sent to, where to get a free one) and what
