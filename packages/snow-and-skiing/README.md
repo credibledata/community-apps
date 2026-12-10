@@ -68,7 +68,10 @@ writes the rows to add, one Parquet per table that changed, and `manifest.json` 
 nothing. `SNOWLINE_TODAY` pins the day. `tooling/daily_check.py FULL_TABLES OUT` is its equality gate: every daily
 table's rows for this winter against a full refresh for the same day (`tooling/refresh.sh --no-write`), key by key
 and column by column. `tooling/append_check.py` checks the appends: `rows` that a run's files add only keys a store
-does not hold, `view` that the pages' reading of a store of versions equals a full refresh. The person's full
+does not hold, `view` that the pages' reading of a store of versions equals a full refresh.
+`tooling/readback_check.py` checks the read-back against a stand-in Publisher: a query refused for memory is asked
+again, and the curves are asked for 25 days of season at a time. `tooling/snotel_check.py` checks that a SNOTEL
+answer that is not the report is asked for again. The person's full
 refresh stays the yearly path: it builds every table from full history, the normals and analogs included.
 
 ## Local work

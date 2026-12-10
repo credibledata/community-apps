@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
@@ -72,6 +73,20 @@ def parse(text: str, trip: str) -> pd.DataFrame:
     return df[["triplet", "date"] + [n for _, n in COLS]]
 
 
+def report(url: str, trip: str, tries: int = 4) -> pd.DataFrame:
+    """One site's report as rows. The report generator now and then answers a page that is not the report; it is
+    asked again, and the fetch fails naming the site and the answer when every try comes back that way."""
+    for i in range(tries):
+        text = get(url, timeout=300).text
+        try:
+            return parse(text, trip)
+        except (KeyError, ValueError) as e:  # read_csv's ParserError is a ValueError
+            err = RuntimeError(f"{trip}: the answer is not a report ({e}): {text[:200]!r}")
+            log("snotel", trip, "the answer is not a report; asking again")
+            time.sleep(5 * (i + 1))
+    raise err
+
+
 def fetch(trip: str, force=False, since: str | None = None):
     path = SITES / f"{trip.replace(':', '_')}.parquet"
     if since and path.exists():
@@ -79,7 +94,7 @@ def fetch(trip: str, force=False, since: str | None = None):
         import datetime as dt
 
         url = RG.format(trip=trip).replace("POR_BEGIN,POR_END", f"{since},{dt.date.today().isoformat()}")
-        new = parse(get(url, timeout=300).text, trip)
+        new = report(url, trip)
         old = pd.read_parquet(path)
         df = pd.concat([old[pd.to_datetime(old["date"]) < pd.Timestamp(since)], new], ignore_index=True) if len(old) else new
         tmp = path.with_name(path.name + ".tmp")
@@ -88,8 +103,7 @@ def fetch(trip: str, force=False, since: str | None = None):
         return trip, len(new)
     if path.exists() and not force:
         return trip, "cached"
-    r = get(RG.format(trip=trip), timeout=300)
-    df = parse(r.text, trip)
+    df = report(RG.format(trip=trip), trip)
     df.to_parquet(path, index=False)
     return trip, len(df)
 
