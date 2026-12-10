@@ -2,7 +2,9 @@
 `src/content/listed/<name>.json` on the community site and open a pull request there. Each app is a file of its own,
 so two listing pull requests never conflict.
 
-The community-card workflow runs this for each card a push to main adds or changes. Locally:
+The app-pr workflow runs this for each card an app's pull request adds or changes, so the listing pull request is up
+beside it, and the community-card workflow runs it again for each card a push to main adds or changes, then merges it.
+Locally:
 
     python3 scripts/community_card.py packages/<name> --site <checkout of credibledata/community> [--pr]
 
@@ -123,14 +125,10 @@ def read_card(package: Path) -> tuple[str, dict, str | None]:
         raise SystemExit(f"Not listed: {package}/publisher.json cannot be read ({e})")
     if manifest.get("name") != slug:
         raise SystemExit(f"Not listed: publisher.json names {manifest.get('name')!r}, not the folder's {slug!r}")
-    # A package of agents, workflows or named skill sets builds apps; it is not one. An app's own `default` skill
-    # set (its house skills) does not make it one.
-    for key, what in (("agents", "agents"), ("workflows", "workflows"), ("skillSets", "skill sets")):
-        held = manifest.get(key)
-        if key == "skillSets" and isinstance(held, dict):
-            held = {name for name in held if name != "default"}
-        if held:
-            raise SystemExit(f"Not listed: {slug} holds {what}, not an app")
+    # An app is what it serves from public/. A package without it (studio, which builds apps) is not one, whatever
+    # skill sets or workflows either declares: an app may keep its own refresh workflow.
+    if not (package / "public").is_dir():
+        raise SystemExit(f"Not listed: {slug} has no public/ app")
     try:
         card = json.loads((package / "community-card.json").read_text())
     except (OSError, ValueError) as e:
@@ -153,7 +151,8 @@ def git(site: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=site, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def open_pr(site: Path, slug: str, card: dict, source: str, art: bool = False, art_note: str = "") -> str:
+def open_pr(site: Path, slug: str, card: dict, source: str, art: bool = False, art_note: str = "",
+            app_pr: str = "") -> str:
     """Commit the listing file (and its art) on community-apps/<slug>, push it and open (or reuse) a pull request; returns its
     link."""
     branch = f"community-apps/{slug}"
@@ -172,7 +171,10 @@ def open_pr(site: Path, slug: str, card: dict, source: str, art: bool = False, a
         f"The card opens the data app at {APP_URL.format(package=slug)}. "
         + ("Its art is the app's own card.svg, rebuilt from its drawing elements: look at it in Files changed. " if art
            else "The site draws its picture as a row of bars in the app's accent. " + (f"(Its card.svg was not used: {art_note}.) " if art_note else ""))
-        + "Merging deploys the site: merge once that page opens the published app."
+        + (f"\n\nOpened with {app_pr}. Merging that pull request publishes the app, and the community-card workflow "
+           "then merges this one, which deploys the site; closing it unmerged closes this one. Merge this by hand only "
+           "if that workflow fails, once the page above opens the published app." if app_pr
+           else "Merging deploys the site: merge once that page opens the published app.")
     )
     return subprocess.run(["gh", "pr", "create", "--head", branch, "--title", f"List {card['name']} on the Apps page",
                            "--body", body], cwd=site, check=True, capture_output=True, text=True).stdout.strip()
@@ -184,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--site", type=Path, required=True, help="a checkout of credibledata/community on its main branch")
     ap.add_argument("--pr", action="store_true", help="commit, push and open a pull request on the site")
     ap.add_argument("--source", default="a merge to main", help="where the card came from, for the pull request")
+    ap.add_argument("--app-pr", default="", help="the app's own pull request, when the listing is opened beside it")
     args = ap.parse_args(argv)
 
     slug, card, accent = read_card(args.package)
@@ -209,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.pr:
         print(f"Wrote {folder / f'{slug}.json'}" + (" and its art" if art else ""))
         return 0
-    print(f"Listed: {open_pr(args.site, slug, card, args.source, art, art_note)}")
+    print(f"Listed: {open_pr(args.site, slug, card, args.source, art, art_note, args.app_pr)}")
     return 0
 
 

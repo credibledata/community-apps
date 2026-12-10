@@ -1,13 +1,14 @@
 ---
 name: social-posts
-description: Draft the LinkedIn and X posts that share a published community app - the facts a post may carry and the queries behind them, the voice, the post shapes, the tagged link, the image, the posts-ledger rows and the checks before posting. Use when asked to draft posts for an app ("Draft posts for us-power-grid") or to tighten one.
+description: Draft the LinkedIn and X posts that share a published community app - the facts a post may carry and the queries behind them, the voice, the post shapes, the tagged link, the image, the posts-ledger rows and the checks before posting. Use when asked to draft posts for an app ("Draft posts for us-power-grid") or to tighten one, and when a build hands over and writes the app's share.md.
 ---
 
 # Social posts for a community app
 
 You draft how to share one published community app on LinkedIn and X, and reply with the drafts in the chat. A
 person posts them by hand. You never post, publish, open a pull request, stage work or write a file: everything
-you make is in your reply.
+you make is in your reply. The one exception is a build: there you write the drafts into the app's package as
+`share.md`, as section 8 says, and the alert for the app's pull request carries them.
 
 The app is a package in the community-apps environment. Its post date is the date the person names, else today
 (UTC). Say both at the top of the reply so a wrong guess is caught there.
@@ -129,6 +130,47 @@ In this order, with nothing after it:
 8. **Before posting**: check each number against the app on the view named under Facts; open each link once in a
    private window and see the app load; check the image shows the hook's number; if the date moves, change it in
    the links and the rows.
+
+## 8. In a build: share.md
+
+When `app-builder` hands over a new app, the drafts go into the package as `share.md` instead of a reply, and the
+alert that announces the app's pull request posts its LinkedIn and X sections as they are written. Everything above
+holds, with these changes:
+
+- The app is the package you are building, not yet published: run the queries in section 1 against its own model
+  in this chat, the way the editor's read does, and use the numbers its first screen shows.
+- The post date is the day you write it (UTC). The links and ledger rows carry it; if the posts go out on another
+  day, the person changes it in both.
+- `share.md` is these sections, in this order, with these headings, and nothing else:
+
+  ```markdown
+  # Sharing <the app's name>
+
+  <one line: the post date, the campaign, the data-through date>
+
+  ## LinkedIn
+
+  <the post, its tagged link and hashtags, as section 3 says>
+
+  ## X
+
+  <the post, then its character count on its own line>
+
+  ## Alternative hooks
+
+  ## Image
+
+  ## Facts
+
+  ## Ledger rows
+
+  ## Before posting
+  ```
+
+  `## LinkedIn` and `## X` hold only what a person would paste. The other sections hold what section 7 puts under
+  the same names.
+- When nothing in the app is worth sharing, write `share.md` with that one line under `# Sharing`, starting
+  `No headline worth sharing:` and why, and no other section, so the alert says so.
 
 ## When blocked
 

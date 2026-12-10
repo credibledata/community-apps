@@ -1,0 +1,115 @@
+# When a pull request adds an app's community-card.json (the app builder's pull requests do), open the pull request
+# that lists it on the community site beside it, and tell Slack once: both pull requests and the posts in the app's
+# share.md. A push to the pull request updates the listing; closing it unmerged closes the listing. A merge is
+# community-card.yml's: it waits for the app to publish, makes it public, then merges the listing.
+#
+# Secrets: COMMUNITY_SITE_TOKEN (as in community-card.yml) and SLACK_WEBHOOK_URL, an incoming webhook (without it the
+# message is printed in the run, not posted). The scripts run from main, never from the pull request, and only a
+# pull request from a branch of this repository gets the secrets, so one from a fork is skipped.
+name: App pull request
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize, closed]
+    paths: ["packages/*/community-card.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  cards:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !(github.event.action == 'closed' && github.event.pull_request.merged)
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.cards.outputs.names }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Apps this pull request adds
+        id: cards
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # A card the pull request adds is a new app. A changed card belongs to an app already listed, which the
+          # site changes by hand.
+          set -f
+          names=$(git diff --name-only --diff-filter=A "$BASE...$HEAD" -- 'packages/*/community-card.json' | cut -d/ -f2 | sort -u)
+          for n in $names; do
+            grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$' <<< "$n" || { echo "::error::$n is not a package name"; exit 1; }
+          done
+          # shellcheck disable=SC2086
+          echo "names=$(printf '%s\n' $names | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))')" >> "$GITHUB_OUTPUT"
+
+  listing:
+    needs: cards
+    if: needs.cards.outputs.names != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.cards.outputs.names) }}
+    # Shares community-card.yml's queue for the app, so this and a merge never write its listing branch at once.
+    concurrency:
+      group: community-card-${{ matrix.package }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        if: github.event.action != 'closed'
+        with:
+          repository: credibledata/community
+          token: ${{ secrets.COMMUNITY_SITE_TOKEN }}
+          path: site
+
+      - name: Open or update its listing
+        id: listing
+        if: github.event.action != 'closed'
+        env:
+          GH_TOKEN: ${{ secrets.COMMUNITY_SITE_TOKEN }}
+          PACKAGE: ${{ matrix.package }}
+          APP_PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          out=$(python3 main/scripts/community_card.py "pr/packages/$PACKAGE" --site site --pr --source "$APP_PR" --app-pr "$APP_PR")
+          echo "$out"
+          echo "url=$(echo "$out" | sed -n 's/^Listed: //p' | tail -1)" >> "$GITHUB_OUTPUT"
+
+      - name: Tell Slack
+        # Once per pull request, not on every push to it.
+        if: always() && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action) && !github.event.pull_request.draft
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          PACKAGE: ${{ matrix.package }}
+          APP_PR: ${{ github.event.pull_request.html_url }}
+          LISTING_PR: ${{ steps.listing.outputs.url }}
+          SHARE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.pull_request.head.sha }}/packages/${{ matrix.package }}/share.md
+        run: python3 main/scripts/app_alert.py opened "pr/packages/$PACKAGE" --app-pr "$APP_PR" --listing-pr "$LISTING_PR" --share-url "$SHARE_URL"
+
+      - name: Close its listing
+        if: github.event.action == 'closed'
+        env:
+          GH_TOKEN: ${{ secrets.COMMUNITY_SITE_TOKEN }}
+          PACKAGE: ${{ matrix.package }}
+          APP_PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          url=$(gh pr list -R credibledata/community --head "community-apps/$PACKAGE" --state open --json url -q '.[0].url')
+          if [ -n "$url" ]; then
+            gh pr close "$url" -R credibledata/community --delete-branch --comment "Closed with $APP_PR, which closed unmerged."
+          else
+            echo "No open listing for $PACKAGE"
+          fi

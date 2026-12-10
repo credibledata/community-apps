@@ -63,14 +63,18 @@ An app with a `community-card.json` gets a card on the community site's Apps pag
 
 `tag` is `Explore`, `Analyse` or `Simulate`; `source`, optional, names the data in the band across the top of the
 card; an optional `accent` colour defaults to the app's `--accent`. When the
-card reaches `main`, the [community-card workflow](.github/workflows/community-card.yml) opens a pull request on
-credibledata/community adding the app's own file, `src/content/listed/<name>.json`, so two of them never conflict.
+app's pull request adds the card, the [app-pr workflow](.github/workflows/app-pr.yml) opens a pull request on
+credibledata/community adding the app's own file, `src/content/listed/<name>.json`, so two of them never conflict,
+and posts both pull requests to Slack with the posts in the app's `share.md`.
 The card's picture is the package's `card.svg`, a 240 x 110 drawing of
 what the app is about (the app builder draws one; see `packages/studio/skill_sets/app-builder/card-art`), checked and
 rebuilt from its drawing elements alone by `packages/studio/scripts/card_art.py`. The site frames it with the source
-above and the name below; without one, or if it fails that check, a row of bars in the accent takes its place. Merge that one once the app is published and shared publicly: merging it
-deploys the site. `scripts/community_card.py` does the work and
-runs locally too; `python3 -m unittest tests/test_community_card.py` tests it.
+above and the name below; without one, or if it fails that check, a row of bars in the accent takes its place. When
+the app's pull request merges, the [community-card workflow](.github/workflows/community-card.yml) waits for the app
+to publish, makes it public to anyone signed in to Credible, and merges the listing, which deploys the site; Slack
+hears what went live and what did not, and an app that did not publish or could not be made public is not listed.
+Closing the app's pull request unmerged closes its listing. `scripts/community_card.py`, `scripts/publish_public.py`
+and `scripts/app_alert.py` do the work and run locally too; `python3 -m unittest discover tests` tests them.
 
 ## License
 
