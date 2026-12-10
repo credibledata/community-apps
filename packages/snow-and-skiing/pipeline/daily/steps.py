@@ -61,7 +61,6 @@ def snotel():
     """SNOTEL sites the app reads, this season, from NRCS's report generator (the full refresh's --since request)."""
     sys.path.insert(0, str(PIPE / "na"))
     import fetch_snotel as F
-    from common import get
 
     F.stations()
     trips = universe("snotel")
@@ -69,7 +68,7 @@ def snotel():
 
     def one(trip):
         url = F.RG.format(trip=trip).replace("POR_BEGIN,POR_END", f"{SEASON_FROM.date()},{end}")
-        F.parse(get(url, timeout=300).text, trip).to_parquet(F.SITES / f"{trip.replace(':', '_')}.parquet", index=False)
+        F.report(url, trip).to_parquet(F.SITES / f"{trip.replace(':', '_')}.parquet", index=False)
 
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(one, trips))
