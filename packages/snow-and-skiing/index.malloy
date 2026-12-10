@@ -1,0 +1,640 @@
+##! experimental.givens
+// Named queries the app's pages run: every query a page sends is named here, never written in the browser. A page
+// passes its state as givens, which Publisher binds server-side: AREA (an OpenSkiMap area id), AREA2 (the area to
+// compare with), REGION (a ski region label), PLAN_WEEK (a northern week of season, for the planner), PLAN_MIN_KM (the
+// planner's smallest size in km of runs; 0 keeps every area, unmapped runs too). Each query
+// reads a page-shaped table built by pipeline/app, so no page scans daily station records on load.
+
+import "tables.malloy"
+
+given: AREA :: string is '317407e2fb14035f61d6d927530f04e42b3a277b'
+given: AREA2 :: string is ''
+given: REGION :: string is 'Western Alps'
+given: NH :: string is 'nh'
+given: STATION :: string is 'snotel:766:UT:SNTL'
+given: DOS :: number is 124
+given: PLAN_WEEK :: number is 17
+given: PLAN_MIN_KM :: number is 5
+// the daily refresh's read-back (end of file): the day-of-season window it needs from the normals, in each
+// hemisphere's own calendar, and the season before this one in each
+given: DAY_N_FROM :: number is 113
+given: DAY_N_TO :: number is 127
+given: DAY_S_FROM :: number is 297
+given: DAY_S_TO :: number is 311
+given: LAST_N :: number is 2025
+given: LAST_S :: number is 2025
+// and the stored rows it compares its tables with: this season in each hemisphere, a day-of-season range at a time
+given: THIS_N :: number is 2026
+given: THIS_S :: number is 2026
+given: PART_FROM :: number is 0
+given: PART_TO :: number is 400
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ski areas: the atlas, search and the fingerprint
+
+source: areas is area_card_t extend {
+  primary_key: area_id
+  measure: n_areas is count()
+}
+
+#(doc) Every ski area alive and lost, for the globe, the atlas map and the search box: where it is, its vertical and its run km.
+query: atlas_areas is areas -> {
+  select: area_id, name, country, country_name, ski_region, hemisphere, lat, lon, base_m, summit_m, vertical_m, run_km, n_lifts, is_lost, status
+  order_by: vertical_m desc
+  limit: 10000
+}
+
+#(doc) When the OpenSkiMap extract was taken, and how many areas it holds.
+query: ski_meta is areas -> {
+  aggregate:
+    osm_as_of is max(osm_data_as_of)
+    operating is count() { where: is_lost = false }
+    lost is count() { where: is_lost }
+    with_runs is count() { where: is_lost = false and n_runs > 0 }
+    total_run_km is run_km.sum()
+}
+
+#(doc) One ski area's fingerprint: elevations, run km by difficulty, lifts, aspect shares, night skiing.
+query: area_card is areas -> {
+  where: area_id = $AREA
+  select: *
+}
+
+#(doc) The area to compare with, on the same shared elevation axis.
+query: area_card2 is areas -> {
+  where: area_id = $AREA2
+  select: area_id, name, country, ski_region, base_m, summit_m, vertical_m, run_km, km_novice, km_easy, km_intermediate, km_advanced, km_expert, km_freeride, km_unrated, convention, n_lifts, lit_km
+}
+
+#(doc) One area's notable runs: its biggest descent and its steepest run, with length, drop and pitch.
+query: area_runs is notable_runs_t -> {
+  where: area_id = $AREA
+  select: run_id, name, role, difficulty, convention, local_colour, local_name, length_m, descent_m, avg_pitch_deg, avg_pitch_pct, max_pitch_pct, top_m, bottom_m, profile_reason
+}
+
+#(doc) Elevation every 25 m along one area's notable runs.
+query: area_profiles is area_profiles_t -> {
+  extend: { join_one: nr is notable_runs_t on run_id = nr.run_id }
+  where: nr.area_id = $AREA
+  select: run_id, seq, distance_m, elev_m
+  order_by: run_id, seq
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The mountains (the atlas page)
+
+#(doc) Areas alive and lost by ski region: how many, and the median base and summit of each.
+query: region_alive_lost is region_alive_lost_t -> {
+  select: *
+  order_by: living desc
+}
+
+#(doc) The average pitch of runs by difficulty and convention (runs over 300 m), with the spread.
+query: pitch_by_difficulty is pitch_by_difficulty_t -> {
+  select: *
+  order_by: convention, difficulty_rank
+}
+
+#(doc) The share of runs at each pitch, by difficulty and convention.
+query: pitch_hist is pitch_hist_t -> {
+  select: *
+  order_by: convention, difficulty, bin_lo_pct
+}
+
+#(doc) How each country gets uphill: lifts by kind, for countries with 100 or more lifts.
+query: lift_mix is lift_mix_country_t -> {
+  where: country_lifts >= 100
+  select: country, lift_group, n_lifts, lift_km, share_of_lifts, country_lifts
+  order_by: country_lifts desc
+}
+
+#(doc) The hall of fame: the longest runs, the biggest descents and the steepest long runs.
+query: hall_of_fame is notable_runs_t -> {
+  extend: { join_one: a is area_card_t on area_id = a.area_id }
+  where: profile_reason ~ '%hall of fame%' and is_primary
+  select: run_id, name, area_id, area_name is a.name, country is a.country, difficulty, local_colour, local_name, convention, length_m, descent_m, avg_pitch_deg, top_m, bottom_m, profile_reason
+}
+
+#(doc) Areas ranked by vertical, with base and summit (operating areas with mapped elevations).
+query: vertical_ladder is areas -> {
+  where: is_lost = false and part_of_area_id is null and vertical_m is not null
+  select: area_id, name, country, ski_region, base_m, summit_m, vertical_m, run_km, n_member_areas
+  order_by: vertical_m desc
+  limit: 40
+}
+
+#(doc) The highest lifts on earth: areas ranked by summit.
+query: highest_areas is areas -> {
+  where: is_lost = false and part_of_area_id is null and summit_m is not null
+  select: area_id, name, country, ski_region, base_m, summit_m, vertical_m
+  order_by: summit_m desc
+  limit: 15
+}
+
+#(doc) Night skiing: the areas with the most lit run km, and the share of each region's areas that light any run.
+query: night_skiing is areas -> {
+  where: is_lost = false and part_of_area_id is null and lit_km > 0
+  select: area_id, name, country, ski_region, lit_km, run_km
+  order_by: lit_km desc
+  limit: 20
+}
+
+#(doc) Night skiing by country: areas that light at least one run, and lit km.
+query: night_by_country is areas -> {
+  where: is_lost = false and n_runs > 0
+  group_by: country, country_name
+  aggregate:
+    areas_with_runs is count()
+    lit_areas is count() { where: lit_km > 0 }
+    lit_km is lit_km.sum()
+  having: count() >= 20
+  order_by: lit_km desc
+  limit: 15
+}
+
+#(doc) The biggest ski areas by run km.
+query: biggest_areas is areas -> {
+  where: is_lost = false and part_of_area_id is null and run_km is not null
+  select: area_id, name, country, ski_region, run_km, n_lifts, vertical_m, n_member_areas
+  order_by: run_km desc
+  limit: 15
+}
+
+#(doc) Elevation every 25 m along the hall-of-fame runs.
+query: hall_profiles is area_profiles_t -> {
+  extend: { join_one: nr is notable_runs_t on run_id = nr.run_id }
+  where: nr.profile_reason ~ '%hall of fame%' and nr.is_primary
+  select: run_id, seq, distance_m, elev_m
+  order_by: run_id, seq
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Snow cover (Rutgers Global Snow Lab, weekly NOAA charts since 1966)
+
+source: cover_week is nh_snow_week_t extend {
+  #(doc) Rank of this week's snow cover among all seasons for the same week, 1 = most snow.
+  dimension: rank is rank_high
+}
+
+#(doc) The newest week of snow cover in each region, with its anomaly against 1991-2020 and its rank (1 = most snow).
+query: nh_week_now is cover_week -> {
+  extend: { join_one: latest is nh_snow_week_t -> { aggregate: last_week is max(week_start) } on week_start = latest.last_week }
+  where: latest.last_week is not null
+  select: region, season, week_of_season, week_start, week_end, extent_km2, normal_km2, anomaly_km2, rank, n_seasons
+}
+
+#(doc) The week the snow-cover record runs through.
+query: nh_meta is nh_snow_week_t -> { aggregate: through is max(week_end), first_season is min(season) }
+
+#(doc) Every week of every season since 1966 for one region (NH: nh, eurasia or north_america): extent, anomaly, rank.
+query: nh_heat is cover_week -> {
+  where: region = $NH
+  select: season, week_of_season, week_start, extent_km2, normal_km2, anomaly_km2, rank, n_seasons
+  order_by: season, week_of_season
+  limit: 10000
+}
+
+#(doc) Spring snow cover each season for one region: the mean of March and April, and of May and June (both months present).
+query: nh_spring is nh_snow_month_t -> {
+  where: region = $NH
+  group_by: season
+  aggregate:
+    mar_apr_km2 is avg(extent_km2) { where: `month` = 3 or `month` = 4 }
+    may_jun_km2 is avg(extent_km2) { where: `month` = 5 or `month` = 6 }
+    n_ma is count() { where: `month` = 3 or `month` = 4 }
+    n_mj is count() { where: `month` = 5 or `month` = 6 }
+  having: count() { where: `month` = 3 or `month` = 4 } = 2
+  order_by: season
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The US season (NSAA, hand transcribed from its free reports)
+
+#(doc) US skier visits by NSAA region and season, with the number of areas operating nationally.
+query: nsaa_visits is nsaa_season_t -> {
+  select: season, season_label, region, region_level, visits, areas_operating
+  order_by: season, region
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// About
+
+#(doc) Every source the app shows: what it gives, its licence, a link, the attribution it asks for, and the date its data runs through.
+query: credits is credits_t -> {
+  select: key, `source`, gives, licence, link, attribution, through
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sixty winters: station and course records
+
+#(doc) 1 April snow water at long-running snow courses (US NRCS, BC, CanSWE): per year, the median course as a percent of its own 1991-2020 median, the middle half, the share under half of normal, and how many courses were surveyed.
+query: april1_century is april1_century_t -> {
+  select: `year`, pct_of_median, p25, p75, share_under_half, n_courses
+  order_by: `year`
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Snow now (area_now: each area's driver series today against its 1991-2020 median for the date)
+
+source: snow_now is area_now_t extend {
+  join_one: a is area_card_t on area_id = a.area_id
+  #(doc) True when the normal for the date is big enough to compare against: 20 cm of depth or 50 mm of snow water.
+  dimension: has_real_normal is (measure = 'depth' and median >= 20) or (measure = 'swe' and median >= 50)
+  #(doc) At least 30 cm on the ground (or 100 mm of snow water, about 30 cm of settled snow).
+  dimension: has_base is (measure = 'depth' and value >= 30) or (measure = 'swe' and value >= 100)
+}
+
+#(doc) The latest reading behind any area (each area keeps its own as_of, so this is the newest, not a date every area reaches), the oldest, and how many areas have a reading.
+query: snow_meta is area_now_t -> {
+  aggregate: as_of is max(as_of), oldest is min(as_of), areas is count(), with_normal is count() { where: pct_of_median is not null }
+}
+
+#(doc) How each area reads its snow, by path (snow_source: station, ua_swe, mountain_model, era5_checked, relative_only; below_lifts for a station under the lifts), with the newest reading and, for the mountain model, the first provisional day (filled from ECMWF IFS until ERA5-Land arrives).
+query: snow_paths is area_now_t -> {
+  group_by: snow_source, below_lifts
+  aggregate: areas is count(), through is max(as_of), provisional_from is min(as_of) { where: provisional }, provisional_areas is count() { where: provisional }
+  order_by: areas desc
+}
+
+#(doc) The mountain snow model's gate, per gate region: held-out check stations (n), the weekly base-chance error (0-1), median peak bias (cm) and rank (Spearman of today against normal) of the model and of the raw ERA5-Land cell, the source the region picks (model, raw, or none), and how many areas take it (only areas with min_nearby_stations of the region's check stations within max_station_distance_km). Every row also carries the rule (rule_version and its thresholds), the scores over all check stations (all_n, all_p_base_model, all_p_base_raw), two tuned parameters (lapse_c_per_km, tsnow_c) and the ERA5 and gap-fill end dates.
+query: mountain_gate is mountain_gate_t -> {
+  select: gate_region, n, n_depth, checked, model_ok, raw_ok, choice, p_base_model, p_base_raw, peak_bias_model, peak_bias_raw,
+    rank_model, rank_raw, areas_model, areas_checked_raw, rule_version, min_held_out_stations, max_abs_median_peak_bias_cm,
+    max_p_base_error, rank_tolerance, max_station_distance_km, min_nearby_stations, all_n, all_p_base_model, all_p_base_raw,
+    lapse_c_per_km, tsnow_c, era5_end, gap_end
+  order_by: n desc
+}
+
+#(doc) Every area's snow today against its normal, for the globe. relative_only areas have a percentile but no value.
+query: globe_now is area_now_t -> {
+  select: area_id, as_of, snow_source, measure, unit, value, depth_cm, swe_mm, median, pct_of_median, percentile, n_seasons, provisional
+  limit: 10000
+}
+
+#(doc) Best starts: areas with a base of 30 cm or more and a real normal for the date, ranked by where today sits among the area's own 1991-2020 winters on this date (percentile; lift-linked members left out).
+query: best_starts is snow_now -> {
+  where: has_real_normal and has_base and a.part_of_area_id is null and a.run_km >= 10 and n_seasons >= 10
+  select: area_id, name is a.name, ski_region is a.ski_region, country is a.country, a.run_km, measure, unit, value, depth_cm, median, pct_of_median, percentile, n_seasons, snow_source, below_lifts, station_id, station_name, station_source
+  order_by: percentile desc, pct_of_median desc
+  limit: 200
+}
+
+#(doc) Still waiting: big areas (20 km of runs or more) with a real normal for the date, lowest against their own 1991-2020 winters on this date (percentile).
+query: still_waiting is snow_now -> {
+  where: has_real_normal and a.part_of_area_id is null and a.run_km >= 20 and n_seasons >= 10
+  select: area_id, name is a.name, ski_region is a.ski_region, country is a.country, a.run_km, measure, unit, value, depth_cm, median, pct_of_median, percentile, n_seasons, snow_source, below_lifts, station_id, station_name, station_source
+  order_by: percentile asc, pct_of_median asc
+  limit: 200
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// One area's snow (AREA)
+
+#(doc) The area's snow today: the value, its normal, which series it comes from (snow_source), its own as_of and whether that day is provisional, and for the mountain model its height, gate region and how many held-out stations checked that region.
+query: area_now_one is area_now_t -> {
+  extend: {
+    join_one: d is area_driver_t on area_id = d.area_id
+    join_one: g is mountain_gate_t on d.gate_region = g.gate_region
+  }
+  where: area_id = $AREA
+  select: *, gate_region is d.gate_region, gate_basis is d.gate_basis, gate_n is g.n, check_stations is d.check_stations
+}
+
+#(doc) The area's driver: which series its snow pages read (snow_source, the station or model point and its height), with its gate region, how the gate decided (gate_basis) and how many of the region's held-out stations lie within 200 km (check_stations). Present for every operating area, also when area_now has no recent reading.
+query: area_driver_one is area_driver_t -> {
+  where: area_id = $AREA
+  select: area_id, snow_source, station_id, station_name, station_source, station_elev_m, distance_km, measure, below_lifts, model_height_m, gate_region, gate_basis, check_stations
+}
+
+#(doc) This season's and last season's daily values for the area's series; provisional days (mountain model, after ERA5-Land's last day) are marked.
+query: area_curve is area_curve_t -> {
+  where: area_id = $AREA
+  select: season, dos, value, provisional
+  order_by: season, dos
+  limit: 2000
+}
+
+#(doc) The area's history fan: percentiles over complete 1991-2020 seasons and the record low and high on each day of season.
+query: area_clim is area_climatology_t -> {
+  where: area_id = $AREA
+  select: measure, dos, p10, p25, p50, p75, p90, n_seasons, `min`, min_season, `max`, max_season
+  order_by: dos
+  limit: 400
+}
+
+#(doc) The five past seasons closest to this one so far, and how they ended.
+query: area_analogs is area_analogs_t -> {
+  where: area_id = $AREA
+  select: `rank`, season, rmse, peak, peak_date, melt_out
+  order_by: `rank`
+}
+
+#(doc) Weekly odds: the chance of a skiable base on a day that week, and of at least one powder day (15 cm of new snow).
+query: area_odds is area_weekly_odds_t -> {
+  where: area_id = $AREA
+  select: week_of_season, p_base, n_seasons, base_measure, p_powder, n_seasons_powder, powder_source, powder_station
+  order_by: week_of_season
+}
+
+#(doc) Every complete season at the area's series: snow-on, melt-out and peak, for the snow stripes.
+query: area_stripes is area_season_t -> {
+  where: area_id = $AREA
+  select: season, on_dos, off_dos, peak, peak_date
+  order_by: season
+  limit: 500
+}
+
+#(doc) The stations near the area: distance, height and height against the base.
+query: area_stations is area_station_t -> {
+  extend: { join_one: s is station_card_t on station_id = s.station_id }
+  where: area_id = $AREA
+  select: station_id, name is s.name, station_source is s.`source`, distance_km, elev_m is s.elev_m, delta_elev_m, band, `rank`
+  order_by: `rank`
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// This season
+
+#(doc) Every SNOTEL and BC snow pillow reporting now: snow water against the 1991-2020 median for the date.
+query: snowpack_now is station_card_t -> {
+  where: (`source` = 'snotel' or `source` = 'bc_pillow') and as_of is not null and now_measure = 'swe'
+  select: station_id, name, `source`, lat, lon, elev_m, as_of, swe_mm, depth_cm, median, pct_of_median, percentile
+  limit: 5000
+}
+
+#(doc) One station's history fan for its main measure (STATION).
+query: station_clim is station_fan_t -> {
+  where: station_id = $STATION
+  select: measure, dos, p10, p25, p50, p75, p90, n_seasons, `min`, min_season, `max`, max_season
+  order_by: dos
+  limit: 400
+}
+
+#(doc) One station's daily values this season and last (STATION).
+query: station_curve is station_curve_t -> {
+  where: station_id = $STATION
+  select: season, dos, value
+  order_by: season, dos
+  limit: 2000
+}
+
+#(doc) One station's card (STATION).
+query: station_one is station_card_t -> {
+  where: station_id = $STATION
+  select: *
+}
+
+#(doc) The long-record stations drawn as fans, in the brief's order (those with a 1991-2020 normal).
+query: hero_stations is station_card_t -> {
+  where: hero_order is not null and n_norm >= 10
+  select: station_id, name, elev_m, lat, first_date, measure, hero_order, `source`
+  order_by: hero_order
+}
+
+#(doc) "Is a slow start a bad winter?": the rank correlation of snow on 3 December with snow on 1 April, by region, over seasons (the regional index) and over site-seasons.
+query: slow_start is slow_start_t -> {
+  where: early_date = '12-03' and region_type = 'ski_region'
+  select: `region`, r is rho_regional_index, r_sites is rho_site_seasons, n_seasons, n_sites, n_site_seasons, first_season, last_season,
+    still_low is share_below_70_early_ending_below_90, n_low is n_below_70_early
+  order_by: r desc
+}
+
+#(doc) Regions with at least 15 stations reporting snow depth now.
+query: elev_regions is elev_now_t -> {
+  group_by: ski_region
+  aggregate: n is count()
+  having: count() >= 15
+  order_by: n desc
+}
+
+#(doc) Stations in one region (REGION) reporting snow depth now, with height and snow against normal.
+query: elev_now is elev_now_t -> {
+  where: ski_region = $REGION
+  select: station_id, name, `source`, elev_m, depth_cm, swe_mm, median, pct_of_median, percentile, n_seasons, measure, as_of
+  limit: 2000
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Records
+
+#(doc) Storms of record: each station's own biggest 24 h and 3-day snowfall and deepest snow, top 12 stations for each, quality checked. A day over 150 cm with no station within 30 km showing half of it that day or the next is marked confirmed = false (shown as reported, unconfirmed).
+query: storms_of_record is storms_of_record_t -> {
+  select: kind, place, station_id, name, `source`, elev_m, country, value_cm, `date`, end_date, confirmed, neighbour_max_cm
+  order_by: kind, place
+}
+
+#(doc) Snow depth on one day of season (DOS) in every year, at the long-record stations.
+query: this_day is hero_daily_t -> {
+  where: dos = $DOS
+  select: station_id, name, `year`, depth_cm
+  order_by: name, `year`
+  limit: 5000
+}
+
+#(doc) White Christmas odds, 1991-2020, at the station nearest each of the 40 biggest ski areas with one.
+query: white_christmas is white_christmas_t -> {
+  select: area_id, area_name, country, station_id, station_name, elev_m, p_white, n_years, run_km
+  order_by: run_km desc
+  limit: 40
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sixty winters and the atlas: station trends
+
+#(doc) Melt-out and snow-on trends, days per decade, at stations with 30 or more complete seasons since 1960.
+query: melt_trends is melt_trends_t -> {
+  select: station_id, name, `source`, lat, lon, elev_m, ski_region, n_seasons, first_season, last_season, melt_trend, on_trend
+  limit: 5000
+}
+
+#(doc) Typical 15 January snow depth by ski region: the median over the region's areas of each area's own mid-mountain or higher station normal (n_areas; regions with 5 or more).
+query: region_january is region_january_t -> { select: *; order_by: jan_depth_cm desc }
+
+#(doc) New-snow density by ski region (kg per cubic metre), the median over the region's areas of each area's own station: lower is lighter, drier snow (n_areas; regions with 5 or more).
+query: region_density is region_density_t -> { select: *; order_by: density }
+
+#(doc) 2026 against other thin springs, course by course (only courses surveyed in both years).
+query: april1_pairs is april1_pairs_t -> { select: *; order_by: other_year }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Global: the year clock, satellites, the snow line
+
+#(doc) The year clock: per hemisphere and calendar day (doy 0 = 1 Jan), the share of operating ski areas whose ERA5-Land normal that day is 30 cm or more, and this season's share so far.
+query: year_clock is year_clock_t -> {
+  select: hemisphere, doy, share_ge_30, this_share_ge_30, n_areas
+  order_by: hemisphere, doy
+  limit: 1000
+}
+
+#(doc) What NOAA's IMS satellite snow map shows at the area (AREA): snow or not on the latest day, and days with snow since 1 October.
+query: ims_now_one is ims_now_t -> {
+  where: area_id = $AREA
+  select: *
+}
+
+#(doc) The snow line by decade: the elevation where a typical season reaches 100 days with 30 cm or more, from station networks (all stations, and the same stations since the 1970s) and from ERA5-Land by ski region.
+query: snowline is snowline_decade_t -> {
+  select: `region`, region_type, decade, elevation_m, elev_p10_m, elev_p90_m, n, n_site_seasons, status
+  order_by: region_type, `region`, decade
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// US resorts (one table, filtered in the browser)
+
+#(doc) Every US ski area, operating and lost: terrain, lifts, snow normals from its own series (snow_source after the gate: station, ua, mountain_model, era5_checked, relative_only), this season's percentile, the melt-out trend (stations with 30+ seasons) and its NSAA region.
+query: us_area_facts is us_area_facts_t -> {
+  select: *
+  order_by: vertical_m desc
+  limit: 5000
+}
+
+#(doc) Per NSAA region and season: US skier visits, and a snow index (the median area's season peak as a percent of its own 1991-2020 median peak, n areas).
+query: us_region_season is us_region_season_t -> {
+  select: *
+  order_by: nsaa_region, season
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Where to go (the planner: one week for every area, filtered in the browser)
+
+#(doc) The planner's ski areas: one row per area with weekly odds, holding what does not change from week to week (where it is, its size, where its snow comes from and how many seasons stand behind its base odds). Loaded once and joined in the browser to plan_week on area_id. Kept small on purpose: only areas with PLAN_MIN_KM of runs or more (the planner asks for 5, which covers every size choice but "Any size", and 0 for that one), rounded coordinates and sizes, the station named only where a station is the source, the powder station only where it differs. The snow source is the area's driver (area_driver: station, with station_source snowgrid for GeoSphere's model points; ua_swe, mountain_model, era5_checked, relative_only). relative_only areas have no base chance.
+query: plan_areas is area_weekly_odds_t -> {
+  extend: {
+    join_one: a is area_card_t on area_id = a.area_id
+    join_one: d is area_driver_t on area_id = d.area_id
+  }
+  where: $PLAN_MIN_KM = 0 or a.run_km >= $PLAN_MIN_KM
+  group_by: area_id, name is a.name, country is a.country, admin_region is a.admin_region, part_of_name is a.part_of_name,
+    south is a.hemisphere = 'south', lat is round(a.lat, 3), lon is round(a.lon, 3), run_km is round(a.run_km, 1),
+    vertical_m is round(a.vertical_m), snow_source is d.snow_source, station_name is pick d.station_name when d.snow_source = 'station' else null,
+    station_source is pick d.station_source when d.snow_source = 'station' else null, below_lifts is d.below_lifts = true
+  // NOAA's snowfall analysis has no powder odds in summer weeks, so its source is read from any week that has one
+  aggregate: n_seasons is max(n_seasons), swe is max(pick 1 when base_measure ~ 'swe%' else 0) = 1,
+    powder_source is max(powder_source),
+    powder_station is max(pick powder_station when powder_station != coalesce(d.station_name, '') else null)
+  limit: 6000
+}
+
+#(doc) Every planner area's chance of a good base and of a powder day in one calendar week (PLAN_WEEK: the northern week of season, 0 = 1-7 Aug), in whole percent, for the areas with PLAN_MIN_KM of runs or more (as plan_areas). A southern season starts 1 Feb, 184 days later, so a southern area reads its own week holding that week's middle day. Join to plan_areas on area_id. n_seasons_powder is here because NOAA's snowfall analysis began in 2008, so it can differ by a season from week to week.
+query: plan_week is area_weekly_odds_t -> {
+  extend: {
+    join_one: a is area_card_t on area_id = a.area_id
+    dimension: own_week is pick floor(((7 * $PLAN_WEEK + 3 + 184) % 365) / 7) when a.hemisphere = 'south' else $PLAN_WEEK
+  }
+  where: week_of_season = own_week and ($PLAN_MIN_KM = 0 or a.run_km >= $PLAN_MIN_KM)
+  select: area_id, base_pct is round(p_base * 100), powder_pct is round(p_powder * 100), n_seasons_powder
+  limit: 6000
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The daily refresh (pipeline/daily/readback.py) reads these back from the published tables: the rows its tables
+// carry forward unchanged, and the normals and last season's values for today's window (DAY_*, LAST_*). No page
+// runs them.
+
+#(doc) Daily refresh: every area's driver series, as the last full refresh chose it.
+query: daily_area_driver is area_driver_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the area fields its fetchers and tables need.
+query: daily_area_card is area_card_t -> {
+  select: area_id, status, is_lost, country, hemisphere, ski_region, lat, lon, base_m, summit_m, mid_m, base_lat, base_lon,
+    mid_lat, mid_lon, era5_cell, full_name
+  limit: 100000
+}
+
+#(doc) Daily refresh: the station cards as the last full refresh wrote them.
+query: daily_station_card is station_card_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: every station whose today it computes, with its main measure.
+query: daily_stations is daily_stations_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the US area facts as the last full refresh wrote them.
+query: daily_us_area_facts is us_area_facts_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the year clock's normal shares.
+query: daily_year_clock is year_clock_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the credits as the last full refresh wrote them.
+query: daily_credits is credits_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the gate's rows, which carry the mountain model's tuned parameters.
+query: daily_mountain_gate is mountain_gate_t -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: each area's normals in today's window (either hemisphere's calendar).
+query: daily_area_normals is area_climatology_t -> {
+  where: (dos >= $DAY_N_FROM and dos <= $DAY_N_TO) or (dos >= $DAY_S_FROM and dos <= $DAY_S_TO)
+  select: area_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons
+  limit: 100000
+}
+
+#(doc) Daily refresh: each shown station's normals in today's window (stations are all northern).
+query: daily_station_normals is station_fan_t -> {
+  where: dos >= $DAY_N_FROM and dos <= $DAY_N_TO
+  select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons
+  limit: 100000
+}
+
+#(doc) Daily refresh: the other series' normals in today's window.
+query: daily_series_normals is daily_normals_t -> {
+  where: (hemisphere = 'N' and dos >= $DAY_N_FROM and dos <= $DAY_N_TO) or (hemisphere = 'S' and dos >= $DAY_S_FROM and dos <= $DAY_S_TO)
+  select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons
+  limit: 100000
+}
+
+#(doc) Daily refresh: last season's area values in today's window (either hemisphere's calendar and season).
+query: daily_last_season is area_curve_t -> {
+  where: (season = $LAST_N and dos >= $DAY_N_FROM and dos <= $DAY_N_TO) or (season = $LAST_S and dos >= $DAY_S_FROM and dos <= $DAY_S_TO)
+  select: area_id, season, dos, value
+  limit: 100000
+}
+
+// The stored newest version of every key of the daily tables (removed ones included, with built_at), which the daily
+// refresh compares its tables with so a run appends only rows that are new or changed. The curves come a range of
+// days of season at a time (PART_FROM to PART_TO), so no answer reaches the row limit.
+
+#(doc) Daily refresh: this season's stored area curves (THIS_N or THIS_S), days PART_FROM to PART_TO.
+query: daily_stored_area_curve is area_curve_newest -> {
+  where: (season = $THIS_N or season = $THIS_S) and dos >= $PART_FROM and dos <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: this season's stored station curves (THIS_N), days PART_FROM to PART_TO.
+query: daily_stored_station_curve is station_curve_newest -> {
+  where: season = $THIS_N and dos >= $PART_FROM and dos <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: the stored hero station depths of the calendar years this season spans (THIS_N and the next).
+query: daily_stored_hero_daily is hero_daily_newest -> {
+  where: `year` >= $THIS_N and `year` <= $THIS_N + 1 and dos >= $PART_FROM and dos <= $PART_TO
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: the stored rows of area_now.
+query: daily_stored_area_now is area_now_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of station_card.
+query: daily_stored_station_card is station_card_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of elev_now.
+query: daily_stored_elev_now is elev_now_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of ims_now.
+query: daily_stored_ims_now is ims_now_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of year_clock.
+query: daily_stored_year_clock is year_clock_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of us_area_facts.
+query: daily_stored_us_area_facts is us_area_facts_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of nh_snow_week.
+query: daily_stored_nh_snow_week is nh_snow_week_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of nh_snow_month.
+query: daily_stored_nh_snow_month is nh_snow_month_newest -> { select: *; limit: 100000 }
+
+#(doc) Daily refresh: the stored rows of credits.
+query: daily_stored_credits is credits_newest -> { select: *; limit: 100000 }

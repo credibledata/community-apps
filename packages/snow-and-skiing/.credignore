@@ -1,0 +1,19 @@
+# Tooling, sources, design notes and local data stay out of the published package. Publisher serves the model
+# (index.malloy and tables.malloy) and the built app in public/. pipeline/ publishes because the daily-refresh
+# workflow's job runs it from the package mount; its ski builder, which holds CSV files Publisher would list as data
+# files, stays out.
+/data-local/
+/pipeline/ski/
+/tooling/
+/app/
+/design/
+/package.json
+/package-lock.json
+/vite.config.ts
+/tsconfig.json
+/tables.local.malloy
+node_modules/
+.venv/
+__pycache__/
+.gitignore
+.DS_Store
