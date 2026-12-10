@@ -1,0 +1,2 @@
+question_id,kalshi_market_id,polymarket_market_id,reason
+game-awards-goty-2026,KXGAMEAWARDS-2026-GTA,3344896,"Same game and award; the venues name the game differently, so pm_matches did not pair them."

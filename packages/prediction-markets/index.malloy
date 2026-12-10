@@ -1,0 +1,197 @@
+##! experimental.givens
+// Named queries the app's pages run: every query a page sends is named here, never written in the browser. A page
+// passes its state as givens, which Publisher binds server-side: Q (a tracked question's id), CAT (a harmonised
+// category, or all) and HZ (a scoring horizon: h30, h7, h1). Each query reads one small page table (model/pages.malloy).
+// The pipeline also builds status-quo, multi-outcome-sum and led-news tables that no page reads, so they are not in
+// the model and do not load; the strange page states the led-news finding from pm_app_facts.
+// Every query names a limit: Publisher returns 1,000 rows from a query without one, and the size rule keeps every
+// page table far under the limit given.
+
+import "model/pages.malloy"
+
+given: Q :: string is 'fed-jan-2027'
+given: CAT :: string is 'all'
+given: HZ :: string is 'h7'
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shared
+
+#(doc) The time each venue's data runs through.
+query: meta is pm_meta -> { select: *; order_by: venue; limit: 100000 }
+
+#(doc) Stated numbers that live in no other page table (pm_app_facts), read by the trust, business and strange pages.
+query: facts is pm_facts -> { select: *; order_by: fact_key; limit: 100000 }
+
+#(doc) Every source, its terms and the date its data runs through.
+query: credits is pm_credits -> { select: *; order_by: `source`; limit: 100000 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The board
+
+#(doc) The board: open questions in the news, each venue and outcome with its price, move and track record.
+query: board is pm_board -> {
+  select: *
+  order_by: board_section, section_rank, outcome_rank, venue
+  limit: 100000
+}
+
+#(doc) Thirty days of daily prices for the board's and the movers' markets.
+query: spark is pm_spark -> { select: *; order_by: venue, market_id, `day`; limit: 100000 }
+
+#(doc) The 20 largest seven-day moves above $10,000 traded in the week.
+query: movers is pm_movers -> { select: *; order_by: `rank`; limit: 100000 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// A question
+
+#(doc) The tracked questions, for the picker.
+query: questions is pm_questions -> { select: *; order_by: board_section, title; limit: 100000 }
+
+#(doc) One question's markets on every venue.
+query: q_markets is pm_q_markets -> {
+  where: question_id = $Q
+  select: *
+  order_by: outcome_rank, venue
+  limit: 100000
+}
+
+#(doc) One question's daily prices on every venue.
+query: q_path is pm_q_path -> {
+  where: question_id = $Q
+  select: *
+  order_by: outcome_label, venue, `day`
+  limit: 100000
+}
+
+#(doc) One question's daily news articles and page views.
+query: q_news is pm_q_news -> {
+  where: question_id = $Q
+  select: *
+  order_by: `day`
+  limit: 100000
+}
+
+#(doc) The track record for a question's category: every horizon and price bin, all venues pooled.
+query: q_record is pm_calibration -> {
+  where: venue = 'all' and category = $CAT
+  select: *
+  order_by: horizon, bin_lo
+  limit: 100000
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// How far to trust a price
+
+#(doc) The lookup's grid: every category, horizon and price bin, all venues pooled.
+query: track_grid is pm_calibration -> {
+  where: venue = 'all'
+  select: category, horizon, bin_lo, n, mean_price, yes_rate, lo, hi, base_rate, is_sample
+  order_by: category, horizon, bin_lo
+  limit: 100000
+}
+
+#(doc) Calibration at 180, 30 and 1 days before the answer for one category (or all), all venues pooled.
+query: calibration_by_horizon is pm_calibration -> {
+  where: venue = 'all' and category = $CAT and horizon ? 'h180' | 'h30' | 'h1'
+  select: *
+  order_by: horizon, bin_lo
+  limit: 100000
+}
+
+#(doc) Calibration by venue at one horizon, all categories pooled.
+query: calibration_by_venue is pm_calibration -> {
+  where: venue != 'all' and category = 'all' and horizon = $HZ
+  select: *
+  order_by: venue, bin_lo
+  limit: 100000
+}
+
+#(doc) Calibration slope and skill for every category and horizon, all venues pooled.
+query: slopes is pm_skill -> {
+  where: venue = 'all'
+  select: *
+  order_by: category, horizon
+  limit: 100000
+}
+
+#(doc) Skill against the base rate by venue and category, 7 days before close.
+query: skill_grid is pm_skill -> {
+  where: venue != 'all' and category != 'all' and horizon = 'h7'
+  select: *
+  order_by: venue, category
+  limit: 100000
+}
+
+#(doc) Forecast quality by money traded before the horizon.
+query: money is pm_money -> { select: *; order_by: venue, band_order; limit: 100000 }
+
+#(doc) Return per dollar on Yes by entry price, before and after fees.
+query: longshot is pm_longshot -> { select: *; order_by: venue, bucket_lo; limit: 100000 }
+
+#(doc) Brier score under each scoring choice, by venue.
+query: scoring is pm_scoring -> { select: *; order_by: method_order, venue; limit: 100000 }
+
+#(doc) The 2026 midterms: the favourite's win rate by final margin.
+query: mid_margin is pm_mid_margin -> { select: *; order_by: venue, band_order; limit: 100000 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Fed and the economy
+
+#(doc) The next FOMC meeting's odds path by outcome and venue.
+query: fed_next is pm_fed_next -> { select: *; order_by: venue, outcome_order, `day`; limit: 100000 }
+
+#(doc) Past FOMC meetings: the price on what happened.
+query: fed_past is pm_fed_past -> { select: *; order_by: meeting_date, venue; limit: 100000 }
+
+#(doc) CPI and payrolls brackets the day before release, with the first print.
+query: macro is pm_macro -> { select: *; order_by: series, reference_month, bracket_lo; limit: 100000 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The business
+
+#(doc) Monthly volume by venue: notional, premium and premium less wash trading.
+query: volume_by_venue is pm_volume_month -> {
+  group_by: venue, `month`
+  aggregate: notional_usd, premium_usd, premium_ex_wash_usd, sample_rows
+  order_by: venue, `month`
+  limit: 100000
+}
+
+#(doc) Monthly volume by venue and category group.
+query: volume_by_group is pm_volume_month -> {
+  group_by: venue, `month`, category_group
+  aggregate: notional_usd, premium_usd, sample_rows
+  order_by: venue, `month`, category_group
+  limit: 100000
+}
+
+#(doc) Where the money sits against where the trading is, the last 30 days.
+query: money_vs_trading is pm_money_vs_trading -> { select: *; order_by: share_premium desc; limit: 100000 }
+
+#(doc) Combo prices against the product of their legs.
+query: parlays is pm_parlays -> { select: *; order_by: combo_id; limit: 100000 }
+
+#(doc) The price gap between venues on the same contract.
+query: two_prices is pm_two_prices -> { select: *; order_by: gap_lo; limit: 100000 }
+
+#(doc) Matched contracts that settled differently.
+query: settle_diff is pm_settle_diff -> { select: *; order_by: premium_total desc; limit: 100000 }
+
+#(doc) Dated events for the chart marks.
+query: dates is pm_dates -> { select: *; order_by: `day`; limit: 100000 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Strange trading
+
+#(doc) The markets with the most trading after the answer was known.
+query: after_answer is pm_after_answer -> { select: *; order_by: `rank`; limit: 100000 }
+
+#(doc) Polymarket's weekly wash-flagged share.
+query: wash_week is pm_wash_week -> { select: *; order_by: `week`; limit: 100000 }
+
+#(doc) October 2024 on two venues, with the most active wallets' net buying.
+query: whale_2024 is pm_whale_2024 -> { select: *; order_by: `day`; limit: 100000 }
+
+#(doc) Price impact of $100,000 by week since listing.
+query: depth is pm_depth -> { select: *; order_by: market_key, `week`; limit: 100000 }
+
