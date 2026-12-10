@@ -118,3 +118,53 @@ function track() {
 if (embedded && 'IntersectionObserver' in window) {
   track()
 }
+
+// Light or dark, as data-mode on <html>; with no attribute the reader's system setting decides
+// (styles.css). ?mode=light or ?mode=dark in the address fixes it. Credible, or Publisher's own
+// viewer, shows the app in a frame and tells it which mode its reader chose
+// (publisher:color-scheme, on load and on every change). The page follows it unless the address
+// fixed one, and answers publisher:color-scheme-applied, so the host knows this app draws that
+// mode itself and stops holding its frame light. It also asks once on start, in case the host
+// spoke before the frame was listening.
+const modeListeners = new Set()
+
+/** Calls `fn` whenever the page turns light or dark: charts read their colours when they draw. */
+export function onColorScheme(fn) {
+  modeListeners.add(fn)
+}
+
+function followColorScheme() {
+  const root = document.documentElement
+  const asked = new URLSearchParams(location.search).get('mode')
+  const fixed = asked === 'light' || asked === 'dark'
+  if (fixed) {
+    root.dataset.mode = asked
+  }
+  if (window.parent !== window) {
+    window.addEventListener('message', (e) => {
+      const d = e.data
+      if (e.source !== window.parent || d?.type !== 'publisher:color-scheme') {
+        return
+      }
+      if (d.mode !== 'light' && d.mode !== 'dark') {
+        return
+      }
+      if (!fixed && root.dataset.mode !== d.mode) {
+        root.dataset.mode = d.mode
+      }
+      e.source.postMessage(
+        { type: 'publisher:color-scheme-applied', mode: root.dataset.mode },
+        e.origin === 'null' ? '*' : e.origin,
+      )
+    })
+    window.parent.postMessage({ type: 'publisher:color-scheme-request' }, location.ancestorOrigins?.[0] || '*')
+  }
+  const changed = () => {
+    for (const fn of modeListeners) {
+      fn()
+    }
+  }
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', changed)
+  new MutationObserver(changed).observe(root, { attributes: true, attributeFilter: ['data-mode'] })
+}
+followColorScheme()

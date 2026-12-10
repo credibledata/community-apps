@@ -109,27 +109,37 @@ const STOPS = [
   [1, [20, 66, 150]],
 ]
 
+// What the ramp draws with: the stops, the no-data colour and the two label inks. These are the
+// light page's; charts.js hands in the page's own tokens, which differ in dark.
+let ramp = { stops: STOPS, none: '#dedad3', inkEnd: '#fff', inkMid: '#1d1b18' }
+
+/** Recolours the ramp: `colors` is one [r, g, b] per stop, in STOPS order. */
+export function setRamp({ colors, none, inkEnd, inkMid }) {
+  ramp = { stops: STOPS.map(([at], i) => [at, colors[i]]), none, inkEnd, inkMid }
+}
+
 /** Colour for a probability that Democrats win. */
 export function probColor(p) {
   if (!isNum(p)) {
-    return '#dedad3'
+    return ramp.none
   }
+  const { stops } = ramp
   const x = Math.min(1, Math.max(0, p))
-  for (let i = 1; i < STOPS.length; i++) {
-    const [b, cb] = STOPS[i]
+  for (let i = 1; i < stops.length; i++) {
+    const [b, cb] = stops[i]
     if (x <= b) {
-      const [a, ca] = STOPS[i - 1]
+      const [a, ca] = stops[i - 1]
       const f = (x - a) / (b - a || 1)
       const c = ca.map((v, j) => Math.round(v + (cb[j] - v) * f))
       return `rgb(${c[0]},${c[1]},${c[2]})`
     }
   }
-  return 'rgb(20,66,150)'
+  return `rgb(${stops.at(-1)[1].join(',')})`
 }
 
 /** Text colour that stays readable on probColor(p). */
 export function probInk(p) {
-  return isNum(p) && (p > 0.8 || p < 0.2) ? '#fff' : '#1d1b18'
+  return isNum(p) && (p > 0.8 || p < 0.2) ? ramp.inkEnd : ramp.inkMid
 }
 
 /** Colour for a margin, by squashing it through a logistic (about ±12 points saturates). */

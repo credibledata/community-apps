@@ -47,9 +47,10 @@ import {
   stateToHash,
   viewBlock,
 } from './query.js'
-import { holdHostScroll, onVisibleBand, visibleBand } from './viewport.js'
+import { holdHostScroll, onColorScheme, onVisibleBand, visibleBand } from './viewport.js'
 
 const $ = (id) => document.getElementById(id)
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 const OFFICE_KEY = { Senate: 'sen', House: 'hou', Governor: 'gov' }
 const SIMS = 10_000
 
@@ -468,7 +469,7 @@ function raceTip(r) {
   }
   const pD = x.pWin
   return `<b>${esc(r.race_name)}</b><br>
-    <span style="color:#8fb4ee">D ${fmtPct(pD)}</span> · <span style="color:#f1a1a3">R ${fmtPct(1 - pD)}</span><br>
+    <span style="color:var(--tip-dem)">D ${fmtPct(pD)}</span> · <span style="color:var(--tip-rep)">R ${fmtPct(1 - pD)}</span><br>
     ${r.locked_party ? esc(r.matchup_note) : `Avg margin ${fmtMargin(x.meanMargin)}`}<br>
     <span class="muted">Experts: ${esc(r.expert_rating ?? 'not rated')}${x.breakdown.pollCount ? ` · ${x.breakdown.pollCount} polls` : ''}</span>`
 }
@@ -830,15 +831,15 @@ function renderEnvironment() {
     opacity: 0.32,
     tip: `<b>${esc(p.pollster)}</b> (${esc(p.grade)}) · ${fmtDate(p.end_date)}<br>Raw ${fmtMargin(p.raw_margin)} → adjusted ${fmtMargin(p.adjusted_margin)}<br><span class="muted">n=${p.sample_size} ${p.population}</span>`,
   }))
-  const series = [{ name: 'Generic-ballot polls', color: '#8a6fbf', dots: true, points: dots }]
+  const series = [{ name: 'Generic-ballot polls', color: css('--c-polls'), dots: true, points: dots }]
   if (historyNational) {
     const avg = historyNational
       .filter((n) => n.raw_generic_ballot !== null)
       .map((n) => ({ t: dayOf(n.as_of_day), v: n.raw_generic_ballot }))
-    series.push({ name: 'Generic-ballot average', color: '#8a6fbf', points: avg })
+    series.push({ name: 'Generic-ballot average', color: css('--c-polls'), points: avg })
   }
   if (history) {
-    series.push({ name: 'Model environment', color: '#1d1b18', points: history.map((h) => ({ t: h.t, v: h.env })) })
+    series.push({ name: 'Model environment', color: css('--ink'), points: history.map((h) => ({ t: h.t, v: h.env })) })
   }
   charts.lineChart($('env-chart'), {
     series,
@@ -854,14 +855,14 @@ function renderHistory() {
     return
   }
   const office = view.office
-  const series = [{ name: isDefault() ? 'Simulation' : 'Custom scenario', color: '#1d1b18', points: history.map((h) => ({ t: h.t, v: h[office] })) }]
+  const series = [{ name: isDefault() ? 'Simulation' : 'Custom scenario', color: css('--ink'), points: history.map((h) => ({ t: h.t, v: h[office] })) }]
   if (!isDefault() && baseHistory) {
-    series.push({ name: 'Default assumptions', color: '#a39d94', dash: '4 3', width: 1.75, points: baseHistory.map((h) => ({ t: h.t, v: h[office] })) })
+    series.push({ name: 'Default assumptions', color: css('--soft'), dash: '4 3', width: 1.75, points: baseHistory.map((h) => ({ t: h.t, v: h[office] })) })
   }
   const mk = { Senate: 'US-SENATE', House: 'US-HOUSE' }[office]
   if (mk) {
     const arr = prep.marketsByRace.get(mk) || []
-    series.push({ name: 'Kalshi price', color: '#3e8f84', dash: '5 3', points: arr.map((m) => ({ t: m.t, v: m.price })) })
+    series.push({ name: 'Kalshi price', color: css('--c-market'), dash: '5 3', points: arr.map((m) => ({ t: m.t, v: m.price })) })
   }
   charts.lineChart($('history'), { series, yDomain: [0, 1], refY: 0.5, height: 220 })
   $('history').classList.remove('loading-box')
@@ -912,7 +913,7 @@ function renderMarketScatter() {
       x: result.chambers[office].pDemControl,
       y: price,
       r: 9,
-      color: '#1d1b18',
+      color: css('--ink'),
       label: `${office} control`,
       tip: `<b>${office} control</b><br>Model D ${fmtPct(result.chambers[office].pDemControl)} · Kalshi D ${fmtPct(price)}`,
     })
@@ -940,10 +941,10 @@ function renderBlendMix() {
   const legend = document.createElement('div')
   legend.className = 'legend'
   legend.innerHTML = [
-    ['Fundamentals', '#5b554c'],
-    ['Polls', '#8a6fbf'],
-    ['Experts', '#b8a46a'],
-    ['Market', '#3e8f84'],
+    ['Fundamentals', 'var(--c-fundamentals)'],
+    ['Polls', 'var(--c-polls)'],
+    ['Experts', 'var(--c-expert)'],
+    ['Market', 'var(--c-market)'],
   ]
     .map(([l, c]) => `<span><i style="background:${c};height:10px"></i>${l}</span>`)
     .join('')
@@ -1302,8 +1303,8 @@ async function renderDrawerPolls(r, bd) {
   }))
   charts.lineChart(chart, {
     series: [
-      { name: 'Polls', color: '#8a6fbf', dots: true, points: pts },
-      { name: 'Poll average', color: '#8a6fbf', points: line.filter((p) => p.v !== null) },
+      { name: 'Polls', color: css('--c-polls'), dots: true, points: pts },
+      { name: 'Poll average', color: css('--c-polls'), points: line.filter((p) => p.v !== null) },
     ],
     yDomain: [Math.min(-10, ...pts.map((p) => p.v)) - 2, Math.max(10, ...pts.map((p) => p.v)) + 2],
     yFormat: (v) => fmtMargin(v, 0),
@@ -1376,7 +1377,7 @@ async function renderDrawerRemote(r, x) {
   if (got.market) {
     const pts = got.market.map((m) => ({ t: dayOf(m.price_date), v: m.yes_price }))
     charts.lineChart($('d-market'), {
-      series: [{ name: 'Kalshi “Democrat wins”', color: '#3e8f84', points: pts }],
+      series: [{ name: 'Kalshi “Democrat wins”', color: css('--c-market'), points: pts }],
       yDomain: [0, 1],
       refY: x.pWin,
       refLabel: `model today: D ${fmtPct(x.pWin)}`,
@@ -1396,7 +1397,7 @@ function renderDemographics(here, cmp, nat, blue) {
     label,
     values: [
       { v: here[k], color: blue, name: here.name },
-      cmp ? { v: cmp[k], color: '#b9b2a6', name: cmp.name } : { v: nat[k], color: '#b9b2a6', name: 'United States' },
+      cmp ? { v: cmp[k], color: css('--mark-grey'), name: cmp.name } : { v: nat[k], color: css('--mark-grey'), name: 'United States' },
     ],
   }))
   charts.compareBars($('d-demo'), { rows: rowsDemo, max: 100 })
@@ -1462,6 +1463,15 @@ function wire() {
       renderEnvironment()
       renderSpecials()
     }, 150)
+  })
+  // Charts read their colours when they draw, so a new mode draws them again from what is loaded.
+  onColorScheme(() => {
+    if (result) {
+      renderAll()
+      renderTornado()
+      renderEnvironment()
+      renderSpecials()
+    }
   })
 }
 

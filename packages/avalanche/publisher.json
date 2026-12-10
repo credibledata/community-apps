@@ -1,5 +1,5 @@
 {
   "name": "avalanche",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Colorado avalanches from the Colorado Avalanche Information Center (CAIC): observations 1951-2026 (reliable from 2011), accident and incident reports, and NRCS SNOTEL snowpack per forecast zone. A Malloy model plus an in-package HTML explorer app."
 }

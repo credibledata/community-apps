@@ -8,7 +8,7 @@ import { codeBlock } from './editor.js'
 import { fmtInt, fmtMargin, fmtPct, fmtSigned, probColor, probInk, STATE_NAMES } from './format.js'
 import { esc, loadModelSource, run } from './publisher.js'
 import { RESULTS_MODEL, RESULTS_QUERIES, viewBlock } from './query.js'
-import { onVisibleBand, visibleBand } from './viewport.js'
+import { onColorScheme, onVisibleBand, visibleBand } from './viewport.js'
 
 const $ = (id) => document.getElementById(id)
 const OFFICES = ['Senate', 'House', 'Governor']
@@ -28,14 +28,24 @@ const etTime = (ts, withDay = true) =>
   })} ET`
 
 // ---- Status of a race in the count ---------------------------------------------------------
+// A status's colour and ink are tokens, read on every use so they follow the page's mode.
+const status = (label, color, ink) => ({
+  label,
+  get color() {
+    return css(color)
+  },
+  get ink() {
+    return css(ink)
+  },
+})
 const STATUS = {
-  'called-D': { label: 'Called D', color: '#2460ba', ink: '#fff' },
-  'lead-D': { label: 'D ahead', color: '#9dbbe6', ink: '#1d1b18' },
-  none: { label: 'No votes yet', color: '#e7e1d6', ink: '#1d1b18' },
-  'lead-R': { label: 'R ahead', color: '#eda5a7', ink: '#1d1b18' },
-  'called-R': { label: 'Called R', color: '#c8343a', ink: '#fff' },
-  'lead-O': { label: 'Other ahead', color: '#cfc9c0', ink: '#1d1b18' },
-  'called-O': { label: 'Called other', color: '#6f6a63', ink: '#fff' },
+  'called-D': status('Called D', '--dem', '--on-mark'),
+  'lead-D': status('D ahead', '--lead-dem', '--ink'),
+  none: status('No votes yet', '--no-votes', '--ink'),
+  'lead-R': status('R ahead', '--lead-rep', '--ink'),
+  'called-R': status('Called R', '--rep', '--on-mark'),
+  'lead-O': status('Other ahead', '--lead-other', '--ink'),
+  'called-O': status('Called other', '--called-other', '--on-mark'),
 }
 
 function statusKey(r) {
@@ -114,7 +124,7 @@ function renderTopline() {
       thresholdLabel: `${s.ch.dem_needs}`,
       segments: [
         { value: s.dSeats, color: blue, label: 'Democrats, held or called' },
-        { value: s.uncalled + s.oCalled, color: '#d9d3c9', ink: '#5d574f', label: 'Not yet called (or other)' },
+        { value: s.uncalled + s.oCalled, color: css('--uncalled'), ink: css('--uncalled-ink'), label: 'Not yet called (or other)' },
         { value: s.rSeats, color: red, label: 'Republicans, held or called' },
       ],
     })
@@ -166,7 +176,7 @@ function renderOffice() {
     segments: [
       { value: s.ch.dem_seats_not_up, color: css('--dem'), hatch: true, label: 'Democrats, not up' },
       { value: s.dCalled, color: css('--dem'), label: 'Democrats, called' },
-      { value: s.uncalled, color: '#d9d3c9', ink: '#5d574f', label: 'Not yet called' },
+      { value: s.uncalled, color: css('--uncalled'), ink: css('--uncalled-ink'), label: 'Not yet called' },
       { value: s.oCalled, color: STATUS['called-O'].color, label: 'Called for neither side' },
       { value: s.rCalled, color: css('--rep'), label: 'Republicans, called' },
       { value: s.ch.rep_seats_not_up, color: css('--rep'), hatch: true, label: 'Republicans, not up' },
@@ -213,7 +223,7 @@ function renderMap(rs) {
     }
     charts.usMap($('map'), geo, {
       fill: (a) => (byState.has(a) ? (share(a) === null ? STATUS.none.color : probColor(share(a))) : null),
-      label: (a) => (share(a) === null ? '#1d1b18' : probInk(share(a))),
+      label: (a) => (share(a) === null ? css('--ink') : probInk(share(a))),
       selected: STATE_NAMES[table.search.toUpperCase()] ? table.search.toUpperCase() : null,
       title: (a) => {
         const list = byState.get(a)
@@ -237,10 +247,10 @@ function renderMap(rs) {
       byState.set(r.state, byState.get(r.state) ?? r)
     }
     $('map-title').textContent = office === 'Senate' ? 'The Senate map' : 'The governor map'
-    $('map-sub').textContent = 'Solid = called; light = ahead in the count so far. Grey = no race this year.'
+    $('map-sub').textContent = 'Solid = called; faded = ahead in the count so far. Grey = no race this year.'
     charts.usMap($('map'), geo, {
       fill: (a) => (byState.has(a) ? STATUS[byState.get(a).status].color : null),
-      label: (a) => (byState.has(a) ? STATUS[byState.get(a).status].ink : '#1d1b18'),
+      label: (a) => (byState.has(a) ? STATUS[byState.get(a).status].ink : css('--ink')),
       title: (a) => (byState.has(a) ? rs.filter((r) => r.state === a).map(raceTip).join('<hr>') : `<b>${esc(STATE_NAMES[a] || a)}</b><br><span class="muted">No ${office.toLowerCase()} race in 2026</span>`),
       onClick: (a) => {
         table.search = a
@@ -256,7 +266,7 @@ function renderMap(rs) {
 function renderScatters(rs) {
   const office = view.office
   const pts = rs.filter((r) => r.is_two_sided)
-  const color = (r) => (r.leader_side === 'D' ? css('--dem') : r.leader_side === 'R' ? css('--rep') : '#8a837a')
+  const color = (r) => (r.leader_side === 'D' ? css('--dem') : r.leader_side === 'R' ? css('--rep') : css('--mark-other'))
   const point = (r, x) => ({
     x,
     y: r.margin,
@@ -440,7 +450,7 @@ function renderSwing() {
   }))
   charts.signedBars($('env-bars'), [
     ...envRows,
-    { label: 'House vote so far', value: nat.margin, color: '#1d1b18', highlight: true, tip: `<b>House vote so far</b><br>${fmtMargin(nat.margin)}, ${fmtPct(nat.pct_expected_counted / 100)} counted` },
+    { label: 'House vote so far', value: nat.margin, color: css('--ink'), highlight: true, tip: `<b>House vote so far</b><br>${fmtMargin(nat.margin)}, ${fmtPct(nat.pct_expected_counted / 100)} counted` },
   ])
 }
 
@@ -664,6 +674,12 @@ function wire() {
       renderAll()
       placePanel()
     }, 150)
+  })
+  // Charts read their colours when they draw, so a new mode draws them again from what is loaded.
+  onColorScheme(() => {
+    if (d?.forecast) {
+      renderAll()
+    }
   })
 }
 
