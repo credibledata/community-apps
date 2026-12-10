@@ -1,8 +1,8 @@
-// Sixty winters (the climate story): the heat strip of Northern Hemisphere snow cover, seasons ending earlier, the
+// Sixty winters (the climate story): Northern Hemisphere snow cover by month and this winter by week, seasons ending earlier, the
 // snow line climbing, a century of April 1, rain or snow by elevation, where ski areas died, and the US season.
 import { useQuery, type Row } from "../api";
-import { HeatStrip, Lines, Ramp, RankedDots, DotMap, type Dot } from "../charts";
-import { fmt, ok, dosLabel, th, toU, unit } from "../format";
+import { HeatStrip, Lines, Ramp, RankedDots, DotMap, ChangeBars, SeasonBand, type Dot, type BandRow } from "../charts";
+import { fmt, ok, dosLabel, monthTicks, th, toU, unit, MONTHS, MONTHS_LONG } from "../format";
 import { setParams } from "../route";
 import { Chapter, Load, Sources, Seg } from "../ui";
 
@@ -32,24 +32,10 @@ export function WintersPage({ params }: { params: Record<string, string> }) {
         <p class="dek">Satellites have mapped the Northern Hemisphere's snow every week since 1966. Stations have measured it for longer. Together they show winters that start later, end earlier, and need more height to hold snow.</p>
       </section>
 
-      <Chapter kicker="Snow cover" title="Every week since 1966" dek="Each row is a season, each cell a week, shaded by snow cover against the 1991-2020 normal for that week. Amber is less snow than normal, blue is more. This winter sits on top.">
-        <div style={{ marginBottom: "12px" }}><Seg label="Region" value={region} options={REGIONS} onChange={(v) => setParams({ cover: v === "nh" ? null : v }, true)} /></div>
-        <Load q={heat} h={500} soon="The heat strip of weekly snow cover from Rutgers Global Snow Lab.">
-          {(rows) => {
-            const seasons = [...new Set(rows.map((r) => Number(r.season)))];
-            const weeks = [...new Set(rows.map((r) => Number(r.week_of_season)))].filter((w) => w >= 8 && w <= 45).sort((a, b) => a - b);
-            const top = Math.max(...seasons);
-            return <>
-              <HeatStrip rows={seasons} cols={weeks} highlight={top} label="Weekly snow cover against normal, every season since 1966" color={coverColor}
-                colLabel={(w) => { const d = dosLabel(w * 7); return d.startsWith("1 ") || d.startsWith("2 ") || d.startsWith("3 ") || d.startsWith("4 ") || d.startsWith("5 ") || d.startsWith("6 ") || d.startsWith("7 ") ? d.split(" ")[1] : null; }}
-                cells={rows.filter((r) => weeks.includes(Number(r.week_of_season))).map((r) => ({
-                  row: Number(r.season), col: Number(r.week_of_season), v: ok(r.anomaly_km2) && ok(r.normal_km2) && r.normal_km2 > 0 ? r.anomaly_km2 / r.normal_km2 : null,
-                  tip: <div><b>Week of {fmt.dayYear(r.week_start)}</b><div>{fmt.cover(r.extent_km2)}</div>{ok(r.anomaly_km2) ? <div>{fmt.signed(toU("area", r.anomaly_km2) / 1e6, 1)} million {unit("area")} against normal</div> : null}{ok(r.rank) ? <div class="t">Rank {r.rank} of {r.n_seasons} for this week (1 = most snow)</div> : null}</div>,
-                }))} />
-              <Ramp steps={[["var(--less-3)", "over 30% below"], ["var(--less-2)", "15-30% below"], ["var(--less-1)", "5-15% below"], ["var(--normal)", "within 5%"], ["var(--more-1)", "5-15% above"], ["var(--more-2)", "15-30% above"], ["var(--more-3)", "over 30% above"]]} lo="Less snow cover than normal" hi="More" />
-              <p class="tiny">Weeks from late September to mid June. Snow cover from NOAA's weekly charts, processed by Rutgers Global Snow Lab{meta.rows[0]?.through ? `, through the week of ${fmt.dayYear(meta.rows[0].through)}` : ""}. A few weeks in the early years were not charted and stay blank.</p>
-            </>;
-          }}
+      <Chapter kicker="Snow cover" title="Spring snow is going. Autumn's is not" dek="Snow cover mapped by satellite, month by month: the average over the last twenty seasons against the first twenty. Then this winter, week by week, against every winter on record.">
+        <div style={{ marginBottom: "14px" }}><Seg label="Region" value={region} options={REGIONS} onChange={(v) => setParams({ cover: v === "nh" ? null : v }, true)} /></div>
+        <Load q={heat} h={520} soon="Weekly snow cover from Rutgers Global Snow Lab.">
+          {(rows) => <Cover rows={rows} where={REGIONS.find(([k]) => k === region)![1]} through={meta.rows[0]?.through} />}
         </Load>
         <SpringLine region={region} />
       </Chapter>
@@ -77,6 +63,72 @@ export function WintersPage({ params }: { params: Record<string, string> }) {
   );
 }
 
+const FIRST_WEEK = 8, LAST_WEEK = 45;   // late September to mid June
+const SNOW_MONTHS = [9, 10, 11, 0, 1, 2, 3, 4, 5];   // October to June
+const quantile = (sorted: number[], q: number) => { const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); };
+const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+
+/** The snow cover chapter from the weekly rows of one region: the change by month between the first and the last
+ *  twenty seasons, this winter against the range of the others, and every week of every season behind a link. */
+function Cover({ rows, where, through }: { rows: Row[]; where: string; through?: string }) {
+  const m2 = (km2: number) => toU("area", km2) / 1e6;
+  const seasons = [...new Set(rows.map((r) => Number(r.season)))].sort((a, b) => a - b);
+  const top = seasons[seasons.length - 1], past = seasons.slice(0, -1);
+  const early = past.slice(0, 20), late = past.slice(-20);
+  const span = (v: number[]) => `${fmt.season(v[0])} to ${fmt.season(v[v.length - 1])}`;
+
+  // a season's month is the mean of its weekly maps (3 or more of them)
+  const byMonth = new Map<string, number[]>();
+  for (const r of rows) { if (!ok(r.extent_km2)) continue; const k = `${r.season}|${new Date(r.week_start).getUTCMonth()}`; if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k)!.push(r.extent_km2); }
+  const monthMean = (group: number[], mo: number) => { const v = group.map((sn) => byMonth.get(`${sn}|${mo}`)).filter((w) => w && w.length >= 3).map((w) => mean(w!)); return v.length >= 10 ? mean(v) : null; };
+  const change = SNOW_MONTHS.map((mo) => { const e = monthMean(early, mo), l = monthMean(late, mo); return ok(e) && ok(l) && e > 0 ? { mo, e, l, v: (l - e) / e } : null; }).filter(Boolean) as { mo: number; e: number; l: number; v: number }[];
+  const down = [...change].sort((a, b) => a.v - b.v).filter((c) => c.v < 0), up = [...change].sort((a, b) => b.v - a.v).filter((c) => c.v > 0);
+
+  // each week of the season: the range of every earlier season, and this one
+  const weeks = [...new Set(rows.map((r) => Number(r.week_of_season)))].filter((w) => w >= FIRST_WEEK && w <= LAST_WEEK).sort((a, b) => a - b);
+  const band: BandRow[] = weeks.map((w) => {
+    const of = rows.filter((r) => Number(r.week_of_season) === w && Number(r.season) !== top && ok(r.extent_km2));
+    const v = of.map((r) => m2(r.extent_km2)).sort((a, b) => a - b), normal = rows.find((r) => Number(r.week_of_season) === w && ok(r.normal_km2))?.normal_km2;
+    return v.length >= 20 && ok(normal) ? { x: w, lo: v[0], hi: v[v.length - 1], p10: quantile(v, 0.1), p90: quantile(v, 0.9), mid: m2(normal) } : null;
+  }).filter(Boolean) as BandRow[];
+  const nowRows = rows.filter((r) => Number(r.season) === top && ok(r.extent_km2) && band.some((b) => b.x === Number(r.week_of_season)));
+  const newest = nowRows[nowRows.length - 1];
+  const cells = rows.filter((r) => weeks.includes(Number(r.week_of_season)));
+  return <>
+    {down.length ? <p class="lede">Across {where === "Northern Hemisphere" ? "the Northern Hemisphere" : where}, {MONTHS_LONG[down[0].mo]}'s snow cover averaged <b>{fmt.pct(-down[0].v)} less</b> over the last twenty seasons than over the first twenty{down[1] ? <>, and {MONTHS_LONG[down[1].mo]}'s {fmt.pct(-down[1].v)} less</> : null}.{up.length ? <> {MONTHS_LONG[up[0].mo]}'s averaged {fmt.pct(up[0].v)} more.</> : null}</p> : null}
+    <h4 style={{ marginTop: "18px" }}>Change in each month's snow cover, {span(late)} against {span(early)}</h4>
+    <div style={{ maxWidth: "720px", marginTop: "8px" }}>
+      <ChangeBars label="Change in snow cover by month, the last twenty seasons against the first twenty" vfmt={(v) => (Math.round(v * 100) === 0 ? "0%" : `${fmt.signed(v * 100, 0)}%`)}
+        rows={change.map((c) => ({ key: String(c.mo), name: MONTHS[c.mo], v: c.v, tip: <div><b>{MONTHS_LONG[c.mo]}</b><div><b>{fmt.cover(c.l)}</b> <span class="t">{span(late)}</span></div><div><b>{fmt.cover(c.e)}</b> <span class="t">{span(early)}</span></div><div class="t">{fmt.signed(m2(c.l - c.e), 1)} million {unit("area")}</div></div> }))} />
+    </div>
+
+    {band.length && nowRows.length ? <>
+      <h4 style={{ marginTop: "30px" }}>This winter, week by week</h4>
+      {newest ? <p class="small" style={{ margin: "2px 0 8px" }}>The week of {fmt.dayYear(newest.week_start)}: {fmt.cover(newest.extent_km2)}{ok(newest.anomaly_km2) ? `, ${fmt.signed(m2(newest.anomaly_km2), 1)} million against normal` : ""}{ok(newest.rank) ? `, ranked ${newest.rank} of ${newest.n_seasons} for the week (1 is the most snow)` : ""}.</p> : null}
+      <SeasonBand label={`Weekly snow cover in ${fmt.season(top)} against every season since 1966`} band={band} nowLabel={fmt.season(top)} yLabel={`million ${unit("area")}`} yfmt={(v) => fmt.dec(v, 0)}
+        now={nowRows.map((r) => ({ x: Number(r.week_of_season), v: m2(r.extent_km2) }))}
+        ticks={monthTicks(FIRST_WEEK * 7, LAST_WEEK * 7).map((tk) => ({ x: tk.dos / 7, label: tk.label }))}
+        tip={(w) => { const b = band.find((r) => r.x === w)!, n = nowRows.find((r) => Number(r.week_of_season) === w); return <div><b>{n ? `Week of ${fmt.dayYear(n.week_start)}` : `Week of ${dosLabel(w * 7)}`}</b>
+          {n ? <div><b>{fmt.cover(n.extent_km2)}</b> <span class="t">{fmt.season(top)}{ok(n.rank) ? `, rank ${n.rank} of ${n.n_seasons}` : ""}</span></div> : null}
+          <div><b>{fmt.dec(b.mid, 1)}</b> <span class="t">normal</span></div>
+          <div class="t">8 in 10 seasons between {fmt.dec(b.p10, 1)} and {fmt.dec(b.p90, 1)}; every season between {fmt.dec(b.lo, 1)} and {fmt.dec(b.hi, 1)}</div></div>; }} />
+    </> : null}
+    <p class="tiny" style={{ marginTop: "10px" }}>Snow cover from NOAA's weekly charts, processed by Rutgers Global Snow Lab{through ? `, through the week of ${fmt.dayYear(through)}` : ""}. A month is the mean of its weekly maps. A few weeks in the early years were not charted.</p>
+
+    <details class="more">
+      <summary>Every week of every season</summary>
+      <p class="small" style={{ margin: "8px 0" }}>Each row is a season, each cell a week, shaded by snow cover against the 1991-2020 normal for that week. This winter sits on top.</p>
+      <HeatStrip rows={seasons} cols={weeks} highlight={top} label="Weekly snow cover against normal, every season since 1966" color={coverColor}
+        colLabel={(w) => { const d = dosLabel(w * 7); return d.startsWith("1 ") || d.startsWith("2 ") || d.startsWith("3 ") || d.startsWith("4 ") || d.startsWith("5 ") || d.startsWith("6 ") || d.startsWith("7 ") ? d.split(" ")[1] : null; }}
+        cells={cells.map((r) => ({
+          row: Number(r.season), col: Number(r.week_of_season), v: ok(r.anomaly_km2) && ok(r.normal_km2) && r.normal_km2 > 0 ? r.anomaly_km2 / r.normal_km2 : null,
+          tip: <div><b>Week of {fmt.dayYear(r.week_start)}</b><div>{fmt.cover(r.extent_km2)}</div>{ok(r.anomaly_km2) ? <div>{fmt.signed(toU("area", r.anomaly_km2) / 1e6, 1)} million {unit("area")} against normal</div> : null}{ok(r.rank) ? <div class="t">Rank {r.rank} of {r.n_seasons} for this week (1 = most snow)</div> : null}</div>,
+        }))} />
+      <Ramp steps={[["var(--less-3)", "over 30% below"], ["var(--less-2)", "15-30% below"], ["var(--less-1)", "5-15% below"], ["var(--normal)", "within 5%"], ["var(--more-1)", "5-15% above"], ["var(--more-2)", "15-30% above"], ["var(--more-3)", "over 30% above"]]} lo="Less snow cover than normal" hi="More" />
+    </details>
+  </>;
+}
+
 function SpringLine({ region }: { region: string }) {
   const q = useQuery("nh_spring", { NH: region });
   if (q.status === "pending") return null;
@@ -86,8 +138,8 @@ function SpringLine({ region }: { region: string }) {
       <p class="small" style={{ margin: "2px 0 8px" }}>Average snow cover in March and April, and in May and June, each season.</p>
       <Load q={q} h={220} soon="">
         {(rows) => <Lines label="Spring snow cover by season" yfmt={(v) => fmt.dec(v / 1e6, 0)} yLabel={`million ${unit("area")}`} from0={false} series={[
-          { key: "ma", name: "March and April", color: "var(--accent-2)", pts: rows.map((r) => ({ x: Number(r.season) + 1, y: toU("area", r.mar_apr_km2) })) },
-          { key: "mj", name: "May and June", color: "var(--less-2)", pts: rows.map((r) => ({ x: Number(r.season) + 1, y: toU("area", r.may_jun_km2) })) },
+          { key: "ma", name: "March and April", end: "Mar and Apr", color: "var(--accent-2)", pts: rows.map((r) => ({ x: Number(r.season) + 1, y: toU("area", r.mar_apr_km2) })) },
+          { key: "mj", name: "May and June", end: "May and Jun", color: "var(--less-2)", pts: rows.map((r) => ({ x: Number(r.season) + 1, y: toU("area", r.may_jun_km2) })) },
         ]} />}
       </Load>
     </div>
@@ -136,7 +188,7 @@ function Snowline() {
         const modelAll = [...new Set(rows.filter((r) => r.region_type === "era5_land").map((r) => String(r.region)))];
         const model = modelAll.filter((g) => nOk(g) >= 3 && checkedRaw.has(g));
         const dropped = all.filter((g) => !modelAll.includes(g) && nOk(g) < 3 && !countries.some((c) => g.startsWith(c) && st.some((x) => x.startsWith(c))));
-        const series = (names: string[], from: number) => names.map((g, i) => ({ key: g, name: g.replace(" (same stations since the 1970s)", ", same stations since the 1970s").replace(" (stations)", ", all stations"), color: palette[i % palette.length],
+        const series = (names: string[], from: number) => names.map((g, i) => ({ key: g, end: g.replace(/ \(.*$/, ""), name: g.replace(" (same stations since the 1970s)", ", same stations since the 1970s").replace(" (stations)", ", all stations"), color: palette[i % palette.length],
           pts: okRows.filter((r) => r.region === g && r.decade >= from).map((r) => ({ x: Number(r.decade), y: toU("elev", r.elevation_m) })) }));
         const ch = okRows.filter((r) => r.region === "Switzerland (same stations since the 1970s)").sort((a, b) => a.decade - b.decade);
         return <>
@@ -188,7 +240,7 @@ function Nsaa() {
         const regions = ["Rocky Mountain", "Pacific West", "Northeast", "Midwest", "Southeast"].filter((g) => rows.some((r) => r.region === g && r.region_level === "region"));
         const palette = ["var(--accent-2)", "var(--less-2)", "var(--green)", "var(--red)", "var(--ink-2)", "var(--more-3)"];
         return <Lines label="US skier visits by region" xfmt={(v) => fmt.season(v)} yfmt={(v) => fmt.dec(v / 1e6, 0)} yLabel="million visits"
-          series={regions.map((g, i) => ({ key: g, name: g, color: palette[i % palette.length], pts: rows.filter((r) => r.region === g && r.region_level === "region").map((r) => ({ x: Number(r.season), y: r.visits })) }))} />;
+          series={regions.map((g, i) => ({ key: g, name: g, end: g, color: palette[i % palette.length], pts: rows.filter((r) => r.region === g && r.region_level === "region").map((r) => ({ x: Number(r.season), y: r.visits })) }))} />;
       }}
     </Load>
   );

@@ -502,7 +502,9 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
     if (view === "us") {
       // Albers USA draws only the states (Alaska and Hawaii as insets), so the land is the states themselves
       const states = { type: "GeometryCollection", geometries: na.objects.regions.geometries.filter((g: any) => g.properties.iso2 === "US") };
-      ctx.beginPath(); path(feature(na, states as any) as any); ctx.fillStyle = cssVar("--land"); ctx.fill();
+      // the fill is the country's outline from the world file: the state file's rings wind the other way, and filled
+      // the whole frame, sea and all; the states give the lines
+      ctx.beginPath(); path({ type: "FeatureCollection", features: land.features.filter((f: any) => f.properties?.iso2 === "US") } as any); ctx.fillStyle = cssVar("--land"); ctx.fill();
       ctx.beginPath(); path(mesh(na, states as any) as any); ctx.strokeStyle = cssVar("--land-line"); ctx.lineWidth = 0.6; ctx.stroke();
     } else {
       // on a zoomed-in Mercator, Antarctica's ring around the pole winds the other way and cancels the land's fill
@@ -521,7 +523,7 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
     const out: { x: number; y: number; d: Dot }[] = [];
     const cache = new Map<string, string>();
     const col = (c: string) => { if (!cache.has(c)) cache.set(c, resolve(c)); return cache.get(c)!; };
-    const ringC = cssVar("--bg");
+    const ringC = cssVar("--bg"), rimC = cssVar("--ink-4"), dayPage = inkOn(ringC) !== "#fff";
     for (const d of [...dots].sort((a, b) => Number(!!b.hollow) - Number(!!a.hollow) || b.r - a.r)) {
       const p = proj([d.lon, d.lat]);
       if (!p || p[0] < -5 || p[0] > w + 5 || p[1] < -5 || p[1] > h + 5) continue;
@@ -529,7 +531,9 @@ export function DotMap({ dots, label, onPick, h: hWant, view = "fit", land: land
       ctx.beginPath(); ctx.arc(p[0], p[1], d.r, 0, Math.PI * 2);
       if (d.hollow) { ctx.lineWidth = 1; ctx.strokeStyle = col(d.color); ctx.stroke(); continue; }
       ctx.fillStyle = col(d.color); ctx.fill();
-      ctx.lineWidth = 0.5; ctx.strokeStyle = ringC; ctx.stroke();
+      // a pale dot would sink into the land: it takes a thin grey rim, a dark one the page's colour
+      const pale = dayPage && inkOn(col(d.color)) !== "#fff";
+      ctx.lineWidth = pale ? 0.8 : 0.5; ctx.strokeStyle = pale ? rimC : ringC; ctx.stroke();
       if (d.ring) { ctx.beginPath(); ctx.arc(p[0], p[1], d.r + 3, 0, Math.PI * 2); ctx.strokeStyle = cssVar("--ink"); ctx.lineWidth = 1.5; ctx.stroke(); }
     }
     placed.current = out;
@@ -573,7 +577,7 @@ export function FanChart({ clim, now, last, unit, hemi = "north", label, h = 300
         {(w, t) => {
           const m = { l: 44, r: 12, t: 22, b: 26 };
           const x = scaleLinear().domain([from, to]).range([m.l, w - m.r]);
-          const y = scaleLinear().domain([0, top * 1.05]).nice().range([h - m.b, m.t]);
+          const y = scaleLinear().domain([0, top * 1.05]).nice(5).range([h - m.b, m.t]);
           const band = (lo: keyof ClimRow, hi: keyof ClimRow) => area<ClimRow>().defined((r) => ok(r[lo] as number) && ok(r[hi] as number)).x((r) => x(r.dos)).y0((r) => y(r[lo] as number)).y1((r) => y(r[hi] as number)).curve(curveMonotoneX)(cu) ?? "";
           const ln = (key: keyof ClimRow) => line<ClimRow>().defined((r) => ok(r[key] as number)).x((r) => x(r.dos)).y((r) => y(r[key] as number)).curve(curveMonotoneX)(cu) ?? "";
           const pl = (pts: Pt[]) => line<Pt>().defined((r) => ok(r.v)).x((r) => x(r.dos)).y((r) => y(r.v as number)).curve(curveLinear)(pts) ?? "";
@@ -681,14 +685,15 @@ export function SnowStripes({ rows, edges, label, hemi = "north", h = 220 }: { r
         const x = scaleBand<number>().domain(all).range([m.l, w - m.r]).paddingInner(0.12);
         const y = scaleLinear().domain([lo, hi]).range([m.t, h - m.b]);
         const ticks = monthTicks(lo, hi, hemi);
-        const step = Math.ceil(all.length / Math.max(2, Math.floor((w - m.l) / 60)));
+        // season labels on round years
+        const need = all.length / Math.max(2, Math.floor((w - m.l) / 60)), step = [1, 2, 5, 10, 20, 50].find((v) => v >= need) ?? 50;
         return (
           <svg width={w} height={h} role="img" aria-label={label}>
             <g class="grid">{ticks.map((tk) => <line x1={m.l} x2={w - m.r} y1={y(tk.dos)} y2={y(tk.dos)} />)}</g>
             {ticks.map((tk) => <text x={m.l - 5} y={y(tk.dos) + 4} text-anchor="end">{tk.label}</text>)}
             {rows.map((r) => ok(r.on) && ok(r.off) ? <rect x={x(r.season)} width={x.bandwidth()} y={y(r.on)} height={Math.max(1, y(r.off) - y(r.on))} rx={Math.min(2, x.bandwidth() / 2)}
               style={{ fill: seqColor(r.peak, edges) }} {...mark(t, r.tip, fmt.season(r.season))} /> : null)}
-            {all.filter((s, i) => i % step === 0).map((s) => <text x={(x(s) ?? 0) + x.bandwidth() / 2} y={h - 6} text-anchor="middle">{s}</text>)}
+            {all.filter((s) => s % step === 0).map((s) => <text x={(x(s) ?? 0) + x.bandwidth() / 2} y={h - 6} text-anchor="middle">{s}</text>)}
           </svg>
         );
       }}
@@ -779,7 +784,9 @@ export function AspectRose({ shares, label, size = 200 }: { shares: (number | nu
 
 // ---- elevation profile ------------------------------------------------------------------------------------------
 /** A run from top to bottom: elevation against distance, with the steepest stretch marked. */
-export function Profile({ pts, label, h = 150, color = "var(--accent)", yDomain }: { pts: { d: number; e: number }[]; label: string; h?: number; color?: string; yDomain?: [number, number] }) {
+export function Profile({ pts, label, h = 150, color = "var(--accent)", yDomain, dMax }: { pts: { d: number; e: number }[]; label: string; h?: number; color?: string; yDomain?: [number, number];
+  /** The length the x axis spans, in metres: given the same for two profiles side by side, both are drawn on one scale. */
+  dMax?: number }) {
   return (
     <Frame h={h} label={label}>
       {(w, t) => {
@@ -787,7 +794,7 @@ export function Profile({ pts, label, h = 150, color = "var(--accent)", yDomain 
         // drawn in the reader's units: heights in feet or metres; distance along the run in feet, or miles once the
         // run passes a mile, or metres and kilometres
         const us = units() === "us";
-        const dmaxM = max(pts, (p) => p.d) ?? 1;
+        const dmaxM = dMax ?? max(pts, (p) => p.d) ?? 1;
         const miles = us && dmaxM >= 1609.344;
         const dx = (d: number) => (us ? (miles ? d / 1609.344 : toU("elev", d)) : d);
         const dl = (v: number) => (us ? (miles ? `${+v.toFixed(2)} mi` : `${fmt.int(v)} ft`) : v >= 1000 ? `${(v / 1000).toFixed(1)} km` : `${v} m`);
@@ -909,7 +916,7 @@ export function RankedDots({ rows, label, vfmt = fmt.int, axisLabel, zero = true
   return (
     <Frame h={h} label={label}>
       {(w, t) => {
-        const nw = Math.min(nameW, w * 0.42);
+        const nw = Math.min(Math.max(nameW, (max(rows.map((r) => r.name.length)) ?? 0) * 6.6 + 2), w * 0.42);
         const m = { l: nw + 8, r: 64, t: 4, b: 24 };
         const vals = rows.flatMap((r) => [r.v, r.v2, r.lo, r.hi]).filter(ok) as number[];
         const lo = zero ? Math.min(0, min(vals) ?? 0) : (min(vals) ?? 0), hi = Math.max(max(vals) ?? 1, top ?? -Infinity);
@@ -941,22 +948,37 @@ export function RankedDots({ rows, label, vfmt = fmt.int, axisLabel, zero = true
 }
 
 // ---- lines over years -----------------------------------------------------------------------------------------------
-export type Series = { key: string; name: string; color: string; pts: { x: number; y: number | null }[]; width?: number; dash?: string };
-/** A few series over years (or any number line) on one axis, with a legend and a hover readout. */
+export type Series = { key: string; name: string; color: string; pts: { x: number; y: number | null }[]; width?: number; dash?: string; end?: string };
+/** A few series over years (or any number line) on one axis, with a legend and a hover readout. A series with `end`
+ *  is also named at its last point, where there is room; a series of a dozen points or fewer shows each point. */
 export function Lines({ series, label, h = 240, yfmt = fmt.int, xfmt = (v: number) => String(v), from0 = true, yLabel, gap }: { series: Series[]; label: string; h?: number; yfmt?: (n: number) => string; xfmt?: (n: number) => string; from0?: boolean; yLabel?: string; gap?: number }) {
   // with gap set, points further apart than gap on x are not joined (a missing year stays a break)
   if (gap != null) series = series.map((s) => { const pts: { x: number; y: number | null }[] = []; const sorted = [...s.pts].sort((a, b) => a.x - b.x); sorted.forEach((p, i) => { if (i && p.x - sorted[i - 1].x > gap) pts.push({ x: (p.x + sorted[i - 1].x) / 2, y: null }); pts.push(p); }); return { ...s, pts }; });
   const [hx, setHx] = useState<number | null>(null);
   const xs = series.flatMap((s) => s.pts.filter((p) => ok(p.y)).map((p) => p.x));
   const ys = series.flatMap((s) => s.pts.map((p) => p.y)).filter(ok) as number[];
+  const real = (s: Series) => s.pts.filter((p) => ok(p.y)) as { x: number; y: number }[];
   return (
     <>
       <Frame h={h} label={label}>
         {(w, t) => {
-          const m = { l: 48, r: 12, t: 24, b: 24 };
+          const named = w >= 560 ? series.filter((s) => s.end && real(s).length) : [];
+          const endW = named.length ? Math.min(190, (max(named.map((s) => s.end!.length)) ?? 0) * 6.6 + 14) : 0;
+          const m = { l: 48, r: 12 + endW, t: 24, b: 24 };
           const x = scaleLinear().domain(extent(xs) as [number, number]).range([m.l, w - m.r]);
-          const y = scaleLinear().domain([from0 ? Math.min(0, min(ys) ?? 0) : (min(ys) ?? 0), max(ys) ?? 1]).nice().range([h - m.b, m.t]);
+          const y = scaleLinear().domain([from0 ? Math.min(0, min(ys) ?? 0) : (min(ys) ?? 0), max(ys) ?? 1]).nice(4).range([h - m.b, m.t]);
           const all = [...new Set(xs)].sort((a, b) => a - b);
+          // a tick sits only on a value the axis has: each one when they are few (decades), whole numbers otherwise
+          const room = Math.max(2, Math.floor((w - m.l - m.r) / 90));
+          const every = Math.ceil(all.length / room);
+          const xt = all.length <= 12 ? all.filter((_, i) => (all.length - 1 - i) % every === 0) : x.ticks(room).filter((v) => Number.isInteger(v));
+          // names at the line ends. Those that end at the right edge are kept apart; when that would pull one away
+          // from its line, the legend alone names them
+          const xEnd = all[all.length - 1];
+          let ends = named.map((s) => { const p = real(s)[real(s).length - 1]; return { s, p, ly: y(p.y) }; }).sort((a, b) => a.ly - b.ly);
+          const edge = ends.filter((e) => e.p.x === xEnd);
+          for (let i = 1; i < edge.length; i++) if (edge[i].ly - edge[i - 1].ly < 14) edge[i].ly = edge[i - 1].ly + 14;
+          if (edge.some((e) => Math.abs(e.ly - y(e.p.y)) > 16)) ends = [];
           return (
             <svg width={w} height={h} role="img" aria-label={label}
               onMouseMove={(e) => {
@@ -965,20 +987,147 @@ export function Lines({ series, label, h = 240, yfmt = fmt.int, xfmt = (v: numbe
                 let best = all[0];
                 for (const a of all) if (Math.abs(a - v) < Math.abs(best - v)) best = a;
                 setHx(best);
-                t.at(e.clientX, e.clientY, <div><b>{xfmt(best)}</b>{series.map((s) => { const p = s.pts.find((q) => q.x === best); return p && ok(p.y) ? <div><span class="sw" style={{ background: s.color }} /> {s.name}: {yfmt(p.y)}</div> : null; })}</div>);
+                t.at(e.clientX, e.clientY, <div><b>{xfmt(best)}</b>{series.map((s) => { const p = s.pts.find((q) => q.x === best); return p && ok(p.y) ? <div><span class="sw" style={{ background: s.color }} /> <b>{yfmt(p.y)}</b> <span class="t">{s.name}</span></div> : null; })}</div>);
               }} onMouseLeave={() => { setHx(null); t.hide(); }}>
               <g class="grid">{y.ticks(4).map((v) => <line x1={m.l} x2={w - m.r} y1={y(v)} y2={y(v)} />)}</g>
               {y.ticks(4).map((v) => <text x={m.l - 6} y={y(v) + 4} text-anchor="end">{yfmt(v)}</text>)}
               {yLabel ? <text x={4} y={10} text-anchor="start">{yLabel}</text> : null}
-              {x.ticks(Math.max(2, Math.floor(w / 90))).map((v) => <text x={x(v)} y={h - 6} text-anchor="middle">{xfmt(v)}</text>)}
+              {xt.map((v) => <text x={x(v)} y={h - 6} text-anchor="middle">{xfmt(v)}</text>)}
+              {hx != null ? <line x1={x(hx)} x2={x(hx)} y1={m.t} y2={h - m.b} style={{ stroke: "var(--ink-4)" }} /> : null}
               {series.map((s) => <path d={line<{ x: number; y: number | null }>().defined((p) => ok(p.y)).x((p) => x(p.x)).y((p) => y(p.y as number))(s.pts) ?? ""}
-                style={{ fill: "none", stroke: s.color }} stroke-width={s.width ?? 2} stroke-dasharray={s.dash} />)}
-              {hx != null ? <line x1={x(hx)} x2={x(hx)} y1={m.t} y2={h - m.b} style={{ stroke: "var(--ink-3)" }} /> : null}
+                style={{ fill: "none", stroke: s.color }} stroke-width={s.width ?? 2} stroke-dasharray={s.dash} stroke-linejoin="round" stroke-linecap="round" />)}
+              {series.filter((s) => !s.dash && real(s).length <= 12).map((s) => real(s).map((p) => <circle cx={x(p.x)} cy={y(p.y)} r={3.5} style={{ fill: s.color, stroke: "var(--bg)" }} stroke-width={2} />))}
+              {ends.map((e) => <g>
+                <circle cx={x(e.p.x)} cy={y(e.p.y)} r={4} style={{ fill: e.s.color, stroke: "var(--bg)" }} stroke-width={2} />
+                {Math.abs(e.ly - y(e.p.y)) > 2 ? <line x1={x(e.p.x) + 5} x2={x(e.p.x) + 9} y1={y(e.p.y)} y2={e.ly} style={{ stroke: "var(--ink-4)" }} /> : null}
+                <text x={x(e.p.x) + 10} y={e.ly + 4} text-anchor="start" class="lbl">{e.s.end}</text>
+              </g>)}
+              {hx != null ? series.map((s) => { const p = s.pts.find((q) => q.x === hx); return p && ok(p.y) && !s.dash ? <circle cx={x(hx)} cy={y(p.y)} r={4} style={{ fill: s.color, stroke: "var(--bg)" }} stroke-width={2} /> : null; }) : null}
             </svg>
           );
         }}
       </Frame>
       {series.length > 1 ? <Legend items={series.map((s) => ({ color: s.color, label: s.name, kind: s.dash ? "dash" as const : "line" as const }))} /> : null}
+    </>
+  );
+}
+
+// ---- one value a year -----------------------------------------------------------------------------------------------
+/** One thin column a year on a year axis, for a value with no thread from one year to the next (the depth on one
+ *  date). One year can be picked out, and the median is ruled across. */
+export function YearBars({ rows, label, from, to, h = 132, vfmt = fmt.int, tfmt = fmt.int, pick, top }: { rows: { year: number; v: number | null }[]; label: string; from: number; to: number; h?: number; vfmt?: (n: number) => string; tfmt?: (n: number) => string; pick?: number; top?: number }) {
+  const real = rows.filter((r) => ok(r.v)) as { year: number; v: number }[];
+  const sorted = real.map((r) => r.v).sort((a, b) => a - b);
+  const med = sorted.length ? (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2 : null;
+  return (
+    <Frame h={h} label={label}>
+      {(w, t) => {
+        const m = { l: 34, r: w >= 420 ? 92 : 8, t: 18, b: 22 };
+        const x = scaleLinear().domain([from - 0.5, to + 0.5]).range([m.l, w - m.r]);
+        const y = scaleLinear().domain([0, Math.max(top ?? 0, max(real.map((r) => r.v)) ?? 1)]).nice(3).range([h - m.b, m.t]);
+        const slot = x(1) - x(0), bw = Math.max(1, Math.min(6, slot - 1));
+        const per = (to - from) / Math.max(2, Math.floor((w - m.l - m.r) / 52)), step = per > 20 ? 40 : per > 10 ? 20 : 10;
+        const yt = y.ticks(3);
+        const hit = real.find((r) => r.year === pick);
+        return (
+          <svg width={w} height={h} role="img" aria-label={label}>
+            <g class="grid">{yt.map((v) => <line x1={m.l} x2={w - m.r} y1={y(v)} y2={y(v)} />)}</g>
+            {yt.map((v) => <text x={m.l - 6} y={y(v) + 4} text-anchor="end">{tfmt(v)}</text>)}
+            {Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((v) => v % step === 0).map((v) => <text x={x(v)} y={h - 6} text-anchor="middle">{v}</text>)}
+            {real.map((r) => <g {...mark(t, <div><b>{r.year}</b><div>{vfmt(r.v)}</div></div>, `${r.year}: ${vfmt(r.v)}`)}>
+              <rect x={x(r.year) - slot / 2} y={m.t} width={slot} height={h - m.b - m.t} style={{ fill: "transparent" }} />
+              <rect x={x(r.year) - bw / 2} y={Math.min(y(r.v), y(0) - 1)} width={bw} height={Math.max(1, y(0) - y(r.v))} rx={Math.min(2, bw / 2)} style={{ fill: r.year === pick ? "var(--this)" : "var(--more-1)" }} />
+            </g>)}
+            {ok(med) ? <g><line x1={m.l} x2={w - m.r} y1={y(med)} y2={y(med)} style={{ stroke: "var(--median)" }} stroke-dasharray="5 4" />{w >= 420 ? <text x={w - m.r + 6} y={y(med) + 4} text-anchor="start" class="lbl">Median {vfmt(med)}</text> : null}</g> : null}
+            {hit ? <text x={Math.min(x(hit.year), w - m.r)} y={y(hit.v) - 5} text-anchor="end" class="strong">{hit.year}: {vfmt(hit.v)}</text> : null}
+          </svg>
+        );
+      }}
+    </Frame>
+  );
+}
+
+// ---- change by category, either side of zero -------------------------------------------------------------------------
+/** One bar a row, growing from a zero line to the left (less) or the right (more), its value at the tip. */
+export function ChangeBars({ rows, label, vfmt, rowH = 28, nameW = 44 }: { rows: { key: string; name: string; v: number; tip: ComponentChildren }[]; label: string; vfmt: (n: number) => string; rowH?: number; nameW?: number }) {
+  const h = rows.length * rowH + 8;
+  return (
+    <Frame h={h} label={label}>
+      {(w, t) => {
+        const m = { l: nameW + 52, r: 52, t: 4, b: 4 };
+        const lo = Math.min(0, min(rows.map((r) => r.v)) ?? 0), hi = Math.max(0, max(rows.map((r) => r.v)) ?? 0);
+        const x = scaleLinear().domain([lo, hi === lo ? lo + 1 : hi]).range([m.l, w - m.r]);
+        return (
+          <svg width={w} height={h} role="img" aria-label={label}>
+            {rows.map((r, i) => {
+              const cy = m.t + i * rowH + rowH / 2, x0 = x(0), x1 = x(r.v), bh = Math.min(16, rowH - 10);
+              const len = Math.max(1, Math.abs(x1 - x0)), rr = Math.min(4, len);
+              // square at the zero line, rounded at the value
+              const d = r.v >= 0
+                ? `M${x0},${cy - bh / 2}h${len - rr}a${rr},${rr} 0 0 1 ${rr},${rr}v${bh - 2 * rr}a${rr},${rr} 0 0 1 ${-rr},${rr}h${-(len - rr)}z`
+                : `M${x0},${cy - bh / 2}h${-(len - rr)}a${rr},${rr} 0 0 0 ${-rr},${rr}v${bh - 2 * rr}a${rr},${rr} 0 0 0 ${rr},${rr}h${len - rr}z`;
+              return <g {...mark(t, r.tip, `${r.name} ${vfmt(r.v)}`)}>
+                <rect x={0} y={cy - rowH / 2} width={w} height={rowH} style={{ fill: "transparent" }} />
+                <text x={0} y={cy + 4} class="lbl">{r.name}</text>
+                <path d={d} style={{ fill: r.v >= 0 ? "var(--more-2)" : "var(--less-2)" }} />
+                <text x={r.v >= 0 ? x1 + 6 : x1 - 6} y={cy + 4} text-anchor={r.v >= 0 ? "start" : "end"} class="strong">{vfmt(r.v)}</text>
+              </g>;
+            })}
+            <line x1={x(0)} x2={x(0)} y1={m.t} y2={h - m.b} style={{ stroke: "var(--ink-3)" }} />
+          </svg>
+        );
+      }}
+    </Frame>
+  );
+}
+
+// ---- one season against the range of the others -------------------------------------------------------------------
+export type BandRow = { x: number; lo: number; hi: number; p10: number; p90: number; mid: number };
+/** This season's line over the range every other season covered at the same point of the year. */
+export function SeasonBand({ band, now, label, h = 280, yfmt, yLabel, ticks, tip, nowLabel }: { band: BandRow[]; now: { x: number; v: number }[]; label: string; h?: number; yfmt: (n: number) => string; yLabel: string; ticks: { x: number; label: string }[]; tip: (x: number) => ComponentChildren; nowLabel: string }) {
+  const [hx, setHx] = useState<number | null>(null);
+  return (
+    <>
+      <Frame h={h} label={label}>
+        {(w, t) => {
+          const m = { l: 44, r: 12, t: 22, b: 26 };
+          const x = scaleLinear().domain(extent(band.map((r) => r.x)) as [number, number]).range([m.l, w - m.r]);
+          const y = scaleLinear().domain([0, max(band.map((r) => r.hi)) ?? 1]).nice().range([h - m.b, m.t]);
+          const fill = (lo: "lo" | "p10", hi: "hi" | "p90") => area<BandRow>().x((r) => x(r.x)).y0((r) => y(r[lo])).y1((r) => y(r[hi])).curve(curveMonotoneX)(band) ?? "";
+          const end = now[now.length - 1];
+          const at = hx != null ? now.find((r) => r.x === hx) : null;
+          return (
+            <svg width={w} height={h} role="img" aria-label={label}
+              onMouseMove={(e) => {
+                const b = (e.currentTarget as SVGElement).getBoundingClientRect();
+                const v = x.invert(e.clientX - b.left);
+                let best = band[0].x;
+                for (const r of band) if (Math.abs(r.x - v) < Math.abs(best - v)) best = r.x;
+                setHx(best);
+                t.at(e.clientX, e.clientY, tip(best));
+              }} onMouseLeave={() => { setHx(null); t.hide(); }}>
+              <g class="grid">{y.ticks(4).map((v) => <line x1={m.l} x2={w - m.r} y1={y(v)} y2={y(v)} />)}</g>
+              {y.ticks(4).map((v) => <text x={m.l - 6} y={y(v) + 4} text-anchor="end">{yfmt(v)}</text>)}
+              <text x={4} y={10} text-anchor="start">{yLabel}</text>
+              {ticks.map((tk) => <text x={x(tk.x)} y={h - 8} text-anchor="middle">{tk.label}</text>)}
+              <path d={fill("lo", "hi")} style={{ fill: "var(--band-1)" }} />
+              <path d={fill("p10", "p90")} style={{ fill: "var(--band-2)" }} />
+              <path d={line<BandRow>().x((r) => x(r.x)).y((r) => y(r.mid)).curve(curveMonotoneX)(band) ?? ""} style={{ fill: "none", stroke: "var(--median)" }} stroke-width={1.4} stroke-dasharray="5 4" />
+              {hx != null ? <line x1={x(hx)} x2={x(hx)} y1={m.t} y2={h - m.b} style={{ stroke: "var(--ink-4)" }} /> : null}
+              <path d={line<{ x: number; v: number }>().x((r) => x(r.x)).y((r) => y(r.v))(now) ?? ""} style={{ fill: "none", stroke: "var(--this)" }} stroke-width={3} stroke-linejoin="round" stroke-linecap="round" />
+              {end ? <circle cx={x(end.x)} cy={y(end.v)} r={4.5} style={{ fill: "var(--this)", stroke: "var(--bg)" }} stroke-width={2} /> : null}
+              {end ? <text x={x(end.x) > w - 70 ? x(end.x) - 9 : x(end.x) + 9} y={y(end.v) + ((band.find((r) => r.x === end.x)?.mid ?? 0) > end.v ? 18 : -10)} text-anchor={x(end.x) > w - 70 ? "end" : "start"} class="strong">{nowLabel}</text> : null}
+              {at ? <circle cx={x(at.x)} cy={y(at.v)} r={4} style={{ fill: "var(--this)", stroke: "var(--bg)" }} stroke-width={2} /> : null}
+            </svg>
+          );
+        }}
+      </Frame>
+      <Legend items={[
+        { color: "var(--this)", label: nowLabel, kind: "line" },
+        { color: "var(--median)", label: "Normal (1991-2020)", kind: "dash" },
+        { color: "var(--band-2)", label: "8 in 10 seasons" },
+        { color: "var(--band-1)", label: "Every season since 1966" },
+      ]} />
     </>
   );
 }
@@ -1026,7 +1175,16 @@ export function Scatter({ pts, label, h = 300, xLabel, yLabel, xfmt = fmt.int, y
 
 // ---- stacked share bar ----------------------------------------------------------------------------------------------
 /** One bar split into parts (run km by difficulty, the lift mix), each part labelled when it fits. */
+/** White or near-black, whichever reads on a fill given as a CSS colour or a var(--token). */
+function inkOn(color: string): string {
+  const v = color.startsWith("var(") ? cssVar(color.slice(4, -1)) : color;
+  const h = /^#([0-9a-f]{6})$/i.exec(v)?.[1];
+  if (!h) return "var(--ink)";
+  const [r, g, b] = [0, 2, 4].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.3 ? "#fff" : "#0c1a2c";
+}
 export function ShareBar({ parts, label, h = 34, unit = "" }: { parts: { name: string; v: number; color: string; pattern?: boolean }[]; label: string; h?: number; unit?: string }) {
+  useThemeTick();
   const total = parts.reduce((s, p) => s + (p.v || 0), 0) || 1;
   return (
     <Frame h={h + 4} label={label}>
@@ -1038,7 +1196,7 @@ export function ShareBar({ parts, label, h = 34, unit = "" }: { parts: { name: s
               const pw = (p.v / total) * w;
               const g = <g {...mark(t, <div><b>{p.name}</b><div>{fmt.dec(p.v, p.v < 10 ? 1 : 0)}{unit}, {fmt.pct(p.v / total)}</div></div>, `${p.name} ${fmt.pct(p.v / total)}`)}>
                 <rect x={x0} y={0} width={Math.max(0, pw - 1.5)} height={h} rx={2} style={{ fill: p.color, stroke: "var(--black-line)", strokeOpacity: p.color === "var(--black)" ? 0.6 : 0 }} />
-                {pw > 44 ? <text x={x0 + 6} y={h / 2 + 4} style={{ fill: p.color === "var(--black)" || p.color === "var(--blue)" || p.color === "var(--red)" || p.color === "var(--green)" ? "#fff" : "var(--ink)", fontSize: "12px", pointerEvents: "none" }}>{fmt.pct(p.v / total)}</text> : null}
+                {pw > 44 ? <text x={x0 + 6} y={h / 2 + 4} style={{ fill: inkOn(p.color), fontSize: "12px", pointerEvents: "none" }}>{fmt.pct(p.v / total)}</text> : null}
               </g>;
               x0 += pw;
               return g;

@@ -2,7 +2,7 @@
 // filter and chart answers at once. Each chart carries a finding worked out from the filtered rows.
 import { useMemo, useState } from "preact/hooks";
 import { useQuery, type Row } from "../api";
-import { DotMap, Scatter, RangeBars, RankedDots, ShareBar, HBars, Lines, Legend, Ramp, pctileColor, seqColor, PCTILE_STEPS, type Dot } from "../charts";
+import { ChangeBars, DotMap, Scatter, RangeBars, RankedDots, ShareBar, HBars, Lines, Legend, Ramp, pctileColor, seqColor, PCTILE_STEPS, type Dot } from "../charts";
 import { fmt, ok, dosLabel, ordinal, days, pctText, th, thn, num, toU, unit } from "../format";
 import { href, setParams } from "../route";
 import { Chapter, Load, Sources, Seg } from "../ui";
@@ -124,7 +124,7 @@ function MapBlock({ rows, params }: { rows: Row[]; params: Record<string, string
         : <>The median area in {st[0].g} has {M.label.toLowerCase()} of {M.fmt(st[0].m!)}, against {M.fmt(st[st.length - 1].m!)} in {st[st.length - 1].g} (n = {st[0].n} and {st[st.length - 1].n}).{metric === "season" ? " Natural snow only: most eastern and Midwest areas make snow, so their ski seasons run far longer than this." : ""}</>}</Finding> : null}
       <div style={{ marginBottom: "10px" }}><Seg label="Colour by" value={metric} options={Object.entries(METRICS).map(([k, m]) => [k, m.label] as [string, string])} onChange={(v) => setParams({ metric: v === "season" ? null : v }, true)} /></div>
       <DotMap dots={dots} view="us" label={`Map of US ski areas coloured by ${M.label.toLowerCase()}`} onPick={(id) => { location.hash = href(["area", id]); }} />
-      <Ramp steps={typeof M.steps === "function" ? M.steps() : M.steps} title={`${M.label}:`} />
+      {(() => { const steps = typeof M.steps === "function" ? M.steps() : M.steps; return <Ramp steps={steps} title={`${M.label}:`} lo={steps[0][1]} hi={steps[steps.length - 1][1]} />; })()}
       <p class="tiny">Natural snow days: the days a typical winter holds {th("depth", 30)} of natural snow (the median over complete 1991-2020 winters; {th("water", 100)} of snow water at snow pillows and the University of Arizona model). Natural snow only. Most eastern and Midwest areas make snow, so their ski seasons run far longer than this. This season: where today's snow sits among the area's own past winters on this date. Steep share: run length rated black diamond or harder, including off-piste.</p>
     </Chapter>
   );
@@ -214,11 +214,10 @@ function Lost({ rows }: { rows: Row[] }) {
         </div>
         <div>
           <h4>Base elevation, lost against living</h4>
-          <RankedDots label="Median base of lost and operating areas by region" zero={false} vfmt={(v) => fmt.int(v)} axisLabel={unit("elev")} nameW={200}
-            rows={byRegion.filter((x) => x.nLost >= MIN_N && x.nLive >= MIN_N).map((x) => ({ key: x.g, name: `${x.g} (${x.n})`, v: toU("elev", x.liveBase), v2: toU("elev", x.lostBase), color: "var(--accent-2)", color2: "var(--less-2)",
-              text: ok(x.lostBase) && ok(x.liveBase) ? fmt.elevSigned((x.lostBase as number) - (x.liveBase as number)) : undefined,
-              tip: <div><b>{x.g}</b><div>Operating: median base {fmt.elev(x.liveBase)} (n = {x.nLive})</div><div>Lost: median base {fmt.elev(x.lostBase)} (n = {x.nLost})</div></div> }))} />
-          <Legend items={[{ color: "var(--accent-2)", label: "Operating", kind: "dot" }, { color: "var(--less-2)", label: "Lost", kind: "dot" }]} />
+          <p class="small" style={{ margin: "2px 0 8px" }}>How much lower or higher the median lost area's base sat than the median operating area's, by region.</p>
+          <ChangeBars label="Median base of lost areas against operating areas, by region" nameW={150} vfmt={(v) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${fmt.int(Math.abs(v))} ${unit("elev")}`}
+            rows={byRegion.filter((x) => x.nLost >= MIN_N && x.nLive >= MIN_N && ok(x.lostBase) && ok(x.liveBase)).map((x) => ({ key: x.g, name: `${x.g} (${x.n})`, v: toU("elev", (x.lostBase as number) - (x.liveBase as number)),
+              tip: <div><b>{x.g}</b><div><b>{fmt.elev(x.lostBase)}</b> <span class="t">lost, median base (n = {x.nLost})</span></div><div><b>{fmt.elev(x.liveBase)}</b> <span class="t">operating, median base (n = {x.nLive})</span></div></div> }))} />
           <p class="tiny">Lost areas' heights come from a terrain model around their mapped point, so they are rough. Many closed for business reasons, not snow.</p>
         </div>
       </div>

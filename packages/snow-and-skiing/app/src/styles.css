@@ -166,6 +166,9 @@ b, strong { font-weight: 600; }
 .legend i { display: inline-block; width: 16px; height: 10px; border-radius: 2px; }
 .legend i.line { height: 3px; border-radius: 2px; }
 .legend i.dot { width: 10px; border-radius: 5px; }
+details.more { margin-top: 22px; border-top: 1px solid var(--hair); padding-top: 10px; }
+details.more > summary { font-family: var(--cond); font-size: 14px; color: var(--accent-ink); cursor: pointer; width: fit-content; }
+details.more > summary:hover { text-decoration: underline; }
 .ramp { display: flex; align-items: center; gap: 8px; font-family: var(--cond); font-size: 12.5px; color: var(--ink-3); margin-top: 8px; flex-wrap: wrap; }
 .ramp .bar { display: flex; height: 10px; border-radius: 2px; overflow: hidden; }
 .ramp .bar i { width: 22px; }

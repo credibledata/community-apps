@@ -138,8 +138,9 @@ function Runs({ a }: { a: Row }) {
   if (runs.status === "ok" && !picks.length) return null;
   const lo = Math.min(...picks.flatMap((p) => (byRun.get(String(p.r.run_id)) ?? []).map((x) => x.e)));
   const hi = Math.max(...picks.flatMap((p) => (byRun.get(String(p.r.run_id)) ?? []).map((x) => x.e)));
+  const far = Math.max(...picks.flatMap((p) => (byRun.get(String(p.r.run_id)) ?? []).map((x) => x.d)));
   return (
-    <Chapter kicker={picks.length > 1 ? "Two runs" : "One run"} title={picks.length > 1 ? "The biggest drop, and the steepest run" : picks[0]?.title ?? "Notable runs"} dek={picks.length > 1 ? "Each run's profile from top to bottom, from the map's lines and a terrain model, on one elevation scale." : "The run's profile from top to bottom, from the map's lines and a terrain model."}>
+    <Chapter kicker={picks.length > 1 ? "Two runs" : "One run"} title={picks.length > 1 ? "The biggest drop, and the steepest run" : picks[0]?.title ?? "Notable runs"} dek={picks.length > 1 ? "Each run's profile from top to bottom, from the map's lines and a terrain model. Both are drawn on one scale, so the steeper line is the steeper run." : "The run's profile from top to bottom, from the map's lines and a terrain model."}>
       <Load q={runs} h={200} soon="">
         {() => (
           <div class="split even">
@@ -151,7 +152,7 @@ function Runs({ a }: { a: Row }) {
                   <h4>{title}</h4>
                   <h3 style={{ marginTop: "4px" }}>{r.name || "Unnamed run"} <span class="diff small"><i class={shape(r.convention, r.difficulty ?? "")} style={{ background: l.colour }} />{l.name}</span></h3>
                   <p class="small" style={{ margin: "4px 0 8px" }}>{fmt.dist(r.length_m / 1000)} long, drops {fmt.elev(r.descent_m)}, average pitch {fmt.deg(r.avg_pitch_deg)} ({fmt.int(r.avg_pitch_pct)}%){ok(r.max_pitch_pct) ? `, steepest stretch ${fmt.int(r.max_pitch_pct)}%` : ""}.</p>
-                  {pts.length > 2 ? <Profile pts={pts} label={`Profile of ${r.name || "the run"}`} color={l.colour === "var(--black)" ? "var(--ink-2)" : l.colour} yDomain={[lo, hi]} /> : <p class="empty">No profile for this run.</p>}
+                  {pts.length > 2 ? <Profile pts={pts} label={`Profile of ${r.name || "the run"}`} color={l.colour === "var(--black)" ? "var(--ink-2)" : l.colour} yDomain={[lo, hi]} dMax={picks.length > 1 ? far : undefined} /> : <p class="empty">No profile for this run.</p>}
                 </div>
               );
             })}

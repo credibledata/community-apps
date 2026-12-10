@@ -1,7 +1,7 @@
 // Records: storms of record (biggest 24 h and 3-day snowfalls, deepest snowpacks, against a human silhouette); this
 // day in history at the long-record stations; white Christmas odds.
 import { useQuery, type Row } from "../api";
-import { Lines, RankedDots } from "../charts";
+import { RankedDots, YearBars } from "../charts";
 import { fmt, ok, todayDos, th, num, toU, unit, units, today } from "../format";
 import { netName } from "../ski";
 import { countryName } from "./mountains";
@@ -10,16 +10,16 @@ import { Chapter, Load, Sources } from "../ui";
 /** A stack of snow beside a person 1.8 m (6 ft) tall: the depth reads at human scale. */
 const personTall = () => (units() === "us" ? "6 ft" : "1.8 m");
 function Silhouette({ cm, label }: { cm: number; label: string }) {
-  const H = 220, T = 18, scale = H / Math.max(cm, 200);
-  const person = 180 * scale;
-  const snow = cm * scale;
+  const H = 200, T = 20, scale = H / Math.max(cm, 200), ground = H + T;
+  const person = 180 * scale, snow = cm * scale, r = Math.min(4, snow / 2);
   return (
-    <svg width={120} height={H + 20 + T} role="img" aria-label={`${label}: ${fmt.depth(cm)} of snow beside a person ${personTall()} tall`}>
-      <rect x={4} y={H - snow + 10 + T} width={58} height={snow} rx={3} style={{ fill: "var(--more-1)" }} />
-      <text x={33} y={H - snow + 4 + T} text-anchor="middle" style={{ fontFamily: "var(--cond)", fontSize: "12px", fill: "var(--ink)" }}>{fmt.depth(cm)}</text>
-      <g transform={`translate(88, ${H + 10 + T - person}) scale(${person / 180})`} style={{ fill: "var(--ink-2)" }}>
+    <svg width={132} height={ground + 2} style={{ flex: "none", display: "block" }} role="img" aria-label={`${label}: ${fmt.depth(cm)} of snow beside a person ${personTall()} tall`}>
+      <path d={`M6,${ground}v${-(snow - r)}a${r},${r} 0 0 1 ${r},${-r}h${56 - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${snow - r}z`} style={{ fill: "var(--more-1)" }} />
+      <text x={34} y={ground - snow - 6} text-anchor="middle" style={{ fontFamily: "var(--cond)", fontSize: "13px", fontWeight: 600, fill: "var(--ink)" }}>{fmt.depth(cm)}</text>
+      <g transform={`translate(96, ${ground - person}) scale(${person / 180})`} style={{ fill: "var(--ink-3)" }}>
         <circle cx={0} cy={12} r={11} /><rect x={-13} y={26} width={26} height={70} rx={10} /><rect x={-12} y={90} width={10} height={90} rx={5} /><rect x={2} y={90} width={10} height={90} rx={5} />
       </g>
+      <line x1={0} x2={132} y1={ground + 0.5} y2={ground + 0.5} style={{ stroke: "var(--rule)" }} />
     </svg>
   );
 }
@@ -45,7 +45,7 @@ export function RecordsPage({ params: _ }: { params: Record<string, string> }) {
               const top = list.find((r) => r.confirmed !== false);
               return <div>
                 <h4>{title}</h4>
-                {top ? <div style={{ display: "flex", gap: "12px", alignItems: "flex-end", margin: "10px 0" }}><Silhouette cm={top.value_cm} label={title} /><p class="small"><b>{fmt.depth(top.value_cm)}</b> at {top.name}, {countryName(top.country)}, {k === "3day" && top.end_date ? `${fmt.day(top.date)} to ${fmt.dayYear(top.end_date)}` : fmt.dayYear(top.date)}</p></div> : null}
+                {top ? <div style={{ margin: "12px 0 14px" }}><Silhouette cm={top.value_cm} label={title} /><p class="small" style={{ margin: "8px 0 0" }}><b>{fmt.depth(top.value_cm)}</b> at {top.name}, {countryName(top.country)}, {k === "3day" && top.end_date ? `${fmt.day(top.date)} to ${fmt.dayYear(top.end_date)}` : fmt.dayYear(top.date)}</p></div> : null}
                 <RankedDots label={title} vfmt={(v) => `${num("depth", v)} ${unit("depth")}`} nameW={150} rows={list.map((r: Row) => ({ key: `${r.station_id}-${r.date}`, name: r.confirmed === false ? `${r.name} (unconfirmed)` : r.name, v: toU("depth", r.value_cm), color: r.confirmed === false ? "var(--ghost)" : "var(--more-2)",
                   tip: <div><b>{r.name}</b><div>{fmt.depth(r.value_cm)} on {fmt.dayYear(r.date)}</div>{r.confirmed === false ? <div>Reported, unconfirmed: no station within {th("dist", 30)} recorded even half of it that day or the next.</div> : null}<div class="t">{netName(r.source)}, {fmt.elev(r.elev_m)}, {countryName(r.country)}</div></div> }))} />
               </div>;
@@ -54,21 +54,24 @@ export function RecordsPage({ params: _ }: { params: Record<string, string> }) {
         </Load>
       </Chapter>
 
-      <Chapter kicker="This day in history" title={`${fmt.day(today())}, every year`} dek="Snow on the ground on today's date at the long-record stations, every year they measured it.">
+      <Chapter kicker="This day in history" title={`${fmt.day(today())}, every year`} dek="Snow on the ground on today's date at four long-record stations, every year they measured it. Each column is a year.">
         <Load q={day} h={260} soon="Today's date in every year at the long-record stations.">
           {(rows) => {
             const by = new Map<string, Row[]>();
             for (const r of rows) { if (!by.has(r.name)) by.set(r.name, []); by.get(r.name)!.push(r); }
             const pick = [...by.entries()].filter(([, v]) => v.length >= 40).sort((a, b) => b[1].length - a[1].length).slice(0, 4).map(([k]) => k);
-            const palette = ["var(--accent-2)", "var(--less-2)", "var(--green)", "var(--red)"];
-            return <>
-              <Lines label="Snow depth on today's date by year" yLabel={unit("depth")} yfmt={(v) => num("depth", v)} gap={1} series={pick.map((n, i) => ({ key: n, name: n, color: palette[i], width: 1.6, pts: by.get(n)!.map((r) => ({ x: Number(r.year), y: toU("depth", r.depth_cm) })) }))} />
-              <div class="cols-3" style={{ marginTop: "16px" }}>{pick.slice(0, 3).map((n) => {
-                const v = by.get(n)!, now = v.find((r) => Number(r.year) === today().getUTCFullYear()), deep = [...v].sort((a, b) => b.depth_cm - a.depth_cm)[0];
-                const bare = v.filter((r) => r.depth_cm < 1).length;
-                return <p class="small"><b>{n}</b>: {now ? `${fmt.depth(now.depth_cm)} this year. ` : ""}Deepest on this date {fmt.depth(deep.depth_cm)} in {deep.year}; bare in {bare} of {v.length} years.</p>;
-              })}</div>
-            </>;
+            const yr = today().getUTCFullYear(), from = Math.min(...pick.flatMap((n) => by.get(n)!.map((r) => Number(r.year))));
+            // one panel a station, on one year axis: a single date's depth has no thread from year to year, so each
+            // year is a column, and each station keeps its own scale
+            return <div class="split even" style={{ gap: "28px 40px" }}>{pick.map((n) => {
+              const v = by.get(n)!, now = v.find((r) => Number(r.year) === yr), deep = [...v].sort((a, b) => b.depth_cm - a.depth_cm)[0];
+              const bare = v.filter((r) => r.depth_cm < 1).length;
+              return <div>
+                <h4>{n}</h4>
+                <p class="small" style={{ margin: "2px 0 6px" }}>{now ? `${fmt.depth(now.depth_cm)} this year. ` : ""}Deepest on this date {fmt.depth(deep.depth_cm)} in {deep.year}; bare in {bare} of {v.length} years.</p>
+                <YearBars label={`Snow depth on today's date at ${n}, by year`} from={from} to={yr} pick={yr} vfmt={(x) => `${num("depth", x)} ${unit("depth")}`} rows={v.map((r) => ({ year: Number(r.year), v: toU("depth", r.depth_cm) }))} />
+              </div>;
+            })}</div>;
           }}
         </Load>
       </Chapter>

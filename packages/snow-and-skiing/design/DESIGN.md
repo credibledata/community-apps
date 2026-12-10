@@ -106,8 +106,9 @@ blue/red/black; Japan green/red/black) with the normalised name beside it.
    "How high do you need to go?": today's snow against elevation per region with the snow line; the hero
    long-record stations (Weissfluhjoch, Säntis, Sonnblick, Kutchan for Niseko, Hakuba, Col de Porte area, Alta,
    Tahoe) as fan charts.
-5. **Sixty winters** (the climate story). The heat strip of Northern Hemisphere snow cover for every week since
-   1966 with this winter on top (toggle Eurasia / North America); "seasons end earlier": melt-out and snow-on
+5. **Sixty winters** (the climate story). Northern Hemisphere snow cover: the change in each month between the
+   first and the last twenty seasons, then this winter week by week against every season's range, with the heat
+   strip of every week since 1966 behind a link (toggle Eurasia / North America); "seasons end earlier": melt-out and snow-on
    trends per site (arrows map plus snow stripes); "the snow line climbs": the elevation where a season reaches 100
    days of 30 cm, by decade (Swiss stations; ERA5-Land only in gate regions where its own snow passed the check); a century of April 1 (snow courses); rain or
    snow by elevation band over decades; where ski areas died and at what height (lost against living);
