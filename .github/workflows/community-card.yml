@@ -114,9 +114,18 @@ jobs:
           echo "$out"
           url=$(echo "$out" | sed -n 's/^Listed: //p' | tail -1)
           [ -n "$url" ] || exit 0
-          # The site's own build runs on the pull request; a listing it cannot build never reaches main.
-          sleep 20
-          gh pr checks "$url" -R credibledata/community --watch --fail-fast --interval 20
+          # The site's own build runs on the pull request; a listing it cannot build never reaches main. The token
+          # cannot read checks, but it reads the pull request, which GitHub calls `clean` once every check passes.
+          state=""
+          for _ in $(seq 1 40); do
+            sleep 15
+            state=$(gh api "repos/credibledata/community/pulls/${url##*/}" -q .mergeable_state)
+            [ "$state" = clean ] && break
+          done
+          if [ "$state" != clean ]; then
+            echo "::error::$url is '$state' after 10 minutes, not clean: its check failed or is still running"
+            exit 1
+          fi
           gh pr merge "$url" -R credibledata/community --squash --delete-branch
           python3 -c 'import json, sys; p, u = sys.argv[1:]; r = json.load(open(p)); r["listing_merged"] = u; json.dump(r, open(p, "w"))' "$RUNNER_TEMP/result.json" "$url"
 

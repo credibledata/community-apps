@@ -113,7 +113,12 @@ def live_message(package: Path, app_pr: str, result: dict) -> dict:
 
 
 def post(message: dict) -> int:
-    hook = os.environ.get("SLACK_WEBHOOK_URL", "")
+    # A pasted secret can carry a newline, spaces or quotes around the address.
+    hook = os.environ.get("SLACK_WEBHOOK_URL", "").strip().strip("'\"").strip()
+    if hook and not hook.startswith("https://hooks.slack.com/"):
+        print("SLACK_WEBHOOK_URL is set but is not a Slack incoming webhook (it should start "
+              "https://hooks.slack.com/), so nothing was posted. Set it again with the webhook's address.")
+        return 1
     if not hook:
         print("SLACK_WEBHOOK_URL is not set, so nothing was posted. The message:")
         print(json.dumps(message, indent=1))
