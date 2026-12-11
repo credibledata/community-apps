@@ -2,8 +2,11 @@
 // Check that a data app's charts act when a reader uses them, the way a reader would: on every view in the app's
 // nav, every chart has something to click and a tooltip on hover; clicking a mark changes the address and redraws
 // the other cards (or opens a page), and clicking it again clears it; every scope control redraws cards; a link to an
-// entity opens its page; and the page follows the reader's light or dark mode. Works on apps built from the community
-// template and from Publisher's data app kit.
+// entity opens its page; and the page follows the reader's light or dark mode. On a card built on the frame that
+// explains itself to a stranger (reference/reader.md), it also checks what a reader who does not read charts for a
+// living needs: a "Read it like this" line under every chart, a tooltip that is a sentence, a meaning for every
+// statistics word the card uses, and an info mark that opens on how to read it. Works on apps built from the
+// community template and from Publisher's data app kit.
 //
 //   node check_interactions.mjs <package>/<path under public/ | http(s)://...> [--viewport 1280x900] [--views a,b]
 //
@@ -36,6 +39,18 @@ const [width, height] = viewport.split('x').map(Number)
 const CARDS = 'article.card, article.block'
 const MARKS = 'svg [role="button"]'
 const TIP = '[role="status"].tip, .fx-tip'
+// Words from statistics that a stranger cannot be assumed to know: a card that uses one gives its meaning in `terms`.
+// Each is the word, how a card's front uses it, and, where a term may name it more loosely ("Points"), how.
+// The subject's own words (a seed, a bye, a watershed) are not listed here: the cold read finds those.
+const STATS = [
+  ['percentage points', /\bpercentage[- ]points?\b|\d\s?pts\b|\d\s?pp\b/i, /\bpoints?\b|\bpts\b/i], ['median', /\bmedians?\b/i],
+  ['percentile', /\b(percentile|quartile|decile)s?\b/i], ['per capita', /\bper capita\b/i], ['index', /\bindex(ed)?\b/i],
+  ['distribution', /\bdistributions?\b/i], ['simulation', /\bsimulat(ed|ions?)\b/i], ['adjusted', /\badjusted\b/i],
+  ['rolling average', /\b(rolling|moving|trailing) (average|mean|sum)\b/i], ['year over year', /\byear[- ]over[- ]year\b|\bYoY\b/],
+  ['cumulative', /\bcumulative\b/i], ['correlation', /\bcorrelat(ion|ed|es)\b/i], ['normalized', /\bnormali[sz]ed\b/i],
+  ['basis points', /\bbasis points?\b|\d\s?bps\b/i], ['log scale', /\blog(arithmic)? scale\b/i],
+  ['standard deviation', /\bstandard deviations?\b|\bz-scores?\b/i], ['margin of error', /\bconfidence interval\b|\bmargin of error\b/i],
+].map(([word, used, given = used]) => [word, used.source, used.flags, given.source, given.flags])
 const findings = []
 const notes = []
 const errors = []
@@ -110,11 +125,42 @@ async function checkView(page, view) {
   // A view with scope controls is one a reader filters: there, a chart that takes no click or drag is a finding.
   const filterable = (await page.locator('select:visible').count()) > 0
   let clickable = 0
+  let older = 0
   for (let i = 0; i < cardNames.length; i++) {
     const card = () => page.locator(CARDS).nth(i)
+    // What the card gives a stranger: its reading line, and each statistics word its front uses without a meaning.
+    const reader = await card().evaluate((c, stats) => {
+      const read = c.querySelector(':scope > .card__read')
+      if (!read) return null
+      // Each piece of text on its own: a chart's labels are separate nodes, and run together they hide a word's end.
+      const front = []
+      const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest('.card__back') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+      while (walk.nextNode()) front.push(walk.currentNode.nodeValue)
+      const given = (c.__spec?.terms || []).map((t) => String(Array.isArray(t) ? t[0] : t))
+      const bare = stats.filter(([, src, flags, gsrc, gflags]) => front.some((t) => new RegExp(src, flags).test(t)) && !given.some((g) => new RegExp(gsrc, gflags).test(g))).map(([word]) => word)
+      return { read: read.textContent.trim(), bare }
+    }, STATS)
+    if (!reader) older++
+    else for (const word of reader.bare) find(label, cardNames[i], `uses "${word}" and gives no meaning for it (the card's terms)`)
     // A chart, not a sparkline or an icon: an svg drawing more than a handful of shapes.
     const charted = await card().evaluate((c) => [...c.querySelectorAll('svg')].some((s) => s.querySelectorAll('rect, circle, path, line').length > 8 && s.getBoundingClientRect().height > 80))
     if (!charted) continue
+    if (reader && !reader.read) find(label, cardNames[i], 'a chart with no "Read it like this" line (the card\'s read)')
+    if (reader) {
+      // The info mark opens on how to read the card, and closes again.
+      const info = card().locator('.card__info')
+      await info.click()
+      await page.waitForTimeout(500)
+      const back = await card().evaluate((c) => {
+        const b = c.querySelector('.card__back')
+        return !b || b.hidden ? null : { parts: [...b.querySelectorAll('.back__part h4')].map((n) => n.textContent), meant: b.querySelectorAll('.back__terms dt').length, named: (c.__spec?.terms || []).length }
+      })
+      if (!back) find(label, cardNames[i], 'the info mark does not open the card\'s explanation')
+      else if (back.parts[0] !== 'How to read it') find(label, cardNames[i], `the explanation opens on "${back.parts[0] || 'nothing'}", not on how to read the chart (the card's read or sub)`)
+      if (back && back.meant < back.named) find(label, cardNames[i], `${back.named - back.meant} of its terms have no meaning in TERMS (scope.js)`)
+      if (back) await info.click()
+      await page.waitForTimeout(400)
+    }
     await card().scrollIntoViewIfNeeded()
     const n = await card().locator(MARKS).count()
     const brush = card().locator('svg .overlay').first()
@@ -148,6 +194,7 @@ async function checkView(page, view) {
       tip = await tipShown()
     }
     if (!tip) find(label, cardNames[i], 'no tooltip on hover')
+    else if (reader && !(await page.locator('.fx-tip--said').count())) find(label, cardNames[i], 'the tooltip lists values and is not a sentence (the card\'s say)')
     await page.mouse.move(0, 0)
 
     const before = await signatures(page)
@@ -216,6 +263,7 @@ async function checkView(page, view) {
     }
   }
   if (!clickable) notes.push(`${label}: no chart takes a click or a drag`)
+  if (older) notes.push(`${label}: ${older} card(s) on a frame from before "Read it like this": the reader's checks were skipped (a revisit brings the frame)`)
 
   // Every scope control outside the cards redraws some card.
   const controls = await page.locator('select:visible').evaluateAll((els, sel) => els.map((e, k) => (e.closest(sel) ? -1 : k)).filter((k) => k >= 0), CARDS)
@@ -234,8 +282,8 @@ async function checkView(page, view) {
     await open(page, view)
   }
 
-  // A link to an entity opens its page, with cards that load.
-  const href = await page.evaluate((sel) => document.querySelector(`${sel.split(', ').map((s) => `${s} a[href^="#/"]`).join(', ')}`)?.getAttribute('href') || null, CARDS)
+  // A link to an entity opens its page, with cards that load. A link on a card's back (to About the data) is not one.
+  const href = await page.evaluate((sel) => document.querySelector(`${sel.split(', ').map((s) => `${s} a[href^="#/"]:not(.card__back a)`).join(', ')}`)?.getAttribute('href') || null, CARDS)
   if (href) {
     await page.locator(`a[href="${attr(href)}"]`).first().click()
     await page.waitForTimeout(300)

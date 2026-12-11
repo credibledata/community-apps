@@ -115,7 +115,13 @@ jobs:
           out=$(python3 scripts/community_card.py "packages/$PACKAGE" --site site --pr --source "$SOURCE")
           echo "$out"
           url=$(echo "$out" | sed -n 's/^Listed: //p' | tail -1)
-          [ -n "$url" ] || exit 0
+          # The two pull requests are usually merged together by hand, so the listing is often on the site already.
+          if [ -z "$url" ]; then
+            if grep -q '^Already listed' <<< "$out"; then
+              python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); r["already_listed"] = True; json.dump(r, open(sys.argv[1], "w"))' "$RUNNER_TEMP/result.json"
+            fi
+            exit 0
+          fi
           # The site's own build runs on the pull request; a listing it cannot build never reaches main. The token
           # cannot read checks, but it reads the pull request, which GitHub calls `clean` once every check passes.
           state=""

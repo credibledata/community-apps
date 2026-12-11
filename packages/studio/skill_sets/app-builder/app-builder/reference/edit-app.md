@@ -42,7 +42,7 @@ Then for the app as a whole:
 
    It takes three or four minutes; `--views explore` checks one view. Each `FIND` line is a chart with nothing to
    click, a click that redraws no other card, a filter that does not clear, a tooltip missing, a control that
-   changes nothing, a view with no cards, or a page that does not follow the reader's light or dark mode. Fix each (pass `onPick` and `selected`, or `onBrush`, as `data-app-explorer` says), or name it
+   changes nothing, a view with no cards, a page that does not follow the reader's light or dark mode, or a card that leaves a stranger behind (`data-app-explorer`'s `reference/reader.md`): a chart with no "Read it like this" line, a tooltip that is not a sentence, a statistics word with no meaning, an info mark that does not open on how to read it. Fix each (pass `onPick` and `selected`, or `onBrush`, as `data-app-explorer` says), or name it
    under "The editor's read" with its reason, such as a card that is meant to ignore a filter and says so in its
    method note. Run it again after the fixes.
 6. **What would a reader ask next** that the app cannot answer? When a dataset already in the package answers it,
@@ -64,7 +64,8 @@ Then read it as a stranger who opens it from a post, knowing nothing but the pos
     without `--full` and without `?check=1`, as `final-first-phone.jpg` and `final-first-desktop.jpg`, and look at
     both; `?check=1#/` passes too. Someone who has never heard of
     the subject knows from that screen alone what the number means, why it matters this week, and what to do next,
-    without opening an info mark.
+    without opening an info mark. Then do the cold read in `data-app-explorer`'s `reference/reader.md`, "Check it",
+    for every chart card, and fix each card it faults.
 11. **Would they repost it?** Write the posts: `share.md` in the package, as the `social-posts` skill's section 8
     says, with the headline finding and its number, why it matters this week, and what a reader can look up in the
     app. Every number in them is one the first screen shows. The LinkedIn post goes in the hand-over and the pull

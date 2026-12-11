@@ -160,7 +160,12 @@ const io = new IntersectionObserver(
 /**
  * tile({ title, sub, cls, queries: () => [q...], explain: [what each query counts, in plain words],
  *        draw: (results, body) => void or a promise, finding: (results) => sentence or prose() parts,
- *        method: what the card leaves out and why, note })
+ *        read: (results) => one real mark read aloud, a sentence or prose() parts ("Read it like this"),
+ *        say: (lines, d, results) => a mark's tooltip as one sentence, terms: [a word in S.TERMS, or [word, what it means]],
+ *        matters: why a reader should care, a sentence or (results) => sentence,
+ *        method: what the card cannot tell the reader and why, source, note })
+ * The reader is a stranger from a post (reference/reader.md): `read` teaches the chart on its front, and the info mark
+ * turns the card over to an explanation for them, with the queries and rows folded at its end.
  * Once loaded, a card is drawn again in place when the scope changes: its chart stays, dimmed, until the new rows
  * arrive, then its marks move, its numbers count, and its body eases to its new height.
  */
@@ -168,16 +173,22 @@ function tile(spec) {
   const { title, sub, cls = '', note } = spec
   let current = spec
   const body = h('div', { class: 'card__body' }, h('div', { class: 'state state--loading', text: 'Loading' }))
+  // What a hover says: the card's sentence for the mark, where it gives one (the chart module's tooltip asks here).
+  body.__say = (lines, d) => current.say?.(lines, d, results)
+  // "Read it like this": one real mark read aloud, under the chart, so the chart teaches its own reading.
+  const readEl = h('p', { class: 'card__read' })
   const found = h('p', { class: 'card__finding' })
   const methodEl = h('p', { class: 'card__method', text: spec.method || '' })
   let results = []
-  // The info mark turns the card over to how it is made: what it covers and leaves out, each query with what it
-  // counts and its rows, and, inside Credible, a question to Credible's agent about it.
+  // The info mark turns the card over to its explanation, for a reader who does not read charts for a living: how
+  // to read it, what its words mean, why it matters, what it cannot tell them, where the numbers come from; then,
+  // folded, each query with what it counts and its rows, and, inside Credible, a question to Credible's agent.
   const backId = `back-${++backs}`
-  const back = h('div', { class: 'card__back', id: backId, role: 'region', 'aria-label': `How “${title}” is made`, hidden: true })
-  const info = h('button', { type: 'button', class: 'card__info', 'aria-expanded': 'false', 'aria-controls': backId, 'aria-label': `How “${title}” is made`, title: 'How it’s made' }, infoIcon())
+  const back = h('div', { class: 'card__back', id: backId, role: 'region', 'aria-label': `“${title}”, explained`, hidden: true })
+  const info = h('button', { type: 'button', class: 'card__info', 'aria-expanded': 'false', 'aria-controls': backId, 'aria-label': `Explain “${title}”`, title: 'Explain this' }, infoIcon())
   let status = 'loading' // 'loading', 'ok', or the error's message: what the back says about the rows
-  const fill = () => back.replaceChildren(...howMade(current, results, found.textContent, title, status))
+  const reading = () => [...readEl.childNodes].slice(1).map((n) => n.textContent).join('').trim()
+  const fill = () => back.replaceChildren(...howMade(current, results, found.textContent, title, status, reading()))
   // The back opens as a circle growing out of the info mark and closes back into it; the card keeps its height.
   let turning = null
   const flip = (open) => {
@@ -190,15 +201,15 @@ function tile(spec) {
     if (open) {
       const top = head.offsetTop + head.offsetHeight
       back.style.setProperty('--back-top', `${top}px`)
-      back.classList.toggle('card__back--float', card.offsetHeight - top < 240)
       fill()
+      back.classList.toggle('card__back--float', card.offsetHeight - top < 420)
       back.hidden = false
       back.scrollTop = 0
     }
     card.classList.toggle('card--back', open)
     info.setAttribute('aria-expanded', String(open))
-    info.setAttribute('aria-label', open ? `Close how “${title}” is made` : `How “${title}” is made`)
-    info.title = open ? 'Close' : 'How it’s made'
+    info.setAttribute('aria-label', open ? `Close the explanation of “${title}”` : `Explain “${title}”`)
+    info.title = open ? 'Close' : 'Explain this'
     for (const el of front) el.inert = open
     const done = () => {
       if (!open) back.hidden = true
@@ -226,6 +237,7 @@ function tile(spec) {
     back,
     sub && h('p', { class: 'card__sub', text: sub }),
     body,
+    readEl,
     found,
     spec.method && methodEl,
     note && h('div', { class: 'card__foot' }, h('span', { text: note }))
@@ -253,6 +265,7 @@ function tile(spec) {
         body.replaceChildren()
         if (!results[0]?.length) {
           body.style.minHeight = ''
+          readEl.replaceChildren()
           body.append(h('div', { class: 'state', text: 'Nothing matches these filters.' }))
           return
         }
@@ -263,6 +276,14 @@ function tile(spec) {
         } catch (err) {
           found.replaceChildren()
           console.error(`[${title}] finding`, err)
+        }
+        // The reading is written from the same rows: a scope that leaves no mark to read leaves the line out.
+        try {
+          const parts = s.read ? prose(s.read(results)) : []
+          readEl.replaceChildren(...(parts.length ? [h('span', { class: 'card__read-label', text: 'Read it like this' }), ' ', ...parts] : []))
+        } catch (err) {
+          readEl.replaceChildren()
+          console.error(`[${title}] read`, err)
         }
         return Promise.resolve(drawn).then(() => {
           body.__pool = null
@@ -360,8 +381,10 @@ function infoIcon() {
   return svg
 }
 
-/** The back of a card: how it is made. */
-function howMade(spec, results, finding, title, status = 'ok') {
+/** The back of a card: the card explained to a reader who does not read charts for a living, in the order they
+ *  ask: how do I read it, what do the words mean, why does it matter, what can it not tell me, where is it from. The
+ *  queries and their rows come last, folded, for the reader who checks. */
+function howMade(spec, results, finding, title, status = 'ok', reading = '') {
   const part = (head, ...kids) => h('section', { class: 'back__part' }, h('h4', { text: head }), ...kids)
   // What the card's own queries apply, read from the queries themselves: a filter whose clause is in none of them
   // (the card ignores it, or always shows the whole) is said to be left out, never claimed.
@@ -380,11 +403,27 @@ function howMade(spec, results, finding, title, status = 'ok') {
   if (S.ENTITY && route.view === S.ENTITY.view && route.id != null) chips.unshift(S.ENTITY.label(route.id))
   if (route.view === 'compare' && route.compare?.length) chips.unshift(route.compare.map((id) => (S.ENTITY ? S.ENTITY.label(id) : id)).join(' against '))
   const ignored = set.filter((c) => !applied(c.key)).map((c) => c.label)
+  // A word the card uses, with what it means: a name from the app's own list (S.TERMS), or a pair given here.
+  const named = (spec.terms || []).map((t) => (Array.isArray(t) ? t : [t, (S.TERMS || {})[t]]))
+  for (const [word, means] of named) if (!means) console.error(`[${title}] the term "${word}" has no meaning in TERMS (scope.js)`)
+  const terms = named.filter(([, means]) => means)
+  let matters = ''
+  try {
+    matters = typeof spec.matters === 'function' ? (status === 'ok' ? spec.matters(results) : '') : spec.matters || ''
+  } catch (err) {
+    console.error(`[${title}] matters`, err)
+  }
+  const from = [spec.source || S.SOURCES, $('#data-through')?.textContent].filter(Boolean).join('. ')
   return [
-    spec.sub && part('What it shows', h('p', { text: spec.sub })),
-    part('What it covers', h('p', { text: `${chips.length ? `${chips.join(', ')}.` : 'All of the data.'}${ignored.length ? ` It does not apply the filter${ignored.length > 1 ? 's' : ''} ${ignored.join(', ')}.` : ''}` })),
-    spec.method && part('What it leaves out', h('p', { text: spec.method })),
-    part('How it is counted', working(qs, spec.explain || [], results, status)),
+    (reading || spec.sub) && part('How to read it', reading && h('p', { text: reading }), spec.sub && h('p', { text: spec.sub })),
+    terms.length > 0 && part('What the words mean', h('dl', { class: 'back__terms' }, ...terms.flatMap(([word, means]) => [h('dt', { text: word }), h('dd', { text: means })]))),
+    matters && part('Why it matters', h('p', {}, ...prose(matters))),
+    spec.method && part('What it can’t tell you', h('p', { text: spec.method })),
+    part('Where the numbers come from',
+      from && h('p', { text: `${from}.` }),
+      h('p', { text: `${chips.length ? `This card shows ${chips.join(', ')}.` : 'This card shows all of the data.'}${ignored.length ? ` It does not apply the filter${ignored.length > 1 ? 's' : ''} ${ignored.join(', ')}.` : ''}` }),
+      S.VIEWS.includes('about') && route.view !== 'about' && h('p', {}, h('a', { href: linkTo('about'), text: 'About the data →' }))),
+    h('details', { class: 'back__curious' }, h('summary', { text: 'For the curious: the queries and the rows behind this' }), working(qs, spec.explain || [], results, status)),
     inCredible() && h('button', { type: 'button', class: 'btn back__ask', text: 'Ask Credible about this', onclick: () => askCredible(
       `${document.title}, "${title}": ${finding ? `${finding} ` : ''}What is behind this, and what should I look at next?`,
       { scope: { package: decodeURIComponent(location.pathname.match(/\/packages\/([^/]+)/)?.[1] || ''), model: S.MODEL }, view: { type: 'card', id: title, title },
@@ -665,7 +704,8 @@ function paint(toTop, same) {
 
 async function selfCheck() {
   // Each number in bold in a first-screen sentence is checked against the view its data-query names, and each number
-  // in the lead chart's card (.lead) and the headline numbers card (cls: 'numbers') against that card's own views.
+  // in the lead chart's card (.lead), its "Read it like this" line included, and the headline numbers card
+  // (cls: 'numbers') against that card's own views.
   // Every wait has one deadline: a card or query that fails or has not answered in 20 s fails the check.
   const deadline = Date.now() + 20000
   const late = 'no answer in 20 s'
@@ -683,7 +723,7 @@ async function selfCheck() {
   if (waiting().length) fails.push(`Not loaded in 20 s: ${waiting().join(', ')}`)
   const groups = [
     ...[...document.querySelectorAll('#main [data-query]')].map((n) => ({ nodes: [...n.querySelectorAll('strong, b')], qs: [n.dataset.query] })),
-    ...checked.filter((c) => c.dataset.loaded).map((c) => ({ nodes: [...c.querySelectorAll('.kpi__value, .kpi__sub strong, .card__finding :is(strong, b)')], qs: c.__spec.queries() })),
+    ...checked.filter((c) => c.dataset.loaded).map((c) => ({ nodes: [...c.querySelectorAll('.kpi__value, .kpi__sub strong, .card__read :is(strong, b), .card__finding :is(strong, b)')], qs: c.__spec.queries() })),
   ]
   const qs = [...new Set(groups.flatMap((g) => g.qs))]
   // The answer's sentences name no view of their own: their numbers are checked against all of these.
@@ -719,6 +759,8 @@ async function selfCheck() {
   if (!$('#main .headline')) fails.push('The Overview has no .headline')
   else if (![...document.querySelectorAll('#main .headline :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The headline has no number from the model in bold')
   if (!$('#main .lead .chart')) fails.push('The Overview has no lead chart (a .lead card with a chart)')
+  // The first chart a stranger sees teaches its own reading: one real mark read aloud, with its number from the rows.
+  else if (![...document.querySelectorAll('#main .lead .card__read :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The lead chart has no "Read it like this" line with a number from its rows in bold (the card\'s `read`)')
   for (const [sel, what] of [['#main .headline', 'the headline'], ['#main .lead .chart', 'the lead chart'], ['#main .find', 'the find control']]) {
     const n = $(sel)
     if (n && n.getBoundingClientRect().bottom + scrollY > innerHeight) fails.push(`${what} ends ${Math.round(n.getBoundingClientRect().bottom + scrollY)} px down, below the first screen (${innerHeight} px)`)
@@ -796,7 +838,13 @@ function overview() {
         queries: () => [S.viewQuery('by_month', S.DEFAULT_SCOPE, known)],
         explain: ['Complaints per month, all of them, closed as duplicates left out.'],
         draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.m.slice(0, 7)), [{ name: 'Complaints', values: rows.map((r) => r.complaint_count), color: '--accent' }], { height: innerWidth < 640 ? 200 : 260 }),
-        method: 'Duplicates closed as "already reported" are left out.',
+        // ADAPT: one real mark read aloud, from the rows: here the latest month, as a point on the line.
+        read: ([rows]) => ['The line’s last point is ', { b: rows.at(-1).m.slice(0, 7) }, ': New Yorkers made ', { b: C.fmt(rows.at(-1).complaint_count) }, ' rat complaints that month. The higher the line, the more complaints.'],
+        // ADAPT: what a hover says, as a sentence: `lines` are the mark's name, then its values as text.
+        say: ([month, value]) => `In ${month}, New Yorkers made ${value.replace(/^.*: /, '')} rat complaints to 311.`,
+        terms: ['311'],
+        matters: 'Complaints are the only citywide count of where people see rats, month after month.',
+        method: 'A complaint is a report, not a rat: one rat can draw many, and a block that never calls draws none. Duplicates closed as "already reported" are left out.',
       }),
       find),
     // ADAPT: below the first screen, each question from "The questions" in a line with its answer, the headline
@@ -814,6 +862,10 @@ function explore() {
         queries: () => [S.tileQuery('boroughs', scope, known)],
         explain: ['Complaints per borough under the scope.'],
         draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: r.borough, value: r.complaint_count })), { horizontal: true, selected: scope.borough, onPick: (b) => toggleScope('borough', b) }),
+        read: ([rows]) => ['Each bar is one borough, and its length is its complaints: ', { b: rows[0].borough }, '’s is the longest, at ', { b: C.fmt(rows[0].complaint_count) }, '.'],
+        say: ([borough, value]) => `${borough}: ${value} rat complaints under these filters.`,
+        terms: ['311'],
+        method: 'Bigger boroughs have more people to complain: this is a count, not a rate.',
       }),
       tile({
         title: 'Top ZIP codes', sub: 'Open a ZIP code’s page.',
@@ -824,6 +876,7 @@ function explore() {
           inCompare, onCompare: toggleCompare,
         }),
         finding: ([rows]) => [{ b: S.ENTITY.label(rows[0].incident_zip) }, ` has the most complaints in scope, ${C.fmt(rows[0].complaint_count)}.`],
+        terms: ['ZIP code'],
         method: 'Complaints without a ZIP code are left out of this list and kept everywhere else.',
       })))
 }
@@ -839,6 +892,9 @@ function entity() {
         queries: () => [S.entityQuery('by_month', id, scope, known)],
         explain: ['This ZIP code\'s complaints per month under the scope.'],
         draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.m.slice(0, 7)), [{ name: S.ENTITY.label(id), values: rows.map((r) => r.complaint_count), color: '--accent' }]),
+        read: ([rows]) => ['Each point is one month in ', { b: S.ENTITY.label(id) }, ': the last, ', { b: rows.at(-1).m.slice(0, 7) }, ', had ', { b: C.fmt(rows.at(-1).complaint_count) }, ' complaints.'],
+        say: ([month, value]) => `In ${month}, ${S.ENTITY.label(id)} had ${value.replace(/^.*: /, '')} rat complaints.`,
+        terms: ['311', 'ZIP code'],
       })))
 }
 
@@ -861,7 +917,11 @@ function compare() {
   )
 }
 function about() {
-  return h('div', { class: 'view wrap' }, ...viewHead('About the data', 'Sources, licenses, what was reshaped, and caveats.'))
+  // ADAPT: sources and licenses, how the datasets were joined, what was reshaped, caveats, how to rebuild. The words
+  // the app uses, each with what it means, stay: the same list the cards' backs read from.
+  return h('div', { class: 'view wrap' }, ...viewHead('About the data', 'Sources, licenses, what was reshaped, and caveats.'),
+    h('section', { class: 'prose' }, h('h2', { text: 'What the words mean' }),
+      h('dl', { class: 'back__terms' }, ...Object.entries(S.TERMS || {}).flatMap(([word, means]) => [h('dt', { text: word }), h('dd', { text: means })]))))
 }
 function footer() {
   return h('div', {}, h('h2', { text: 'Rats in New York' }), h('p', { text: 'Source: NYC Open Data, 311 Service Requests. An independent app, not produced by the City of New York.' }))

@@ -5,7 +5,7 @@ description: Download the shortlisted public datasets, shape them at record grai
 
 # Data fetch
 
-**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`, or only the `refresh` set and workflow the `app-refresh` skill writes); anywhere else, do nothing and say so.
 
 ## Download
 
@@ -121,6 +121,9 @@ skill says.
   cannot replace or delete a table, so load it once the shape is final, and as soon as it is, not at the end of the
   build; if the name is taken by a table you did not make, add `_v2`. A revisit
   that refreshes the data loads a new table named for the month instead (`<table>_<yyyymm>`).
+- **A table a new period changes is not loaded this way** when the app refreshes itself: it is a keyed table in
+  `live`, written whole by every run with the run's `built_at`, as the `app-refresh` skill says. Decide which
+  tables those are before the first load, since a plain table takes no more rows.
 - Read it in the model as `community.table('colorado_river_reservoirs__readings')`. A source over a managed table can be
   materialized; read `credible-materialization` before adding a `#@ persist`. Never persist a source that joins
   data under two different share-alike licenses (`dataset-scout`'s `reference/licenses.md`).

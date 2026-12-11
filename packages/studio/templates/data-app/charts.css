@@ -175,6 +175,8 @@
 .fx-tip { position: absolute; z-index: 30; display: none; max-width: 280px; padding: var(--sp-2) var(--sp-3); pointer-events: none; background: var(--text-strong); color: var(--bg); border-radius: 6px; font: 400 var(--fs-sm)/1.4 var(--font-ui); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
 .fx-tip strong { display: block; color: inherit; font-weight: 650; }
 .fx-tip span { display: block; }
+.fx-tip--said .fx-tip__said { font: 400 var(--fs-sm)/1.45 var(--font-serif); }
+.fx-tip--said .fx-tip__said + span { margin-top: 4px; opacity: .75; }
 .fx [data-link] { transition: opacity .18s ease, stroke-width .18s ease; }
 .has-hot [data-link]:not(.fx-hot) { opacity: .32 !important; }
 svg .fx-hot { stroke: var(--text-strong); stroke-width: 1.5px; paint-order: stroke; }

@@ -5,7 +5,7 @@ description: The data app - an app with views at their own addresses (an overvie
 
 # Data app explorer
 
-**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`, or only the `refresh` set and workflow the `app-refresh` skill writes); anywhere else, do nothing and say so.
 
 The brief is the way in, and the app is the product. A visitor lands on the answer to the brief's
 question, then uses the app: narrows to a place or a period, clicks a bar to filter everything else, searches for
@@ -69,9 +69,13 @@ Then write the plan into that turn's `**Progress:**` note, so the person sees it
   and the view each comes from. When the brief names a claim in circulation, one candidate says what the data
   says about it.
 - **Each Explore card**: the question, the finding the rows show in one line with its number, two or three forms
-  that could show it, the one you pick and why it beats the others, and the view that feeds it.
+  that could show it, the one you pick and why it beats the others, and the view that feeds it. Then, for the
+  reader `reference/reader.md` describes: the mark you will read aloud under the chart, its unit as a person would
+  picture it, and the words on the card a stranger would not know.
 - **The native chart** and why the field draws it that way.
 - **Left out**: what you looked at and dropped, and why (too few rows, the same as another card, no change).
+- **Refresh**: the cadence the app refreshes itself on and why, or "none" and why, as the `app-refresh` skill
+  decides it; with one, which tables each run rewrites.
 
 Build from the plan. A card whose finding turns out weak, or repeats another, is cut, not padded with a weaker
 chart. A finding worth a card that the brief did not ask about goes in, under the question it answers.
@@ -130,13 +134,21 @@ curve, a curve of days until closed. Pick from the data's shape, and say in the 
 **Each finding its own form**, as the plan chose it. Two cards share a form only when they show different kinds of
 finding. Label marks directly rather than with legends, keeping a key only where `reference/charts.md` allows one.
 
+**Every card is written for a stranger.** The reader came from a post and does not read charts for a living;
+`reference/reader.md` says who they are and what each card owes them, and it is part of this skill, not an extra.
+In short: a title in the reader's words, never a statistic's name; under each chart a "Read it like this" line that
+reads one real mark aloud (`read`); chances and shares as counts ("57 in 100", `C.outOf`); outcomes and groups
+named as the reader would name them; every tooltip a sentence (`say`); every word they may not know replaced or
+given a meaning (`terms`). The form stays as rich as the finding deserves: the card teaches it.
+
 **The words carry the meaning, then the method.** The lede of each view and each card's finding are plain
 sentences built from the data, with the entity they name in bold ("**Idaho** grew fastest, +6.1%"): what the reader
 is looking at, what it shows, and, for a comparison, which places or groups are being compared, by name. Someone who
-has never seen the subject should get each card from its title and finding alone. Every card has a method note, one
-plain line on what it leaves out and why: a missing period, rows without a place, "associations, not causes". The
-rule that made a number (a threshold, a split, a median, a proxy, a baseline) goes on the info mark's back or in a
-folded "How we tested", never as the card's first words; a reader who checks a number finds it on the same card. **No sentence is typed:** a verdict ("Yes."), a
+has never seen the subject should get each card from its title, its reading line and its finding alone. Every card
+has a method note, one plain line on what it cannot tell the reader and why: a missing period, rows without a place,
+"associations, not causes". The rule that made a number (a threshold, a split, a median, a proxy, a baseline) goes
+on the info mark's back, in an `explain` line under "For the curious", never as the card's first words; a reader who
+checks a number finds it on the same card. **No sentence is typed:** a verdict ("Yes."), a
 count of months, a period, a superlative ("the most of any month") comes from the rows, and a claim the rows do not
 support is left out; no number goes in a static caption, sub-line or legend, where a refresh would leave it wrong. A
 change between small groups shows only where the model's threshold says there is enough, and the card says how many
@@ -153,7 +165,7 @@ under about 5,000 px at desktop width, so a long Explore splits a section into i
 - **Queries** go through the frame's `query()`: one request per distinct text, at most four in flight, results kept
   for the session, so moving between views is instant the second time.
 - **Cards load lazily** and drop a stale answer; each has a loading, an empty and an error state, as the frame's
-  `tile()` does, and has an info mark (ⓘ) in its corner that turns it over to how it is made: what it shows, what it covers, what it leaves out, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this".
+  `tile()` does, and has an info mark (ⓘ) in its corner that turns it over to the card explained for its reader: how to read it (`read`, `sub`), what its words mean (`terms`), why it matters (`matters`), what it cannot tell them (`method`) and where the numbers come from; then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this".
   A new scope on the same view draws every card again in place: marks move, numbers count, and the card the reader
   clicked holds still. Keep the frame's `tile()`, `chartBox()` and `paint()` as they are; they do this.
 - **Charts:** one d3 chart module, vendored and copied whole, never read, as `reference/charts.md` says; choose each
@@ -161,8 +173,8 @@ under about 5,000 px at desktop width, so a long Explore splits a section into i
   chart that takes them. `onBrush(from, to)` is called with `(null, null)` when the reader clears the span: clear
   the period then, never set it to `Number(null)`, which is 0. The ranked table is in `reference/charts.md`; maps and their pinned boundaries in `reference/maps.md`.
   When a finding deserves a form the module does not have, draw it yourself with d3 in a file of its own, to the
-  module's bar: marks labelled directly, a tooltip on hover and keyboard focus, `onPick` where it filters, the
-  card's info mark, and a check at phone width.
+  module's bar: marks labelled directly, a tooltip on hover and keyboard focus that the card's `say` can turn into a
+  sentence, `onPick` where it filters, the card's info mark, and a check at phone width.
 - **Design:** `reference/design.md`, with the fonts from `reference/fonts.md`. Choose the accent, the categories and
   the ramp by choosing a theme for the subject as its "Colour" says, and keep each colour's meaning the same on
   every view.
@@ -185,7 +197,8 @@ Each phase is one turn, and each turn ends with a `**Progress:**` note until the
 The first screen: the Overview at `--viewport 390x844` and `--viewport 1280x800` without `--full`, named
 `final-first-phone.jpg` and `final-first-desktop.jpg`. Every view: Overview, Explore, one entity's page, each view of a question's own, Records and Compare if built,
 About. Then Explore with each scope
-control set to one value, Explore after one card is clicked, and one entity's page with a scope. Shoot each at both
+control set to one value, Explore after one card is clicked, one entity's page with a scope, and the Overview with
+the lead chart's info mark open. Shoot each at both
 widths, as `data-app-page` says, named for the view and state, such as `final-explore-borough-brooklyn-desktop.jpg`
 and `final-zip-10035-phone.jpg`. Cards load as they near the screen, so shoot with a viewport taller than the
 view (`--viewport 1280x6000` and `--viewport 390x12000`) and `--wait '[data-loaded]'`.
@@ -204,7 +217,11 @@ On top of the checks in `data-app-page`:
   is true in the page (`document.fonts.check` is true even when the face is missing), and the shots show the serif
   in ledes and descriptions.
 - No label overlaps another or runs off its chart in any shot, at either width.
-- Every card has a finding and a method note, and its info mark's back gives a definition for every query.
+- Every card has a finding and a method note; every chart card has a "Read it like this" line and a tooltip that
+  is a sentence; no card's front uses a word its reader may not know without a meaning in its `terms`; and each info
+  mark's back opens on how to read the card and gives, under "For the curious", a definition for every query.
+- The cold read in `reference/reader.md`, "Check it", is done from the final phone shots, and every card it
+  faulted is fixed and shot again.
 - The app names its theme on `<html>`, and every view reads well with `?mode=dark` too; after any colour override,
   `reference/palette-check.md` prints `palette ok` in both modes.
 - Every scope control changes every card that should respond; a card that ignores a key says so.
@@ -217,5 +234,5 @@ On top of the checks in `data-app-page`:
 - Clearing every chip returns Explore to how it loads.
 
 Add to your hand-over: the three candidate headlines and the one you picked, the views, the scope keys, the entity, the native chart and why, the theme you chose and why, and
-what each category colour means, any card that ignores a key, each chart's form and the form it beat, and how the app differs from
-the plan.
+what each category colour means, any card that ignores a key, each chart's form and the form it beat, who did the
+cold read and each card it changed, and how the app differs from the plan.
