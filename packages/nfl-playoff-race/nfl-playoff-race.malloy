@@ -1,8 +1,28 @@
 // NFL playoff race, 2026 regular season.
 // Data: nflverse-data schedules and teams releases (CC BY 4.0); odds from pipeline/simulate.py.
+// Every table is refreshed by the app's own refresh (workflows/refresh) and read at its newest finished run.
+
+// The newest finished run. A refresh adds its row to live.refresh_runs last, so a run that stopped halfway is
+// never read.
+#(doc) The newest finished refresh of this app: when it was built and the games it covers.
+source: newest_run is community.table('live.refresh_runs') -> {
+  where: package = 'nfl-playoff-race'
+  aggregate: built_at is max(built_at)
+}
+
+#(doc) Every finished refresh of this app, with the games each one covers.
+source: finished_runs is community.table('live.refresh_runs') -> {
+  where: package = 'nfl-playoff-race'
+  select: built_at, data_through
+} extend {
+  #(doc) The newest finished refresh: its build time and what the data runs through, in words such as week 13, plus 1 game of week 14.
+  view: latest is { group_by: built_at, data_through order_by: built_at desc limit: 1 }
+}
 
 #(doc) One row per NFL team in 2026: its record through the latest completed week, its model rating and its simulated chances of a playoff spot, a division title and the #1 seed (the only first-round bye), with fate flags.
-source: teams is community.table('nfl_playoff_race__team_odds') extend {
+source: teams is community.table('live.nfl_playoff_race__team_odds') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
   primary_key: team
 
   dimension:
@@ -43,6 +63,16 @@ source: teams is community.table('nfl_playoff_race__team_odds') extend {
     division_odds is avg(p_division)
     #(doc) Chance of the #1 seed, the conference's only first-round bye.
     bye_odds is avg(p_bye)
+    #(doc) Chance of winning the conference (reaching the Super Bowl), the playoff bracket played out in every simulated season.
+    conference_odds is avg(p_conference)
+    #(doc) Chance of winning the Super Bowl.
+    super_bowl_odds is avg(p_super_bowl)
+    #(doc) Chance of the first pick of the next draft (the worst record; ties by strength of schedule, then a coin flip).
+    first_pick_odds is avg(p_first_pick)
+    #(doc) Chance of a top-five pick of the next draft.
+    top5_pick_odds is avg(p_top5_pick)
+    #(doc) Average draft position across the simulated seasons (1 is first).
+    avg_draft_pick is avg(mean_draft_pick)
     #(doc) Expected regular-season wins at the end of the season, a tie counting as half.
     expected_wins is avg(mean_wins)
     #(doc) Expected playoff teams in the group: the sum of the playoff chances (7 per conference).
@@ -51,9 +81,24 @@ source: teams is community.table('nfl_playoff_race__team_odds') extend {
   #(doc) Every team with its record and odds, best playoff odds first.
   view: standings is {
     group_by: team, team_name, conference, division, record, wins, losses, ties, games_left, rating_pts
-    aggregate: playoff_odds, division_odds, bye_odds, expected_wins
+    aggregate: playoff_odds, division_odds, bye_odds, conference_odds, super_bowl_odds, first_pick_odds, top5_pick_odds, expected_wins
     group_by: playoff_status, division_status, bye_status
     order_by: playoff_odds desc
+  }
+
+  #(doc) The bracket: every team's chance of making the playoffs, winning its conference and winning the Super Bowl, best Super Bowl chance first.
+  view: bracket_odds is {
+    group_by: team, team_name, conference, record
+    aggregate: playoff_odds, conference_odds, super_bowl_odds
+    order_by: super_bowl_odds desc, playoff_odds desc
+  }
+
+  #(doc) The draft race: teams with a real chance at a top-five pick, their chance of the first pick and of a top-five pick, best first.
+  view: draft_odds is {
+    where: p_top5_pick > 0.001
+    group_by: team, team_name, conference, record, playoff_status
+    aggregate: first_pick_odds, top5_pick_odds, avg_draft_pick, playoff_odds
+    order_by: top5_pick_odds desc
   }
 
   #(doc) Each conference's playoff picture: teams by playoff odds.
@@ -85,6 +130,7 @@ source: teams is community.table('nfl_playoff_race__team_odds') extend {
       eliminated_count is count() { where: playoff_status = 'Eliminated' }
       needs_help_count is count() { where: playoff_status = 'Needs help' }
       best_bye_odds is max(p_bye)
+      best_super_bowl_odds is max(p_super_bowl)
   }
 
   #(doc) Teams by playoff status, the count in each.
@@ -95,7 +141,9 @@ source: teams is community.table('nfl_playoff_race__team_odds') extend {
 }
 
 #(doc) One row per 2026 regular-season game, played or scheduled, with the score when played.
-source: games is community.table('nfl_playoff_race__games') extend {
+source: games is community.table('live.nfl_playoff_race__games') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
   primary_key: game_id
   join_one: home is teams with home_team
   join_one: away is teams with away_team
@@ -139,7 +187,9 @@ source: games is community.table('nfl_playoff_race__games') extend {
 }
 
 #(doc) How often each team finished in each seed across the simulations; seed 0 means it missed the playoffs.
-source: seeds is community.table('nfl_playoff_race__seed_odds') extend {
+source: seeds is community.table('live.nfl_playoff_race__seed_odds') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
   join_one: t is teams with team
 
   measure:
@@ -158,7 +208,9 @@ source: seeds is community.table('nfl_playoff_race__seed_odds') extend {
 }
 
 #(doc) One row per remaining game and team: the team's odds if the home team wins and if the away team wins, from the simulations split on that game's result.
-source: swings is community.table('nfl_playoff_race__game_swings') extend {
+source: swings is community.table('live.nfl_playoff_race__game_swings') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
   join_one: t is teams with team
   join_one: home is teams with home_team
   join_one: away is teams with away_team
@@ -230,5 +282,169 @@ source: swings is community.table('nfl_playoff_race__game_swings') extend {
     where: `week` = first_week
     select: `week`, gameday, game_id, matchup, home_team, away_team, p_home_win, total_playoff_swing, total_division_swing, total_bye_swing, max_playoff_swing
     order_by: total_playoff_swing desc
+  }
+}
+
+#(doc) One row per unplayed game of the next week, in kickoff order: the games a reader can pick in "pick the winners". slot_col names the column of picks that holds the game's simulated result (1 home won, 0 away won).
+source: week_games is community.table('live.nfl_playoff_race__week_games') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
+  primary_key: slot
+  dimension:
+    #(doc) Game label as AWAY @ HOME.
+    matchup is concat(away_team, ' @ ', home_team)
+
+  #(doc) The next week's unplayed games in kickoff order, with the share of simulated seasons the home team won.
+  view: pickable is {
+    group_by: slot, slot_col, game_id, `week`, gameday, away_team, home_team, matchup, p_home_win
+    order_by: slot
+  }
+}
+
+#(doc) One row per stored simulated season, crossed with the 32 teams: the season's results for the next week's games (g01-g16: 1 home won, 0 away won, null past the week's games; week_games says which game each is) and each team's finish. Filter on g01-g16 to keep only the seasons that match a reader's picks; every measure then answers over those seasons.
+source: picks is community.table('live.nfl_playoff_race__sim_picks') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
+  join_cross: t is teams
+} -> {
+  select: sim, g01, g02, g03, g04, g05, g06, g07, g08, g09, g10, g11, g12, g13, g14, g15, g16, team is t.team, team_name is t.team_name, conference is t.conference, division is t.division
+  select:
+    #(doc) The team's finish in this season, coded stage * 8 + seed: seed 1-7 or 0 for missed, stage 0 missed, 1 lost wild card, 2 lost divisional, 3 lost conference final, 4 lost Super Bowl, 5 won it.
+    finish is
+      pick o_ARI when t.team = 'ARI'
+      pick o_ATL when t.team = 'ATL'
+      pick o_BAL when t.team = 'BAL'
+      pick o_BUF when t.team = 'BUF'
+      pick o_CAR when t.team = 'CAR'
+      pick o_CHI when t.team = 'CHI'
+      pick o_CIN when t.team = 'CIN'
+      pick o_CLE when t.team = 'CLE'
+      pick o_DAL when t.team = 'DAL'
+      pick o_DEN when t.team = 'DEN'
+      pick o_DET when t.team = 'DET'
+      pick o_GB when t.team = 'GB'
+      pick o_HOU when t.team = 'HOU'
+      pick o_IND when t.team = 'IND'
+      pick o_JAX when t.team = 'JAX'
+      pick o_KC when t.team = 'KC'
+      pick o_LA when t.team = 'LA'
+      pick o_LAC when t.team = 'LAC'
+      pick o_LV when t.team = 'LV'
+      pick o_MIA when t.team = 'MIA'
+      pick o_MIN when t.team = 'MIN'
+      pick o_NE when t.team = 'NE'
+      pick o_NO when t.team = 'NO'
+      pick o_NYG when t.team = 'NYG'
+      pick o_NYJ when t.team = 'NYJ'
+      pick o_PHI when t.team = 'PHI'
+      pick o_PIT when t.team = 'PIT'
+      pick o_SEA when t.team = 'SEA'
+      pick o_SF when t.team = 'SF'
+      pick o_TB when t.team = 'TB'
+      pick o_TEN when t.team = 'TEN'
+      pick o_WAS when t.team = 'WAS'
+      else null
+    #(doc) The team's position in the next draft in this season, 1 is first.
+    draft_pick is
+      pick d_ARI when t.team = 'ARI'
+      pick d_ATL when t.team = 'ATL'
+      pick d_BAL when t.team = 'BAL'
+      pick d_BUF when t.team = 'BUF'
+      pick d_CAR when t.team = 'CAR'
+      pick d_CHI when t.team = 'CHI'
+      pick d_CIN when t.team = 'CIN'
+      pick d_CLE when t.team = 'CLE'
+      pick d_DAL when t.team = 'DAL'
+      pick d_DEN when t.team = 'DEN'
+      pick d_DET when t.team = 'DET'
+      pick d_GB when t.team = 'GB'
+      pick d_HOU when t.team = 'HOU'
+      pick d_IND when t.team = 'IND'
+      pick d_JAX when t.team = 'JAX'
+      pick d_KC when t.team = 'KC'
+      pick d_LA when t.team = 'LA'
+      pick d_LAC when t.team = 'LAC'
+      pick d_LV when t.team = 'LV'
+      pick d_MIA when t.team = 'MIA'
+      pick d_MIN when t.team = 'MIN'
+      pick d_NE when t.team = 'NE'
+      pick d_NO when t.team = 'NO'
+      pick d_NYG when t.team = 'NYG'
+      pick d_NYJ when t.team = 'NYJ'
+      pick d_PHI when t.team = 'PHI'
+      pick d_PIT when t.team = 'PIT'
+      pick d_SEA when t.team = 'SEA'
+      pick d_SF when t.team = 'SF'
+      pick d_TB when t.team = 'TB'
+      pick d_TEN when t.team = 'TEN'
+      pick d_WAS when t.team = 'WAS'
+      else null
+} extend {
+  dimension:
+    #(doc) The team's playoff seed in this season, 0 if it missed.
+    seed is finish % 8
+    #(doc) How far the team went in this season: 0 missed, 1 lost wild card, 2 lost divisional, 3 lost conference final, 4 lost Super Bowl, 5 won it.
+    stage is floor(finish / 8)
+
+  measure:
+    #(doc) Simulated seasons that match the filter (each counted once, not per team).
+    seasons is count(sim)
+    #(doc) Share of the matching seasons in which the team makes the playoffs.
+    p_playoffs is avg(pick 1 when seed > 0 else 0)
+    #(doc) Share in which it wins its division (seeds 1-4).
+    p_division is avg(pick 1 when seed >= 1 and seed <= 4 else 0)
+    #(doc) Share in which it takes the #1 seed and the bye.
+    p_bye is avg(pick 1 when seed = 1 else 0)
+    #(doc) Share in which it wins its conference.
+    p_conference is avg(pick 1 when stage >= 4 else 0)
+    #(doc) Share in which it wins the Super Bowl.
+    p_super_bowl is avg(pick 1 when stage = 5 else 0)
+    #(doc) Share in which it holds the first pick of the next draft.
+    p_first_pick is avg(pick 1 when draft_pick = 1 else 0)
+    #(doc) Share in which it holds a top-five pick.
+    p_top5_pick is avg(pick 1 when draft_pick <= 5 else 0)
+
+  #(doc) Every team's chances over the seasons that match the filter; refine with a where: on g01-g16 for a reader's picks.
+  view: team_chances is {
+    group_by: team, team_name, conference, division
+    aggregate: seasons, p_playoffs, p_division, p_bye, p_conference, p_super_bowl, p_first_pick, p_top5_pick
+    order_by: p_playoffs desc
+  }
+
+  #(doc) How many stored seasons match the filter.
+  view: matching is {
+    aggregate: seasons
+  }
+}
+
+#(doc) One row per team and completed week of 2026: the team's record and chances as they stood after that week, the ratings refitted on the games through it and the rest of the season simulated from there.
+source: team_history is community.table('live.nfl_playoff_race__team_history') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
+  join_one: t is teams with team
+  dimension:
+    #(doc) The team's record after that week.
+    record is concat(wins::string, '-', losses::string, pick concat('-', ties::string) when ties > 0 else '')
+  measure:
+    #(doc) Chance of making the playoffs as of the week.
+    playoff_odds is avg(p_playoffs)
+    #(doc) Chance of winning the division as of the week.
+    division_odds is avg(p_division)
+    #(doc) Chance of the #1 seed as of the week.
+    bye_odds is avg(p_bye)
+    #(doc) Chance of winning the conference as of the week.
+    conference_odds is avg(p_conference)
+    #(doc) Chance of winning the Super Bowl as of the week.
+    super_bowl_odds is avg(p_super_bowl)
+    #(doc) Chance of the first draft pick as of the week.
+    first_pick_odds is avg(p_first_pick)
+    #(doc) Chance of a top-five draft pick as of the week.
+    top5_pick_odds is avg(p_top5_pick)
+
+  #(doc) Each team's chances week by week, oldest week first.
+  view: by_week is {
+    group_by: team, t.team_name, as_of_week, record
+    aggregate: playoff_odds, division_odds, bye_odds, conference_odds, super_bowl_odds, first_pick_odds, top5_pick_odds
+    order_by: team, as_of_week
   }
 }

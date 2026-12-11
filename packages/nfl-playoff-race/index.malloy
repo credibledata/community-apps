@@ -1,3 +1,3 @@
 import "nfl-playoff-race.malloy"
 
-export { teams, games, seeds, swings }
+export { teams, games, seeds, swings, week_games, picks, team_history, finished_runs }
