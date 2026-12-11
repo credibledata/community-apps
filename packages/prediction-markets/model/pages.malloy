@@ -1,7 +1,9 @@
 // The page tables the app reads (design/tables-app.md), one source each with what a reader needs to know about its
-// numbers. The score step builds the tables already filtered and aggregated, so the model adds names and docs, not
-// computation: every page query is a small select over one of these.
+// numbers. The score step builds these already filtered and aggregated, so the model adds names and docs. The track
+// records are the exception: they are measures over the scored markets (records.malloy), and the board and the
+// question page attach theirs from there.
 import "../tables.malloy"
+import "records.malloy"
 
 #(doc) The time each venue's data runs through, and its market counts. The app's "today" is the newest of these.
 source: pm_meta is pm_meta_t
@@ -11,10 +13,34 @@ source: pm_credits is pm_credits_t
 
 #(doc) The open questions in the news, one row per question, venue and outcome, each price beside its track record.
 source: pm_board is pm_app_board_t extend {
-  #(doc) The latest price, 0 to 1 (cents on the dollar), on the scoring basis: bid/ask midpoint or 24-hour VWAP.
-  dimension: price is price_now
-  #(doc) Of past markets in the same category, at the same distance from close, priced in the same 10-cent bin: the share that came true.
-  dimension: record_yes_rate is rec_yes_rate
+  // A record needs 20 markets in its cell; with fewer, the price is shown without one.
+  join_one: rec is pm_record_cells
+    on rec.category = category and rec.horizon = record_horizon_at and rec.bin_lo = record_bin_at and rec.n >= 20
+  dimension:
+    #(doc) The horizon the track record is taken at, where there is a record.
+    rec_horizon is rec.horizon
+    #(doc) The price bin of the track record, where there is a record.
+    rec_bin_lo is rec.bin_lo
+    #(doc) Past markets in the record's cell.
+    rec_n is rec.n
+    #(doc) Of past markets in the same category, at the same distance from the answer, priced in the same 10-cent bin: the share that came true.
+    rec_yes_rate is rec.yes_rate
+    #(doc) The 95% interval on rec_yes_rate.
+    rec_lo is rec.lo
+    rec_hi is rec.hi
+    #(doc) The share of past markets in the category at that distance that came true, whatever their price.
+    rec_base_rate is rec.base_rate
+    #(doc) True when the price has a track record.
+    has_record is rec.n is not null
+    #(doc) The price against the record's 95% range: inside it, or markets priced like this came true more (or less) often than the price says.
+    rec_verdict is
+      pick 'came_true_more' when rec.n is not null and price_now < rec.lo
+      pick 'came_true_less' when rec.n is not null and price_now > rec.hi
+      pick 'about_right' when rec.n is not null
+      else null
+    #(doc) The latest price, 0 to 1 (cents on the dollar), on the scoring basis: bid/ask midpoint or 24-hour VWAP.
+    price is price_now
+    record_yes_rate is rec_yes_rate
 }
 
 #(doc) The last 30 days of daily prices for every market on the board and in the movers list.
@@ -27,25 +53,39 @@ source: pm_movers is pm_app_movers_t
 source: pm_questions is pm_app_questions_t
 
 #(doc) Every venue's market for a tracked question: price, rules, money and track record.
-source: pm_q_markets is pm_app_q_markets_t
+source: pm_q_markets is pm_app_q_markets_t extend {
+  // A record needs 20 markets in its cell; with fewer, the price is shown without one.
+  join_one: rec is pm_record_cells
+    on rec.category = category and rec.horizon = record_horizon_at and rec.bin_lo = record_bin_at and rec.n >= 20
+  dimension:
+    #(doc) The horizon the track record is taken at, where there is a record.
+    rec_horizon is rec.horizon
+    #(doc) The price bin of the track record, where there is a record.
+    rec_bin_lo is rec.bin_lo
+    #(doc) Past markets in the record's cell.
+    rec_n is rec.n
+    #(doc) Of past markets in the same category, at the same distance from the answer, priced in the same 10-cent bin: the share that came true.
+    rec_yes_rate is rec.yes_rate
+    #(doc) The 95% interval on rec_yes_rate.
+    rec_lo is rec.lo
+    rec_hi is rec.hi
+    #(doc) The share of past markets in the category at that distance that came true, whatever their price.
+    rec_base_rate is rec.base_rate
+    #(doc) True when the price has a track record.
+    has_record is rec.n is not null
+    #(doc) The price against the record's 95% range: inside it, or markets priced like this came true more (or less) often than the price says.
+    rec_verdict is
+      pick 'came_true_more' when rec.n is not null and price_now < rec.lo
+      pick 'came_true_less' when rec.n is not null and price_now > rec.hi
+      pick 'about_right' when rec.n is not null
+      else null
+}
 
 #(doc) Daily prices for each tracked question, venue and outcome.
 source: pm_q_path is pm_app_q_path_t
 
 #(doc) Daily news article counts (GDELT) and Wikipedia page views for each tracked question.
 source: pm_q_news is pm_app_q_news_t
-
-#(doc) Calibration: of scored markets priced in each 10-cent bin, how many came true, by venue, category and horizon.
-source: pm_calibration is pm_app_calibration_t
-
-#(doc) Brier score, skill against the base rate and calibration slope, by venue, category and horizon.
-source: pm_skill is pm_app_skill_t
-
-#(doc) Forecast quality by how much money was traded before the horizon, 7 days before close.
-source: pm_money is pm_app_money_t
-
-#(doc) The return per dollar of buying Yes at each price and holding to settlement, before and after fees.
-source: pm_longshot is pm_app_longshot_t
 
 #(doc) Brier score for the same markets under each scoring choice.
 source: pm_scoring is pm_app_scoring_t

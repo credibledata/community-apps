@@ -8,8 +8,12 @@ Prices follow the scoring rule's basis:
   the 24-hour VWAP of the gap-filled trades.
 - Manifold: open markets have no price paths in the open builder's tables, so Manifold rows carry no price (the
   question page lists them as a source only).
-The track record (rec_*) is the matching pm_app_calibration row (venue all) at the standard horizon nearest the
-days to the anchor on a log scale; none past 1.5 times the farthest horizon (180 days).
+Each priced row names where its track record is looked up: record_horizon_at, the standard horizon nearest the
+days to the anchor on a log scale (none past 1.5 times the farthest horizon), and record_bin_at, the price's 10-cent
+bin. The record itself (rec_*) is attached by the model from the scored markets (model/records.malloy).
+
+build() holds every rule. main() feeds it the local tables (load_local); the daily refresh (pipeline/daily/now.py)
+feeds it the same inputs fetched from the venues' APIs.
 """
 from __future__ import annotations
 
@@ -63,9 +67,8 @@ TITLE = {
     "oil-high-2026": ("How high oil prices go, and when", "Oil price highs"),
 }
 HZ = {"h730": 730, "h365": 365, "h180": 180, "h90": 90, "h30": 30, "h7": 7, "h1": 1}
-MIN_REC_N = 20
 PAIRS = Path(__file__).resolve().parent / "outcome_pairs.txt"
-TERMS = Path(__file__).resolve().parent / "venue_terms.txt"  # a record resting on fewer markets in its bin is left null rather than shown weak
+TERMS = Path(__file__).resolve().parent / "venue_terms.txt"
 # a full stop after one of these is not the end of a sentence ("H.R. 22", "U.S. Senate", "St. Louis", "No. 26-299")
 ABBR = re.compile(r"(?:\b[A-Z]|\b[A-Z]\.[A-Z]|\b[A-Z]\.[A-Z]\.[A-Z]|\b(?:Mr|Ms|Mrs|Dr|St|Jr|Sr|No|vs|Inc|Co|Corp|Ltd|Lt|Gen|Sen|Rep|Gov|Pres|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|e\.g|i\.e|approx|est))$")
 
@@ -131,16 +134,37 @@ def rec_horizon(days: float | None) -> str | None:
     return min(HZ, key=lambda h: (abs(math.log(days) - math.log(HZ[h])), HZ[h]))
 
 
-def main() -> None:
-    con = duck()
-    con.create_function("rec_horizon", rec_horizon, ["DOUBLE"], "VARCHAR", null_handling="special")
-    con.create_function("short_rules", lambda x: shorten(x, 299), ["VARCHAR"], "VARCHAR", null_handling="special")
+def load_local(con) -> tuple:
+    """The build's inputs from the local tables, as the views and tables build() reads; returns (kend, pend,
+    app_today)."""
     # "today" as the app has it: the newest time in pm_meta (meta.py runs first)
     app_today = con.execute(f"select max(data_through_ts)::timestamp from '{TABLES / 'pm_meta.parquet'}'").fetchone()[0]
     kend = con.execute(f"select max(hour_ts) + interval 1 hour from read_parquet('{KWORK}/tape/hourly/2026-12-*.parquet')").fetchone()[0]
     pend = con.execute(f"select max(hour_ts) from {t('pm_price_hourly_polymarket')} where midpoint is not null").fetchone()[0]
-    print("now: kalshi", kend, "polymarket", pend, flush=True)
-    con.execute(f"create temp table tq as select * from {t('pm_tracked_questions')}")
+    for view, table in (("tq_src", "pm_tracked_questions"), ("mk_k", "pm_markets_kalshi"), ("mk_p", "pm_markets_polymarket"),
+                        ("ev_k", "pm_events_kalshi"), ("ev_p", "pm_events_polymarket"), ("rules_k", "pm_market_rules_kalshi"),
+                        ("matches", "pm_matches"), ("ph_src", "pm_price_hourly_polymarket"),
+                        ("pd_k", "pm_price_daily_kalshi"), ("pd_p", "pm_price_daily_polymarket"),
+                        ("news_src", "pm_news_daily"), ("pv_src", "pm_pageviews_daily")):
+        con.execute(f"create temp view {view} as select * from {t(table)}")
+    # ---- Kalshi prices from the hourly tape (the last 45 days is enough for now, 7 days ago and the sparkline)
+    con.execute(f"""create temp table kh as
+        select h.market_id, h.hour_ts, h.contracts, h.premium
+        from read_parquet('{KWORK}/tape/hourly/2026-1[012]-*.parquet') h
+        where h.hour_ts >= TIMESTAMP '{kend}' - interval 45 day""")
+    gamma = PKG / "data-local" / "raw" / "score-trust" / "gamma_week.json"
+    con.execute(f"create temp view gamma_week as select id market_id, volume1wk from read_json('{gamma}')")
+    return kend, pend, app_today
+
+
+def build(con, kend, pend, app_today, emit, log=print) -> None:
+    """Every table this module writes, from the inputs load_local() names (the daily refresh supplies the same names
+    from the venues' APIs). emit(sql, name, key) takes each table; build() then reads it back as out_<name>.
+    kend and pend are each venue's now, app_today the newest time in pm_meta."""
+    con.create_function("rec_horizon", rec_horizon, ["DOUBLE"], "VARCHAR", null_handling="special")
+    con.create_function("short_rules", lambda x: shorten(x, 299), ["VARCHAR"], "VARCHAR", null_handling="special")
+    log("now: kalshi", kend, "polymarket", pend)
+    con.execute("create temp table tq as select * from tq_src")
     for slug, (title, short) in TITLE.items():
         con.execute("update tq set title = ? where slug = ?", [title, slug])
         SHORT[slug] = short
@@ -162,24 +186,19 @@ def main() -> None:
         select q.slug question_id, 'kalshi' venue, m.market_id, m.outcome_label, m.question mq, m.category mcat,
                m.status, m.status = 'active' is_open, m.open_ts, m.scheduled_close_ts, m.volume_notional, m.volume_premium,
                m.open_interest_last open_interest, m.url, null::varchar settles_on, m.is_multi, r.rules_primary rules_m
-        from tq q join {t('pm_markets_kalshi')} m on m.event_id = q.kalshi_event_ticker
-        left join {t('pm_market_rules_kalshi')} r on r.market_id = m.market_id
+        from tq q join mk_k m on m.event_id = q.kalshi_event_ticker
+        left join rules_k r on r.market_id = m.market_id
         union all
         select q.slug, 'polymarket', m.market_id, m.outcome_label, m.question, m.category, m.status, m.status = 'open',
                m.open_ts, m.scheduled_close_ts, m.volume_notional, m.volume_premium, null, m.url,
                nullif(m.resolution_source, ''), m.is_multi, null::varchar
-        from tq q join {t('pm_markets_polymarket')} m on m.event_id = q.polymarket_event_id""")
-    # ---- Kalshi prices from the hourly tape (the last 45 days is enough for now, 7 days ago and the sparkline)
-    con.execute(f"""create temp table kh as
-        select h.market_id, h.hour_ts, h.contracts, h.premium
-        from read_parquet('{KWORK}/tape/hourly/2026-1[012]-*.parquet') h
-        where h.hour_ts >= TIMESTAMP '{kend}' - interval 45 day""")
+        from tq q join mk_p m on m.event_id = q.polymarket_event_id""")
     # ---- Polymarket midpoints and fills, last 45 days
     con.execute(f"""create temp table ph as
         select market_id, hour_ts obs_ts, midpoint, vwap, notional, premium, trades_known
-        from {t('pm_price_hourly_polymarket')} where hour_ts >= TIMESTAMP '{pend}' - interval 45 day""")
+        from ph_src where hour_ts >= TIMESTAMP '{pend}' - interval 45 day""")
     con.execute(f"""create temp table pdm as
-        select market_id, (day + interval 1 day)::timestamp obs_ts, midpoint from {t('pm_price_daily_polymarket')}
+        select market_id, (day + interval 1 day)::timestamp obs_ts, midpoint from pd_p
         where midpoint is not null and day >= (TIMESTAMP '{pend}' - interval 46 day)::date""")
     con.execute("""create temp table pmid as
         select market_id, obs_ts, midpoint from ph where midpoint is not null
@@ -262,24 +281,18 @@ def main() -> None:
                case when l.venue = 'kalshi' then coalesce(l.volume_premium, 0) < 1000
                     else coalesce(l.volume_premium, m.premium_onchain_to_cutoff, 0) < 1000 end is_thin
         from lab2 l join tq q on q.slug = l.question_id left join qa on qa.question_id = l.question_id and (qa.q_anchor_basis <> 'matched_venue_close' or l.is_multi)
-        left join {t('pm_markets_polymarket')} m on l.venue = 'polymarket' and m.market_id = l.market_id""")
+        left join mk_p m on l.venue = 'polymarket' and m.market_id = l.market_id""")
     con.execute(f"""create temp table rec as
         select r.*, rec_horizon(r.days_to_anchor) rh0, least(floor(r.price_now * 10) / 10, 0.9) bin
         from rec0 r""")
-    con.execute(f"""create temp table rec2 as
-        select r.*, case when c.n is not null then r.rh0 end rec_horizon, r.bin rec_bin_lo, c.n rec_n,
-               c.yes_rate rec_yes_rate, c.lo rec_lo, c.hi rec_hi, c.base_rate rec_base_rate
-        from rec r left join '{TABLES / 'pm_app_calibration.parquet'}' c
-          on c.venue = 'all' and c.category = r.qcat and c.horizon = r.rh0 and abs(c.bin_lo - r.bin) < 1e-9
-         and c.n >= {MIN_REC_N}""")
     # ---- the cross-venue outcome key: a pair in pm_matches whose contract is the same (rules read, Kalshi Yes paying
     # when Polymarket's outcome pays) shares the Kalshi ticker as its key; anything else keeps a key of its own
     con.execute(f"""create temp table okmap as
         select venue, market_id, outcome_key from (
-            select 'kalshi' venue, kalshi_market_id market_id, lower(kalshi_market_id) outcome_key from {t('pm_matches')}
+            select 'kalshi' venue, kalshi_market_id market_id, lower(kalshi_market_id) outcome_key from matches
             where same_contract and kalshi_side = 'yes'
             union all
-            select 'polymarket', polymarket_market_id, lower(kalshi_market_id) from {t('pm_matches')}
+            select 'polymarket', polymarket_market_id, lower(kalshi_market_id) from matches
             where same_contract and kalshi_side = 'yes'
             -- pairs pm_matches missed, checked by hand with a reason each (outcome_pairs.txt)
             union all select 'kalshi', kalshi_market_id, lower(kalshi_market_id) from read_csv('{PAIRS}', all_varchar = true, header = true)
@@ -305,7 +318,7 @@ def main() -> None:
         union all select venue, market_id, outcome_key from okq anti join okmap using (venue, market_id)""")
     con.execute("""create temp table rec3 as
         select r.*, coalesce(o.outcome_key, r.venue || ':' || lower(r.market_id)) outcome_key
-        from rec2 r left join okall o using (venue, market_id)""")
+        from rec r left join okall o using (venue, market_id)""")
     # ---- the board: the four highest-priced outcomes per question and venue, priced now
     con.execute("""create temp table qprem as
         select question_id, sum(coalesce(premium_7d, 0)) qp from rec3 group by 1""")
@@ -313,21 +326,19 @@ def main() -> None:
         select question_id, arg_max(venue, coalesce(vp, -1) * 10 + case venue when 'kalshi' then 1 else 0 end) lead_venue
         from (select question_id, venue, sum(premium_7d) vp from rec3 where price_now is not null group by all) group by 1""")
     con.execute(f"""create temp table closed_q as
-        select q.slug from tq q join {t('pm_markets_kalshi')} m on m.event_id = q.kalshi_event_ticker
+        select q.slug from tq q join mk_k m on m.event_id = q.kalshi_event_ticker
         group by q.slug, q.kalshi_close_ts
         having q.kalshi_close_ts <= TIMESTAMP '{kend}' or bool_and(m.status in ('finalized', 'determined', 'settled'))
         union
-        select q.slug from tq q join {t('pm_markets_polymarket')} m on m.event_id = q.polymarket_event_id
+        select q.slug from tq q join mk_p m on m.event_id = q.polymarket_event_id
         group by q.slug, q.polymarket_close_ts
         having q.polymarket_close_ts <= TIMESTAMP '{pend}' or bool_and(m.status = 'resolved')""")
-    print("off the board, a listing closed or settled:", con.execute("select list(slug order by slug) from closed_q").fetchone()[0])
+    log("off the board, a listing closed or settled:", con.execute("select list(slug order by slug) from closed_q").fetchone()[0])
     con.execute(f"""create temp table board as
         select r.question_id, q.title, r.qcat category, r.olabel outcome_label, r.outcome_rank, r.venue, r.market_id, r.url,
                r.venue = l.lead_venue is_lead, r.price_now, r.price_basis, r.price_ts, r.price_7d_ago,
                r.price_now - r.price_7d_ago move_7d, r.premium_7d, r.open_interest, r.scheduled_close_ts, r.days_to_close,
-               r.anchor_ts, r.days_to_anchor, r.is_thin, r.rec_horizon,
-               case when r.rec_horizon is not null then r.rec_bin_lo end rec_bin_lo,
-               r.rec_n, r.rec_yes_rate, r.rec_lo, r.rec_hi, r.rec_base_rate, qp.qp, r.outcome_key
+               r.anchor_ts, r.days_to_anchor, r.is_thin, r.rh0 record_horizon_at, r.bin record_bin_at, qp.qp, r.outcome_key
         from rec3 r join tq q on q.slug = r.question_id join lead l using (question_id) join qprem qp using (question_id)
         -- open questions only: not settled (status), not past the venue's listed close at the venue's own now, and
         -- the answer not due by the app's today (an FOMC statement or a hand-set decision time already passed)
@@ -338,18 +349,15 @@ def main() -> None:
           -- answer is known or due), even where another venue still lists it as open with a placeholder close
           and r.question_id not in (select slug from closed_q)""")
     con.create_function("section_of", lambda c: SECTION.get(c, "world"), ["VARCHAR"], "VARCHAR")
-    write(con, """select question_id, section_of(category) board_section,
+    emit("""select question_id, section_of(category) board_section,
                          dense_rank() over (partition by section_of(category) order by round(qp, 2) desc, question_id)::bigint section_rank,
                          title, outcome_label, outcome_rank::bigint outcome_rank, venue, market_id, url, category, is_lead,
                          price_now, price_basis, price_ts::timestamptz price_ts, price_7d_ago, move_7d, premium_7d,
                          open_interest, scheduled_close_ts::timestamptz scheduled_close_ts, days_to_close,
-                         anchor_ts::timestamptz anchor_ts, days_to_anchor, is_thin, rec_horizon, rec_bin_lo,
-                         rec_n::bigint rec_n, rec_yes_rate, rec_lo, rec_hi, rec_base_rate, outcome_key,
-                         rec_n is not null has_record,
-                         -- the price against the record's 95% range: inside it, or markets priced like this came true
-                         -- more (or less) often than the price says
-                         case when rec_n is null then null when price_now < rec_lo then 'came_true_more'
-                              when price_now > rec_hi then 'came_true_less' else 'about_right' end rec_verdict,
+                         anchor_ts::timestamptz anchor_ts, days_to_anchor, is_thin,
+                         -- where the track record is looked up (model/records.malloy attaches it): the standard
+                         -- horizon nearest the distance to the answer, and the price's 10-cent bin
+                         record_horizon_at, record_bin_at, outcome_key,
                          price_7d_ago is null is_new, false is_sample
                   from board order by board_section, section_rank, outcome_rank, venue""",
           "pm_app_board", ["question_id", "venue", "outcome_label"])
@@ -358,22 +366,21 @@ def main() -> None:
     # Gamma's own week volume over 250,000 (contracts, Gamma's unit) for open markets, fetched once by gamma_week.py.
     # Mentions markets, combos and crypto strikes listed for under a day are left out; each question (event) shows
     # once, by its largest move.
-    gamma = PKG / "data-local" / "raw" / "score-trust" / "gamma_week.json"
-    con.execute(f"""create temp table gw as select id market_id, volume1wk from read_json('{gamma}') where volume1wk >= 250000""")
+    con.execute("create temp table gw as select market_id, volume1wk from gamma_week where volume1wk >= 250000")
     con.execute(f"""create temp table mv0 as
         select 'kalshi' venue, m.market_id, m.event_id, k.premium_7d, k.notional_7d, m.question, m.outcome_label, m.category,
                m.url, m.open_ts, e.title event_title
         from (select market_id, sum(premium) premium_7d, sum(contracts) notional_7d from kh
               where hour_ts >= TIMESTAMP '{kend}' - interval 7 day group by 1) k
-        join {t('pm_markets_kalshi')} m using (market_id) left join {t('pm_events_kalshi')} e using (event_id)
+        join mk_k m using (market_id) left join ev_k e using (event_id)
         where m.status = 'active' and k.premium_7d >= 100000 and coalesce(m.venue_category, '') <> 'Mentions'
           and m.category <> 'combos'
           and not (m.category = 'crypto' and m.scheduled_close_ts - m.open_ts < interval 1 day)
         union all
         select 'polymarket', m.market_id, m.event_id, pr.premium_7d, g.volume1wk, m.question, m.outcome_label, m.category,
                m.url, m.open_ts, e.title
-        from gw g join {t('pm_markets_polymarket')} m on m.market_id = g.market_id
-        left join {t('pm_events_polymarket')} e on e.event_id = m.event_id
+        from gw g join mk_p m on m.market_id = g.market_id
+        left join ev_p e on e.event_id = m.event_id
         left join (select market_id, premium_7d from prem7 where venue = 'polymarket') pr on pr.market_id = m.market_id
         where m.status = 'open' and not list_contains(coalesce(m.venue_tags, []), 'mentions') and m.category <> 'combos'
           and not (m.category = 'crypto' and m.scheduled_close_ts - m.open_ts < interval 1 day)""")
@@ -388,7 +395,7 @@ def main() -> None:
         from mv0 join mvn using (venue, market_id) join mv7 using (venue, market_id)
         where mvn.p is not null and mv7.p is not null and mv0.open_ts <= mv7.p_ts
         qualify row_number() over (partition by venue, event_id order by round(abs(mvn.p - mv7.p), 6) desc, round(notional_7d, 2) desc, market_id) = 1""")
-    write(con, """select row_number() over (order by round(abs(move_7d), 6) desc, round(notional_7d, 2) desc, market_id)::bigint rank, m.venue,
+    emit("""select row_number() over (order by round(abs(move_7d), 6) desc, round(notional_7d, 2) desc, market_id)::bigint rank, m.venue,
                          m.market_id, (select any_value(question_id) from qm where qm.venue = m.venue and qm.market_id = m.market_id) question_id,
                          clean_title(coalesce(m.event_title, m.question)) title,
                          case when lower(m.outcome_label) in ('yes', 'no') or m.outcome_label = m.question then null
@@ -397,41 +404,41 @@ def main() -> None:
                          m.notional_7d, case m.venue when 'kalshi' then 'tape contracts' else 'Gamma volume1wk' end notional_7d_source,
                          false is_sample
                   from movers m qualify rank <= 20 order by rank""", "pm_app_movers", ["rank"])
-    print("movers by venue", con.execute(f"select venue, count(*) from '{TABLES / 'pm_app_movers.parquet'}' group by 1").fetchall())
+    log("movers by venue", con.execute("select venue, count(*) from out_pm_app_movers group by 1").fetchall())
 
     # ---- sparkline: the last 30 days, daily, for every board and mover market
-    con.execute(f"""create temp table sp_m as select distinct venue, market_id from '{TABLES / 'pm_app_board.parquet'}'
-                    union select venue, market_id from '{TABLES / 'pm_app_movers.parquet'}'""")
+    con.execute("""create temp table sp_m as select distinct venue, market_id from out_pm_app_board
+                    union select venue, market_id from out_pm_app_movers""")
     con.execute(f"""create temp table spark as
         select 'kalshi' venue, d.market_id, d."day" "day", d.vwap price
-        from {t('pm_price_daily_kalshi')} d semi join (select market_id from sp_m where venue = 'kalshi') s using (market_id)
+        from pd_k d semi join (select market_id from sp_m where venue = 'kalshi') s using (market_id)
         where d."day" > (TIMESTAMP '{kend}' - interval 30 day)::date and d.vwap is not null
         union all
         select 'polymarket', d.market_id, d."day", coalesce(d.midpoint, d.vwap)
-        from {t('pm_price_daily_polymarket')} d semi join (select market_id from sp_m where venue = 'polymarket') s using (market_id)
+        from pd_p d semi join (select market_id from sp_m where venue = 'polymarket') s using (market_id)
         where d."day" > (TIMESTAMP '{pend}' - interval 30 day)::date and coalesce(d.midpoint, d.vwap) is not null""")
-    write(con, "select venue, market_id, \"day\", price, false is_sample from spark order by all", "pm_app_spark",
+    emit("select venue, market_id, \"day\", price, false is_sample from spark order by all", "pm_app_spark",
           ["venue", "market_id", "day"])
 
     # ---- the question page
     con.execute(f"""create temp table qpath0 as
         select l.question_id, l.venue, l.olabel outcome_label, d."day" "day", d.vwap price, d.premium,
                coalesce(o.outcome_key, l.venue || ':' || lower(l.market_id)) outcome_key
-        from lab2 l left join okall o using (venue, market_id) join {t('pm_price_daily_kalshi')} d on l.venue = 'kalshi' and d.market_id = l.market_id
+        from lab2 l left join okall o using (venue, market_id) join pd_k d on l.venue = 'kalshi' and d.market_id = l.market_id
         where l.outcome_rank <= 4 and d.vwap is not null
         union all
         select l.question_id, l.venue, l.olabel, d."day", coalesce(d.midpoint, d.vwap),
                case when d.trades_known then d.premium end, coalesce(o.outcome_key, l.venue || ':' || lower(l.market_id))
-        from lab2 l left join okall o using (venue, market_id) join {t('pm_price_daily_polymarket')} d on l.venue = 'polymarket' and d.market_id = l.market_id
+        from lab2 l left join okall o using (venue, market_id) join pd_p d on l.venue = 'polymarket' and d.market_id = l.market_id
         where l.outcome_rank <= 4 and coalesce(d.midpoint, d.vwap) is not null""")
-    write(con, "select question_id, venue, outcome_label, \"day\", price, premium, outcome_key, false is_sample from qpath0 order by all", "pm_app_q_path",
+    emit("select question_id, venue, outcome_label, \"day\", price, premium, outcome_key, false is_sample from qpath0 order by all", "pm_app_q_path",
           ["question_id", "venue", "outcome_label", "day"])
     rows = con.execute("select slug, rules_note, kalshi_rules, polymarket_rules from tq").fetchall()
     con.execute("create temp table qtext (slug varchar, short_title varchar, blurb varchar)")
     con.executemany("insert into qtext values (?, ?, ?)",
                     [(s, SHORT.get(s), shorten(first_sentence(rn or kr or pr), 240))
                      for s, rn, kr, pr in rows])
-    write(con, f"""
+    emit("""
         select q.slug question_id, q.title, x.short_title, q.category, section_of(q.category) board_section,
                coalesce(k.kind, 'binary') kind, x.blurb,
                coalesce(b.scheduled_close_ts, least(q.kalshi_close_ts, q.polymarket_close_ts)::timestamptz) scheduled_close_ts,
@@ -440,7 +447,7 @@ def main() -> None:
                (select min("day") from qpath0 p where p.question_id = q.slug) first_day,
                q.gdelt_query news_terms, q.wikipedia_articles[1] wiki_article, false is_sample
         from tq q join qtext x using (slug) left join kinds k on k.question_id = q.slug
-        left join (select question_id, any_value(scheduled_close_ts) scheduled_close_ts from '{TABLES / 'pm_app_board.parquet'}'
+        left join (select question_id, any_value(scheduled_close_ts) scheduled_close_ts from out_pm_app_board
                    where is_lead and outcome_rank = 1 group by 1) b on b.question_id = q.slug
         order by question_id""", "pm_app_questions", ["question_id"])
 
@@ -462,46 +469,53 @@ def main() -> None:
                case when vt.same_terms = false then vt.note else r.match_note end match_note, vt.note terms_note
         from qrules r left join (select question_id, venue, same_terms::boolean same_terms, note
                                  from read_csv('{TERMS}', all_varchar = true, header = true)) vt using (question_id, venue)""")
-    write(con, f"""
+    emit("""
         select r.question_id, r.venue, r.market_id, r.olabel outcome_label, r.outcome_rank::bigint outcome_rank,
-               r.price_now, r.price_7d_ago, r.price_basis, r.scheduled_close_ts::timestamptz scheduled_close_ts,
+               r.qcat category, r.price_now, r.price_7d_ago, r.price_basis, r.scheduled_close_ts::timestamptz scheduled_close_ts,
                r.days_to_close, r.anchor_ts::timestamptz anchor_ts, r.days_to_anchor,
                coalesce(short_rules(r.rules_m), x.rules) rules, r.settles_on, x.same_contract, x.match_note, r.volume_notional,
-               r.volume_premium, r.open_interest, r.url, r.is_thin, r.rec_horizon,
-               case when r.rec_horizon is not null then r.rec_bin_lo end rec_bin_lo, r.rec_n::bigint rec_n,
-               r.rec_yes_rate, r.rec_lo, r.rec_hi, r.rec_base_rate, r.outcome_key, x.same_terms, x.terms_note,
-               -- the same test as the board's rec_verdict
-               case when r.rec_n is null then null when r.price_now < r.rec_lo then 'came_true_more'
-                    when r.price_now > r.rec_hi then 'came_true_less' else 'about_right' end rec_verdict, false is_sample
+               r.volume_premium, r.open_interest, r.url, r.is_thin, r.rh0 record_horizon_at,
+               case when r.price_now is not null then r.bin end record_bin_at, r.outcome_key, x.same_terms, x.terms_note,
+               false is_sample
         from rec3 r left join qrules2 x using (question_id, venue)
         where r.outcome_rank <= 12
         union all by name
         -- Manifold: listed as a source; its open markets have no price in the open builder's tables, and its money
         -- is play money (mana), so volume stays null here
         select q.slug question_id, 'manifold' venue, q.manifold_market_id market_id,
-               null outcome_label, 1::bigint outcome_rank, null::double price_now, null::double price_7d_ago, null price_basis,
+               null outcome_label, 1::bigint outcome_rank, q.category, null::double price_now, null::double price_7d_ago, null price_basis,
                q.manifold_close_ts::timestamptz scheduled_close_ts, null::double days_to_close, null::timestamptz anchor_ts,
                null::double days_to_anchor, x.rules, null settles_on,
                x.same_contract, x.match_note, null::double volume_notional, null::double volume_premium,
-               null::double open_interest, q.manifold_url url, null::boolean is_thin, null rec_horizon, null::double rec_bin_lo,
-               null::bigint rec_n, null::double rec_yes_rate, null::double rec_lo, null::double rec_hi,
-               null::double rec_base_rate, 'manifold:' || lower(q.manifold_market_id) outcome_key, x.same_terms, x.terms_note,
-               null::varchar rec_verdict, false is_sample
+               null::double open_interest, q.manifold_url url, null::boolean is_thin, null::varchar record_horizon_at,
+               null::double record_bin_at, 'manifold:' || lower(q.manifold_market_id) outcome_key, x.same_terms, x.terms_note,
+               false is_sample
         from tq q join qrules2 x on x.question_id = q.slug and x.venue = 'manifold'
         order by question_id, outcome_rank, venue""", "pm_app_q_markets", ["question_id", "venue", "outcome_label"])
 
     # ---- news marks: GDELT articles and the first Wikipedia article's daily views, from the question's first day
-    write(con, f"""
+    emit(f"""
         with days as (
           select q.question_id, q.wiki_article, unnest(generate_series(q.first_day, (TIMESTAMP '{pend}')::date - 1, interval 1 day))::date "day"
-          from '{TABLES / 'pm_app_questions.parquet'}' q where q.first_day is not null),
-        nw as (select slug question_id, day_utc "day", sum(articles)::bigint a from {t('pm_news_daily')} group by all),
-        pv as (select slug question_id, article, day_utc "day", sum(views)::bigint v from {t('pm_pageviews_daily')} group by all)
+          from out_pm_app_questions q where q.first_day is not null),
+        nw as (select slug question_id, day_utc "day", sum(articles)::bigint a from news_src group by all),
+        pv as (select slug question_id, article, day_utc "day", sum(views)::bigint v from pv_src group by all)
         select d.question_id, d."day", nw.a news_articles, pv.v page_views, false is_sample
         from days d left join nw using (question_id, "day")
         left join pv on pv.question_id = d.question_id and pv."day" = d."day" and replace(pv.article, ' ', '_') = replace(d.wiki_article, ' ', '_')
         where nw.a is not null or pv.v is not null
         order by 1, 2""", "pm_app_q_news", ["question_id", "day"])
+
+
+def main() -> None:
+    con = duck()
+    kend, pend, app_today = load_local(con)
+
+    def emit(sql: str, name: str, key: list[str]) -> None:
+        write(con, sql, name, key)
+        con.execute(f"create or replace temp table out_{name} as select * from '{TABLES / f'{name}.parquet'}'")
+
+    build(con, kend, pend, app_today, emit, log=lambda *a: print(*a, flush=True))
 
 
 if __name__ == "__main__":

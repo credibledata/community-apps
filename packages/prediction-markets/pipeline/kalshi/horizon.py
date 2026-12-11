@@ -10,6 +10,9 @@
                        work/kalshi/horizon/candles/, so a stopped run resumes.
   horizon.py build     writes pm_horizon_kalshi from the plan, the candles and the hourly tape.
 
+plan_rows and horizon_rows hold the rules, over inputs passed in as relations; the daily refresh
+(pipeline/daily/settled_kalshi.py) calls them on the same shapes built from Kalshi's API.
+
 Horizons, per DESIGN.md: h180, h90, h30, h7, h1 = scheduled close minus 180, 90, 30, 7, 1 days; open_plus_7 = open + 7 days;
 last = the last moment the market was open (the earlier of the scheduled and the actual close).
 A market is scored at a horizon only if it was open then (open_ts <= H < close_ts), so the plan
@@ -42,6 +45,15 @@ MIDTERM_SERIES = r"^(KX)?(SENATE|HOUSE|GOV)"  # race-level 2026 Senate, House an
 def plan() -> None:
     con = duck("4GB", 3)
     con.execute(f"create temp view mk as select * from read_parquet('{TABLES}/pm_markets_kalshi.parquet')")
+    plan_rows(con, "(select max(last_trade_ts) from mk)")
+    con.execute(f"copy (select * from plan_out order by market_id, horizon) to '{HZ}/plan.parquet' (format parquet)")
+    print(con.execute(f"""select priority, count(distinct market_id), count(*) from '{HZ}/plan.parquet'
+        group by 1 order by 1""").fetchall())
+
+
+def plan_rows(con, through: str) -> None:
+    """Temp table plan_out: market x horizon with its fetch priority, for the markets in view mk (pm_markets_kalshi's
+    columns), horizons no later than the SQL expression `through` (the newest trade in the data)."""
     # Which markets get horizon rows at all: every traded non-sports, non-crypto market (thin ones are kept
     # and flagged), sports and crypto with $1,000+ premium, and every 2026 midterm race market.
     con.execute(f"""create temp table sel as
@@ -53,7 +65,7 @@ def plan() -> None:
                or volume_premium >= 1000
                or (series_id similar to '{MIDTERM_SERIES}.*' and category = 'elections_us'
                    and scheduled_close_ts between TIMESTAMP '2026-10-01' and TIMESTAMP '2027-01-31'))""")
-    con.execute("""create temp table hz as
+    con.execute(f"""create temp table hz as
         with h as (
           select market_id, 'h180' horizon, scheduled_close_ts - interval 180 day ts from sel union all
           select market_id, 'h90', scheduled_close_ts - interval 90 day from sel union all
@@ -66,10 +78,10 @@ def plan() -> None:
                s.scheduled_close_ts, s.status
         from h join sel s using (market_id)
         where h.ts >= s.open_ts and h.ts < coalesce(s.close_ts, s.scheduled_close_ts)
-          and h.ts <= (select max(last_trade_ts) from mk)""")
+          and h.ts <= {through}""")
     # Fetch priority. Sports and crypto $10,000+ get a stable pseudo-random rank within each close month,
     # so a partial run is an even sample by month.
-    con.execute(f"""copy (
+    con.execute("""create temp table plan_out as
         select hz.*,
           case when is_midterm then 1
                when category not in ('sports', 'crypto') and volume_premium >= 1000 then
@@ -80,9 +92,7 @@ def plan() -> None:
                else null end priority,
           row_number() over (partition by category, date_trunc('month', scheduled_close_ts)
                              order by hash(market_id), market_id) month_rank
-        from hz order by market_id, horizon) to '{HZ}/plan.parquet' (format parquet)""")
-    print(con.execute(f"""select priority, count(distinct market_id), count(*) from '{HZ}/plan.parquet'
-        group by 1 order by 1""").fetchall())
+        from hz""")
 
 
 def _num(d: dict | None, *keys):
@@ -211,9 +221,21 @@ def fetch(max_priority: int, threads: int = 3, sports_crypto_per_month: int | No
 def build() -> None:
     con = duck("4GB", 3)
     con.execute(f"create temp table pl as select * from '{HZ}/plan.parquet'")
+    horizon_rows(con, f"read_parquet('{CANDLES}/*.parquet')", f"read_parquet('{TAPE}/hourly/*.parquet')")
+    out = TABLES / "pm_horizon_kalshi.parquet"
+    con.execute(f"copy (select * from hk order by market_id, horizon) to '{out}' (format parquet, compression zstd)")
+    n, nk = con.execute(f"select count(*), count(distinct (market_id, horizon)) from '{out}'").fetchone()
+    assert n == nk, (n, nk)
+    print(con.execute(f"select horizon, price_basis, count(*), count(*) filter (where is_thin) from '{out}' group by all order by all").fetchall())
+
+
+def horizon_rows(con, candles: str, tape_hourly: str, buckets: int = 8) -> None:
+    """Temp table hk (pm_horizon_kalshi's rows) for the plan in temp table pl, from the hourly candles (market_id,
+    end_ts in epoch seconds, bid, ask, price_close) and the hourly tape (market_id, hour_ts, trades, contracts,
+    premium), the tape in hash buckets to bound memory."""
     con.execute(f"""create temp table c as
         select market_id, to_timestamp(end_ts)::timestamp end_ts, bid, ask, price_close
-        from read_parquet('{CANDLES}/*.parquet') where bid is not null and ask is not null
+        from {candles} where bid is not null and ask is not null
         qualify row_number() over (partition by market_id, end_ts order by bid, ask) = 1""")
     # Quote at H: the hourly candle whose end is at or before H (H rounded down to the hour), at most 2 hours old.
     con.execute("""create temp table q as
@@ -222,18 +244,18 @@ def build() -> None:
         where c.end_ts >= date_trunc('hour', pl.ts) - interval 2 hour""")
     # Cumulative premium and trades from the hourly tape, by hash bucket to bound memory.
     parts = []
-    for b in range(8):
+    for b in range(buckets):
         con.execute(f"""create or replace temp table hb as
             select market_id, hour_ts + interval 1 hour hour_end, sum(trades) trades, sum(contracts) contracts,
                    sum(premium) premium
-            from read_parquet('{TAPE}/hourly/*.parquet') h semi join (select distinct market_id from pl) s using (market_id)
-            where hash(market_id) % 8 = {b} group by all""")
+            from {tape_hourly} h semi join (select distinct market_id from pl) s using (market_id)
+            where hash(market_id) % {buckets} = {b} group by all""")
         con.execute("""create or replace temp table cum as
             select market_id, hour_end,
                    sum(premium) over w cum_premium, sum(trades) over w cum_trades, sum(contracts) over w cum_contracts
             from hb window w as (partition by market_id order by hour_end rows unbounded preceding)""")
         # Materialise each side first: the same ASOF joins written as CTEs planned badly and ran for many minutes.
-        con.execute(f"create or replace temp table p as select market_id, horizon, ts from pl where hash(market_id) % 8 = {b}")
+        con.execute(f"create or replace temp table p as select market_id, horizon, ts from pl where hash(market_id) % {buckets} = {b}")
         con.execute("""create or replace temp table a as select p.*, c.cum_premium, c.cum_trades, c.cum_contracts
             from p asof left join cum c on c.market_id = p.market_id and c.hour_end <= p.ts""")
         con.execute("""create or replace temp table p24 as select market_id, horizon, ts - interval 24 hour ts24 from p""")
@@ -247,8 +269,7 @@ def build() -> None:
             from a join b24 using (market_id, horizon)""")
         parts.append(f"part{b}")
     con.execute("create temp table agg as " + " union all ".join(f"select * from {p}" for p in parts))
-    out = TABLES / "pm_horizon_kalshi.parquet"
-    con.execute(f"""copy (
+    con.execute("""create temp table hk as
         select 'kalshi' venue, pl.market_id, pl.horizon, pl.ts, pl.category,
                case when q.bid is not null then (q.bid + q.ask) / 2 when a.contracts_24h > 0 then a.vwap_24h end price,
                case when q.bid is not null then 'midpoint' when a.contracts_24h > 0 then 'vwap_24h' else 'none' end price_basis,
@@ -261,11 +282,7 @@ def build() -> None:
                               case when q.bid is null and coalesce(a.contracts_24h, 0) = 0 then 'no_price' end) thin_reason,
                date_diff('second', pl.ts, pl.scheduled_close_ts) / 86400.0 days_to_scheduled_close,
                pl.is_midterm, pl.priority fetch_priority
-        from pl left join q using (market_id, horizon) left join agg a using (market_id, horizon)
-        order by market_id, horizon) to '{out}' (format parquet, compression zstd)""")
-    n, nk = con.execute(f"select count(*), count(distinct (market_id, horizon)) from '{out}'").fetchone()
-    assert n == nk, (n, nk)
-    print(con.execute(f"select horizon, price_basis, count(*), count(*) filter (where is_thin) from '{out}' group by all order by all").fetchall())
+        from pl left join q using (market_id, horizon) left join agg a using (market_id, horizon)""")
 
 
 if __name__ == "__main__":

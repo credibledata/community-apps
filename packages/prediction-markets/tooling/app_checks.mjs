@@ -3,7 +3,7 @@
 // must never show (undefined, NaN, null, em dashes), words that read as betting promotion, betting language and stock
 // "AI" phrasing in the app's own prose, a price over 100 cents or
 // a percent over 100, slow queries, sample-data stamps and "coming soon" sections; and on the board, that every
-// track record matches its row in the calibration table and that the app's "today" is the newest time in pm_meta.
+// track record matches its cell in the lookup grid and that the app's "today" is the newest time in pm_meta.
 // Screenshots go to data-local/work/app/shots.
 //   node tooling/app_checks.mjs [route ...] [--widths=390,1440] [--themes=light,dark] [--no-shots]
 import { createRequire } from "node:module";
@@ -112,7 +112,8 @@ for (const [name, hash] of routes) {
         }
         await page.mouse.move(0, 0);
       }
-      // the board: every track record equals its pm_app_calibration row (venue all), and "today" is pm_meta's newest time
+      // the board: every track record equals the lookup's cell for its category (all venues pooled), and "today" is
+      // pm_meta's newest time
       if (name.startsWith("board") && width === widths[0] && theme === themes[0]) {
         const chk = await page.evaluate(async () => {
           const out = [];
@@ -121,11 +122,13 @@ for (const [name, hash] of routes) {
           if (!newest.length) out.push("no pm_meta rows");
           else if (Math.abs(Date.parse(window.__pm.today) - Math.max(...newest)) > 1000) out.push(`today ${window.__pm.today} is not pm_meta's newest ${new Date(Math.max(...newest)).toISOString()}`);
           const board = window.__pm?.rows?.board?.rows ?? [];
-          const grid = await window.Publisher.query("index.malloy", "", { queryName: "track_grid", givens: {} });
+          const grids = {};
+          for (const c of new Set(board.map((b) => b.category)))
+            grids[c] = await window.Publisher.query("index.malloy", "", { queryName: "track_grid", givens: { CAT: c } });
           let checked = 0;
           for (const b of board) {
             if (b.rec_horizon == null) { if (b.rec_n != null) out.push(`${b.market_id}: n without a horizon`); continue; }
-            const g = grid.find((r) => r.category === b.category && r.horizon === b.rec_horizon && Math.abs(r.bin_lo - b.rec_bin_lo) < 1e-9);
+            const g = grids[b.category].find((r) => r.horizon === b.rec_horizon && Math.abs(r.bin_lo - b.rec_bin_lo) < 1e-9);
             if (!g) { out.push(`${b.market_id}: no calibration row for ${b.category} ${b.rec_horizon} ${b.rec_bin_lo}`); continue; }
             if (Math.abs(g.n - b.rec_n) > 0 || Math.abs(g.yes_rate - b.rec_yes_rate) > 1e-9) out.push(`${b.market_id}: record ${b.rec_n}/${b.rec_yes_rate} differs from calibration ${g.n}/${g.yes_rate}`);
             const bin = Math.min(0.9, Math.floor(b.price_now * 10) / 10);
@@ -135,7 +138,7 @@ for (const [name, hash] of routes) {
           return { out, checked, rows: board.length };
         });
         chk.out.slice(0, 8).forEach((o) => problems.push(`${tag}: board record: ${o}`));
-        console.log(`  board records: ${chk.checked} of ${chk.rows} rows checked against the calibration table, ${chk.out.length} problems`);
+        console.log(`  board records: ${chk.checked} of ${chk.rows} rows checked against the lookup grid, ${chk.out.length} problems`);
       }
       const r = await page.evaluate(([wrong, promo, tips, banned, prose_sel]) => {
         const out = { hscroll: document.documentElement.scrollWidth > window.innerWidth + 1, overlaps: [], empty: [], words: [], soon: [], timings: window.__pm?.timings ?? [], stamps: document.querySelectorAll(".stamp").length, errors: [] };

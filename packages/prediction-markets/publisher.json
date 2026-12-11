@@ -1,5 +1,27 @@
 {
   "name": "prediction-markets",
-  "version": "0.0.1",
-  "description": "Prediction market prices from Kalshi, Polymarket and Manifold on the questions in the news, each beside how often past markets priced like it came true."
+  "version": "0.0.2",
+  "description": "Prediction market prices from Kalshi, Polymarket and Manifold on the questions in the news, each beside how often past markets priced like it came true.",
+  "skillSets": {
+    "refresh": {
+      "path": "skill_sets/refresh",
+      "description": "How to run this package's daily refresh and weekly question pick on the agent computer: preflight, the job, the appends or the proposal, and the report."
+    }
+  },
+  "workflows": {
+    "daily-refresh": {
+      "description": "Brings the app's daily tables up to today from the venues' public APIs by appending rows to the community database: the board's prices, the tracked questions, the biggest moves, the next FOMC meeting's odds, Kalshi's volume this month and the newly settled markets the track records count.",
+      "instructions": "workflows/daily-refresh/instructions.md",
+      "skillSets": [
+        "refresh"
+      ]
+    },
+    "weekly-questions": {
+      "description": "Proposes this week's tracked questions as a pull request for a person to merge: drops questions that closed on every venue and adds the most-traded open ones of the last week, matched across venues by a checked rule.",
+      "instructions": "workflows/weekly-questions/instructions.md",
+      "skillSets": [
+        "refresh"
+      ]
+    }
+  }
 }

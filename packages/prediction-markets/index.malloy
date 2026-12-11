@@ -7,11 +7,16 @@
 // Every query names a limit: Publisher returns 1,000 rows from a query without one, and the size rule keeps every
 // page table far under the limit given.
 
+import "tables.malloy"
 import "model/pages.malloy"
+import "model/records.malloy"
 
 given: Q :: string is 'fed-jan-2027'
 given: CAT :: string is 'all'
 given: HZ :: string is 'h7'
+// the daily refresh reads the stored question paths back a range of days at a time
+given: DAY_FROM :: string is '2000-01-01'
+given: DAY_TO :: string is '2100-01-01'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared
@@ -71,10 +76,9 @@ query: q_news is pm_q_news -> {
   limit: 100000
 }
 
-#(doc) The track record for a question's category: every horizon and price bin, all venues pooled.
-query: q_record is pm_calibration -> {
-  where: venue = 'all' and category = $CAT
-  select: *
+#(doc) The track record for a question's category (or all): every horizon and price bin, all venues pooled.
+query: q_record is pm_scored -> calibration + {
+  where: $CAT = 'all' or category = $CAT
   order_by: horizon, bin_lo
   limit: 100000
 }
@@ -82,51 +86,69 @@ query: q_record is pm_calibration -> {
 // ---------------------------------------------------------------------------------------------------------------
 // How far to trust a price
 
-#(doc) The lookup's grid: every category, horizon and price bin, all venues pooled.
-query: track_grid is pm_calibration -> {
-  where: venue = 'all'
-  select: category, horizon, bin_lo, n, mean_price, yes_rate, lo, hi, base_rate, is_sample
-  order_by: category, horizon, bin_lo
+#(doc) The lookup's grid for one category (or all): every horizon and price bin, all venues pooled.
+query: track_grid is pm_scored -> calibration + {
+  where: $CAT = 'all' or category = $CAT
+  order_by: horizon, bin_lo
   limit: 100000
 }
 
 #(doc) Calibration at 180, 30 and 1 days before the answer for one category (or all), all venues pooled.
-query: calibration_by_horizon is pm_calibration -> {
-  where: venue = 'all' and category = $CAT and horizon ? 'h180' | 'h30' | 'h1'
-  select: *
+query: calibration_by_horizon is pm_scored -> calibration + {
+  where: ($CAT = 'all' or category = $CAT) and horizon ? 'h180' | 'h30' | 'h1'
   order_by: horizon, bin_lo
   limit: 100000
 }
 
 #(doc) Calibration by venue at one horizon, all categories pooled.
-query: calibration_by_venue is pm_calibration -> {
-  where: venue != 'all' and category = 'all' and horizon = $HZ
-  select: *
+query: calibration_by_venue is pm_scored -> calibration + {
+  where: horizon = $HZ
+  group_by: venue
   order_by: venue, bin_lo
   limit: 100000
 }
 
-#(doc) Calibration slope and skill for every category and horizon, all venues pooled.
-query: slopes is pm_skill -> {
-  where: venue = 'all'
-  select: *
-  order_by: category, horizon
-  limit: 100000
-}
-
-#(doc) Skill against the base rate by venue and category, 7 days before close.
-query: skill_grid is pm_skill -> {
-  where: venue != 'all' and category != 'all' and horizon = 'h7'
-  select: *
+#(doc) Skill against the base rate by venue and category, 7 days before the answer, above the money floor.
+query: skill_grid is pm_scored -> {
+  where: not is_thin and horizon = 'h7'
+  group_by: venue, category
+  aggregate: n_markets is n, n_events, brier, log_loss, base_rate is yes_rate, brier_base, skill, sample_rows
   order_by: venue, category
   limit: 100000
 }
 
-#(doc) Forecast quality by money traded before the horizon.
-query: money is pm_money -> { select: *; order_by: venue, band_order; limit: 100000 }
+#(doc) Forecast quality by money paid before the price, 7 days before the answer, by venue (Kalshi and Polymarket). Under $1,000 is below the floor, shown as thin. The base rate is each market's category's.
+query: money is pm_scored -> {
+  where: horizon = 'h7' and (venue ? 'kalshi' | 'polymarket') and premium_to_date is not null
+    and (not is_thin or premium_to_date < 1000) and base_rate is not null
+  group_by: venue, band, band_label, band_order
+    is_thin is band = 'under_1k'
+  aggregate: n, brier, brier_base is brier_base_row, skill is skill_row, sample_rows
+  order_by: venue, band_order
+  limit: 100000
+}
 
-#(doc) Return per dollar on Yes by entry price, before and after fees.
-query: longshot is pm_longshot -> { select: *; order_by: venue, bucket_lo; limit: 100000 }
+#(doc) The same, both venues pooled.
+query: money_all is pm_scored -> {
+  where: horizon = 'h7' and (venue ? 'kalshi' | 'polymarket') and premium_to_date is not null
+    and (not is_thin or premium_to_date < 1000) and base_rate is not null
+  group_by: band, band_label, band_order
+    is_thin is band = 'under_1k'
+  aggregate: n, brier, brier_base is brier_base_row, skill is skill_row, sample_rows
+} -> {
+  select: venue is 'all', *
+  order_by: band_order
+  limit: 100000
+}
+
+#(doc) Return per dollar on Yes by entry price, bought 7 days before the answer and held, before and after fees.
+query: longshot is pm_scored -> {
+  where: horizon = 'h7' and not is_thin and (venue ? 'kalshi' | 'polymarket') and price_raw > 0
+  group_by: venue, bucket_lo, bucket_hi
+  aggregate: n, return_before, return_after, sample_rows
+  order_by: venue, bucket_lo
+  limit: 100000
+}
 
 #(doc) Brier score under each scoring choice, by venue.
 query: scoring is pm_scoring -> { select: *; order_by: method_order, venue; limit: 100000 }
@@ -195,3 +217,107 @@ query: whale_2024 is pm_whale_2024 -> { select: *; order_by: `day`; limit: 10000
 #(doc) Price impact of $100,000 by week since listing.
 query: depth is pm_depth -> { select: *; order_by: market_key, `week`; limit: 100000 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The daily refresh (pipeline/daily) reads these back: the newest stored version of every key of each table it writes
+// to, removed ones included, so it can add only what changed.
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_board.
+query: daily_stored_pm_app_board is pm_app_board_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_fed_next.
+query: daily_stored_pm_app_fed_next is pm_app_fed_next_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_movers.
+query: daily_stored_pm_app_movers is pm_app_movers_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_q_markets.
+query: daily_stored_pm_app_q_markets is pm_app_q_markets_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_q_news.
+query: daily_stored_pm_app_q_news is pm_app_q_news_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_q_path.
+query: daily_stored_pm_app_q_path is pm_app_q_path_newest -> {
+  where: not removed and `day` >= $DAY_FROM::date and `day` < $DAY_TO::date
+  select: *
+  limit: 100000
+}
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_questions.
+query: daily_stored_pm_app_questions is pm_app_questions_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_spark.
+query: daily_stored_pm_app_spark is pm_app_spark_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_app_volume_month.
+query: daily_stored_pm_app_volume_month is pm_app_volume_month_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest stored version of each key, unless removed, of pm_meta.
+query: daily_stored_pm_meta is pm_meta_newest -> { where: not removed; select: *; limit: 100000 }
+
+#(doc) Daily refresh: the newest built_at stored. pm_meta loads last in every run, so its newest version is the last run's.
+query: daily_built_at is pm_meta_versions -> { aggregate: built_at is max(built_at) }
+
+#(doc) Daily refresh: pm_scored's stored columns, in their order (one row), which the rows a run appends must match.
+query: daily_stored_pm_scored is pm_scored_t -> { select: *; limit: 1 }
+
+// What the daily refresh's now step reads back (pipeline/daily/now.py READBACK): stored values the venues' APIs
+// no longer serve.
+
+#(doc) Daily refresh: now_q_path_stored (pipeline/daily/now.py).
+query: now_q_path_stored is pm_app_q_path_t -> {
+  where: venue = 'polymarket' and `day` >= $DAY_FROM::date and `day` < $DAY_TO::date
+  select: question_id, venue, outcome_label, outcome_key, `day`, price, premium
+  limit: 100000
+}
+
+#(doc) Daily refresh: now_q_markets_stored (pipeline/daily/now.py).
+query: now_q_markets_stored is pm_app_q_markets_t -> {
+  select: question_id, venue, market_id, outcome_key, volume_premium
+  limit: 100000
+}
+
+#(doc) Daily refresh: now_q_news_stored (pipeline/daily/now.py).
+query: now_q_news_stored is pm_app_q_news_t -> {
+  where: news_articles is not null
+  select: question_id, `day`, news_articles
+  limit: 100000
+}
+
+#(doc) Daily refresh: now_meta_stored (pipeline/daily/now.py).
+query: now_meta_stored is pm_meta_t -> { select: venue, data_through_ts, markets, settled; limit: 100000 }
+
+#(doc) Daily refresh: now_scored_h7 (pipeline/daily/now.py).
+query: now_scored_h7 is pm_scored_t -> {
+  where: horizon = 'h7'
+  group_by: venue
+  aggregate:
+    scored_h7 is count() { where: not is_thin }
+    thin_h7 is count() { where: is_thin }
+  limit: 100000
+}
+
+#(doc) Daily refresh: settled_watermark (pipeline/daily/settled.py).
+query: settled_watermark is pm_scored_t -> {
+  group_by: venue
+  aggregate: settled_through is max(settled_ts)
+} -> {
+  select: venue, settled_through_text is settled_through::string
+  limit: 100
+}
+
+#(doc) Daily refresh: settled_base_rates (pipeline/daily/settled.py).
+query: settled_base_rates is pm_scored_t -> {
+  where: not is_thin
+  group_by: category, horizon
+  aggregate: base_rate is avg(y), base_n is count()
+  limit: 100000
+}
+
+#(doc) Daily refresh: settled_kalshi_spreads (pipeline/daily/settled.py).
+query: settled_kalshi_spreads is pm_scored_t -> {
+  where: venue = 'kalshi' and horizon = 'h7' and not is_thin and price_raw > 0 and spread != null
+    and settled_ts::date >= $DAY_FROM::date and settled_ts::date < $DAY_TO::date
+  select: venue, horizon, is_thin, price_raw, spread
+  limit: 100000
+}

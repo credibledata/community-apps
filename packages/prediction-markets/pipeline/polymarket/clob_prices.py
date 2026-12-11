@@ -4,6 +4,13 @@ The CLOB series is the order-book midpoint sampled at each bucket (checked 2026-
 last point equalled /midpoint, not /last-trade-price). Daily: interval=max&fidelity=1440 (snapshots near 00:00 UTC).
 Hourly: fidelity=60 in explicit windows of at most 15 days (longer windows return nothing).
 
+After the laptop build (2026-12-10) the CLOB endpoint answered 410, retired for Data API /v2/prices-history
+(token_id, bucket_seconds 86400 with interval=max, or 3600 in start/end windows of at most 15 days). That series
+gives the same prices stamped at the bucket's start, where the CLOB stamped its snapshot a few seconds after it
+(7 to 50 seconds in the laptop's files), so `hist` stamps each point one second after its bucket starts: a horizon
+falling exactly on a boundary then reads the previous bucket, as it did. Its closing point with
+resolution_seconds 0 (the settlement price) was not in the CLOB series and is dropped.
+
 Input plan: data-local/work/polymarket/clob/plan.parquet with market_id, token_yes, start_s, end_s, want_daily,
 want_hourly, prio (lower first). Output: clob/daily/*.parquet and clob/hourly/*.parquet rows (market_id, t, p),
 plus clob/done.txt (one market_id per line) as the checkpoint. Usage: clob_prices.py [threads] [max_prio]
@@ -17,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from common import CLOB, WORK, RateGate, get_json, log
+from common import DATA, WORK, RateGate, get_json, log
 
 D = WORK / "clob"
 (D / "daily").mkdir(parents=True, exist_ok=True)
@@ -52,13 +59,27 @@ def flush(force=False):
 
 
 def hist(params):
-    st, d = get_json(f"{CLOB}/prices-history", params, gate=GATE, ok_status=(200, 400, 404))
-    if st != 200 or not d:
-        return []
-    return d.get("history") or []
+    """Points {t, p} for the CLOB-style params (market, and interval=max or startTs and endTs), from the Data API."""
+    q = {"token_id": params["market"]}
+    if params.get("interval") == "max":
+        q.update(interval="max", bucket_seconds=86400)
+    else:
+        q.update(start=params["startTs"], end=params["endTs"], bucket_seconds=3600)
+    out, cursor = [], None
+    while True:
+        st, d = get_json(f"{DATA}/v2/prices-history", dict(q, cursor=cursor) if cursor else q, gate=GATE,
+                         ok_status=(200, 400, 404))
+        if st != 200 or not d:
+            break
+        out += [{"t": int(x["timestamp"]) + 1, "p": x["price"]} for x in d.get("data") or [] if x.get("resolution_seconds")]
+        cursor = (d.get("pagination") or {}).get("next_cursor")
+        if not cursor:
+            break
+    return out
 
 
-def one(row):
+def series(row):
+    """The daily and hourly CLOB rows (market_id, t, p) one plan row asks for."""
     mid, tok = row["market_id"], row["token_yes"]
     daily, hourly = [], []
     if row["want_daily"]:
@@ -80,6 +101,12 @@ def one(row):
                         seen.add(t)
                         hourly.append({"market_id": mid, "t": t, "p": float(x["p"])})
                 a = b
+    return daily, hourly
+
+
+def one(row):
+    daily, hourly = series(row)
+    mid = row["market_id"]
     with lock:
         buf["daily"] += daily
         buf["hourly"] += hourly
