@@ -2,8 +2,8 @@
 
 How a revisit of one published community app is staged: by a person in a chat that picks the `app-builder` skill
 set and names the app ("Revisit us-power-grid"), or by the monthly `revisit-app` workflow once it has picked the
-app. The revisit itself runs in the app's own package on the agent computer: fresh data, the card's info mark, the
-theme and the first screen, and one source that takes it deeper. It ends, like a build, with a pull request on
+app. The revisit itself runs in the app's own package on the agent computer: fresh data, the card's info mark and
+reading line, the theme and the first screen, and one source that takes it deeper. It ends, like a build, with a pull request on
 credibledata/community-apps for a person to review.
 
 An app named in a chat must have a `community-card.json` and no open pull request at
@@ -16,7 +16,7 @@ revisit without step 1's notes and say so.
 
 1. **Look before you stage.** Read its `README.md`, `publisher.json` and `public/app.js` on GitHub. Note, for the
    instruction: the date its data runs to (the README's sources table), what its frame lacks against the studio's
-   template (an info mark on each card, a theme on `<html>`, a first screen with a headline), and the "What is next" its README or pull request
+   template (an info mark on each card, a "Read it like this" line under each chart, a theme on `<html>`, a first screen with a headline), and the "What is next" its README or pull request
    named.
 2. **Stage the revisit.** If `stage_work` is not offered to you, stop and say the revisit needs someone who can
    edit the app's package, with the app's name.
@@ -34,12 +34,14 @@ revisit without step 1's notes and say so.
    for the month (`<table>_<yyyymm>`), since a table cannot be replaced; point the model at it, and name the table it
    replaces in the hand-over. (2) Take the frame's newer parts from the studio package mounted beside
    this one, never its whole frame: the app's own helpers, `boot()` and query code stay as they are. Copy the shared
-   files (`charts.js`, `charts.css`, `themes.css`, `vendor/`) over the app's. In `app.js`, replace the app's `tile()`
-   and `working()` with the template's, add the `let backs = 0` beside the template's `let epoch` and the functions
-   `howMade()`, `infoIcon()`, `inCredible()`, `credibleOrigin()`, `shareView()` with its `let sharedView` and
-   `askCredible()`, and the `shareView()` call at the end of `paint()`, then the
+   files (`charts.js`, `charts.css`, `themes.css`, `vendor/`) over the app's. In `app.js`, replace the app's `tile()`,
+   `working()` and `howMade()` with the template's (add `howMade()` if it has none), add the `let backs = 0` beside the template's `let epoch` and the functions
+   `infoIcon()`, `inCredible()`, `credibleOrigin()`, `shareView()` with its `let sharedView` and
+   `askCredible()` where it lacks them, and the `shareView()` call at the end of `paint()`, then the
    template's theme and mode block (from the comment `---- Theme and mode` through the `MutationObserver` line) if the app lacks it,
-   and drop any Ask code of its own that the info mark replaces. In `styles.css`, add the template's card rules (from
+   and drop any Ask code of its own that the info mark replaces. Add `SOURCES` and `TERMS` to `scope.js` as the
+   template's has them, then write every card for a stranger as `data-app-explorer`'s `reference/reader.md` says: its
+   `read`, `say`, `terms` and `matters`, a title in the reader's words, and the terms listed on About. In `styles.css`, take the template's card rules in place of the app's own, or add them if it has none (from
    the comment `/* The info mark in a card's corner` to the next comment), its `.map` rules, and replace the app's `.credible-logo` rules with the template's
    (an older app's white chip behind the logo would hide its white letters).
    Make `index.html` link `themes.css` before `styles.css`, and give the app a theme on `<html>` if it has none, as
@@ -48,7 +50,7 @@ revisit without step 1's notes and say so.
    modes. Keep every view the app has. Load every view in the box and check that each
    card's info mark opens and closes and Credible's logo shows, at both widths, in light and dark. If the Overview has
    no first screen (no `.headline`), give it one as `data-app-page` 'The page' says, from the template's `overview()`,
-   with its `wireSearch()`, `selfCheck()`, `checkBanner()` and the `checkBanner` line in `boot()`'s `catch`, the
+   with its `wireSearch()`, `selfCheck()`, `checkBanner()` and the `checkBanner` line in `boot()`'s `catch` (an app that has `selfCheck()` takes the template's in its place), the
    first screen's rules in `styles.css` (from the comment `/* The Overview's first screen` up to the comment
    `/* Headline numbers`) and its `.self-check` rules, add `numbers` to the headline numbers card's `cls`, and
    pick the headline as `data-app-explorer`'s 'Plan the app' says. (3) Add one source that

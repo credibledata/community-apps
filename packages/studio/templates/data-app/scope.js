@@ -3,6 +3,14 @@ export const SOURCE = 'complaints' // ADAPT: the record-grain source
 // ADAPT: the source that carries the headline question's scope in the model (SKILL.md, "The model comes first"). The
 // Overview runs its views bare, with no filter added here, so it says what the model says to anyone who asks.
 export const HEADLINE = 'complaints'
+// ADAPT: where the numbers come from, in a few words, as a card's back says it ("NYC Open Data, 311 Service Requests").
+export const SOURCES = 'NYC Open Data, 311 Service Requests'
+// ADAPT: every word a stranger to the subject or to charts would not know, with what it means in one plain sentence
+// (reference/reader.md). A card lists the ones it uses in `terms`, and About the data shows them all.
+export const TERMS = {
+  '311': 'New York City’s line for reporting problems that are not emergencies. Each call, text or web report is one complaint.',
+  'ZIP code': 'The five-digit postal area the complaint’s address is in. A ZIP code is not a neighbourhood: some cover a few blocks, some most of an island.',
+}
 
 // ADAPT: the app's views. `entity` is the route of one entity's page; its id is the second part of the path.
 export const VIEWS = ['overview', 'explore', 'records', 'compare', 'about']

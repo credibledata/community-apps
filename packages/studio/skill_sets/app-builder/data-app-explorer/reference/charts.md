@@ -83,7 +83,15 @@ It is `C.rankTable`; its styles are the `.rt` rules in the templates' `styles.cs
   mark keeps its colour; the rest fade. Time charts take `onBrush(from, to)` to set the scope's period, and show it,
   and a picked period, with `band`.
 - **The tooltip is built in**: the value, its share, the total it is part of, and what a click does. Hover and
-  keyboard focus both show it.
+  keyboard focus both show it. That is a list, and the reader is owed a sentence: give the card a `say`
+  (`reference/reader.md`), and the module shows what it returns in place of the list, keeping the line that says
+  what a click does. `say(lines, d, results)`: `lines` is what the tooltip would list, the mark's name first and then
+  its values as text; `d` is the mark's own record, which for a chart drawn from rows (`bars`, `divergingBars`,
+  `dumbbell`, `slope`, `arrows`, `scatterChange`, `beeswarm`) carries the fields of the row you passed; `results` is the card's rows.
+  Return nothing for a mark you cannot put in words, and it keeps the list.
+- **Numbers a person can picture**: `C.outOf(v)` writes a chance or a share as a count ("57 in 100", "fewer than 1 in
+  100"), and `C.chanceWord(v)` as how to judge it ("a bit better than a coin flip", "a long shot"). Use them in
+  sentences; an axis may stay in percent.
 - **Marks move.** A chart drawn again into the same box moves each mark from where it was, and a first chart rises in;
   `C.MOTION` is false when the reader asks for less motion, and `C.DUR` is the time a move takes. `C.countTo`
   (node, from, to) counts a number in text to its new value. Hovering a mark lights the marks and ranked rows that stand for

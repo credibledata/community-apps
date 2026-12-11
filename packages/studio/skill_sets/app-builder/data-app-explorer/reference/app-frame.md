@@ -33,8 +33,13 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
 - **The address**: `go()`, `setScope()`, `toggleScope()`; every view and filter can be shared.
 - **Compare**: `picked`, `inCompare()`, `toggleCompare()`, `goCompare()`. The header's Compare link carries the
   picks and counts them, "Compare · 2", so the + on a ranked list shows where it went.
-- **`tile()`**: a card that loads as it nears the screen, with loading, empty and error states, a finding, a method
-  note and an info mark (ⓘ) in its corner that turns it over to how it is made: what it shows, what it covers, what it leaves out, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this". When the scope changes on the same
+- **`tile()`**: a card that loads as it nears the screen, with loading, empty and error states, a "Read it like
+  this" line under its chart (`read`), a finding, a method note and an info mark (ⓘ) in its corner that turns it over
+  to the card explained for its reader: how to read it, what its words mean (`terms`, by name from `TERMS` in
+  `scope.js`), why it matters (`matters`), what it cannot tell them (`method`), where the numbers come from (`SOURCES`
+  in `scope.js`); then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside
+  Credible, "Ask Credible about this". Its `say` turns each mark's tooltip into a sentence. `reference/reader.md`
+  says what to write in each. When the scope changes on the same
   view, every card is drawn again in place: its chart stays, dimmed, until the rows arrive, then marks move and
   numbers count.
 - **`chartBox()`**, the scope bar, search.
@@ -47,13 +52,14 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
   headline, the lines under it, its answer, its lead chart's card and its headline numbers (`cls: 'numbers'`) is a
   value its own view returns, and whether the headline, the lead chart and the find box fit on the first screen.
   Each first-screen sentence names its view in `data-query`, which the check reads; a headline number outside the
-  lead card, those sentences and the `numbers` card fails it. Run it in the box at the shot's size: inside Credible the frame is as tall as the app, so nothing is
+  lead card, those sentences and the `numbers` card fails it, and so does a lead chart with no reading line. Run it in the box at the shot's size: inside Credible the frame is as tall as the app, so nothing is
   below its first screen.
 - **`wireSearch(input, list)`**: the header's search box, and the Overview's find box, which `overview()` wires
   the same way.
 
 Below it, `boot()` (its lists and the "Data through" line are marked ADAPT) and the views, a sketch to replace with
-this app's.
+this app's. The sketch's cards show `read`, `say`, `terms` and `matters` in use; `scope.js` holds `SOURCES` and
+`TERMS`, and the sketch's About lists the terms.
 
 ## Before you build on it
 

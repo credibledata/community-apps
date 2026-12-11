@@ -9,6 +9,21 @@ export const token = (n) => getComputedStyle(document.documentElement).getProper
 const nf = new Intl.NumberFormat('en-US')
 export const fmt = (v) => (Number.isFinite(v) ? nf.format(v) : 'n/a')
 export const pct = (v, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : 'n/a')
+/** A share or a chance as a count a reader can picture: 0.57 -> "57 in 100". Never "0 in 100" or "100 in 100" for a
+ * value that is not exactly none or all. */
+export const outOf = (v, n = 100) => {
+  if (!Number.isFinite(v)) return 'n/a'
+  const k = Math.round(v * n)
+  if (k <= 0 && v > 0) return `fewer than 1 in ${nf.format(n)}`
+  if (k >= n && v < 1) return `more than ${nf.format(n - 1)} in ${nf.format(n)}`
+  return `${nf.format(k)} in ${nf.format(n)}`
+}
+/** A chance in words, for beside its number: 0.57 -> "a bit better than a coin flip". */
+export const chanceWord = (v) =>
+  !Number.isFinite(v) ? 'n/a'
+    : v >= 1 ? 'certain' : v >= 0.99 ? 'all but certain' : v >= 0.85 ? 'very likely' : v >= 0.65 ? 'likely'
+    : v > 0.55 ? 'a bit better than a coin flip' : v >= 0.45 ? 'a coin flip' : v >= 0.35 ? 'a bit worse than a coin flip'
+    : v >= 0.15 ? 'unlikely' : v >= 0.01 ? 'a long shot' : v > 0 ? 'all but ruled out' : 'ruled out'
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 })
 const num = (v) => typeof v === 'number' && Number.isFinite(v)
 const paint = (c) => (String(c).startsWith('--') ? token(c) : c)
@@ -332,13 +347,24 @@ function restoreFocus(root) {
 }
 
 let tipEl = null
-/** Show the tooltip: the first line bold, the rest plain. Placed on the page, never fixed, so it works in a frame. */
-function tipShow(ev, lines) {
+/** Show the tooltip: the first line bold, the rest plain. Placed on the page, never fixed, so it works in a frame.
+ * A card that says its marks in a sentence (the frame's `say`, kept on the card's body as `__say`) gets that sentence
+ * in place of the lines, with the line that says what a click does kept under it. `d` is the mark's own record. */
+function tipShow(ev, lines, d) {
   if (!tipEl) {
     tipEl = h('div', { class: 'fx-tip', role: 'status' })
     document.body.append(tipEl)
   }
-  tipEl.replaceChildren(...lines.filter((l) => l !== null && l !== undefined && l !== '').map((l, i) => h(i ? 'span' : 'strong', { text: String(l) })))
+  const shown = lines.filter((l) => l !== null && l !== undefined && l !== '').map(String)
+  let said = null
+  for (let n = ev.target; n && !said; n = n.parentNode) {
+    if (typeof n.__say !== 'function') continue
+    try { said = n.__say(shown, d) } catch (err) { console.error('[say]', err) }
+    break
+  }
+  tipEl.classList.toggle('fx-tip--said', Boolean(said))
+  if (said) tipEl.replaceChildren(h('span', { class: 'fx-tip__said', text: String(said) }), ...shown.filter((l) => /^(Click|Drag)\b/.test(l)).map((l) => h('span', { text: l })))
+  else tipEl.replaceChildren(...shown.map((l, i) => h(i ? 'span' : 'strong', { text: l })))
   tipEl.style.display = 'block'
   let x = ev.pageX
   let y = ev.pageY
@@ -355,8 +381,8 @@ const tipHide = () => { if (tipEl) tipEl.style.display = 'none' }
 /** Hover shows lines(d) on a d3 selection, and so does keyboard focus on its marks that are buttons. Call it after
  * pickable: a focus listener alone would make Chrome tab to an SVG mark that is not a button. */
 function hover(sel, lines) {
-  sel.on('mousemove.tip', function (ev, d) { tipShow(ev, lines(d)); linkOn(this.getAttribute('data-link')) }).on('mouseleave.tip', () => { tipHide(); linkOff() })
-  sel.filter(function () { return this.hasAttribute('tabindex') }).on('focus.tip', (ev, d) => tipShow(ev, lines(d))).on('blur.tip', tipHide)
+  sel.on('mousemove.tip', function (ev, d) { tipShow(ev, lines(d), d); linkOn(this.getAttribute('data-link')) }).on('mouseleave.tip', () => { tipHide(); linkOff() })
+  sel.filter(function () { return this.hasAttribute('tabindex') }).on('focus.tip', (ev, d) => tipShow(ev, lines(d), d)).on('blur.tip', tipHide)
 }
 
 // ---- Axes, legends and label placement ----
@@ -571,7 +597,7 @@ export function lines(el, labels, series, opts = {}) {
       const i = labels.indexOf(l)
       rule.attr('x1', x(l)).attr('x2', x(l)).style('opacity', 1)
       dots.selectAll('circle').data(series.filter((s) => num(s.values[i]))).join('circle').attr('cx', x(l)).attr('cy', (s) => y(s.values[i])).attr('r', 4).style('fill', (s) => paint(s.color))
-      tipShow(ev, [l, ...series.map((s) => `${s.name}: ${num(s.values[i]) ? format(s.values[i]) : 'no value'}`), onPick ? 'Click to choose this period.' : onBrush ? 'Drag to choose a period.' : ''])
+      tipShow(ev, [l, ...series.map((s) => `${s.name}: ${num(s.values[i]) ? format(s.values[i]) : 'no value'}`), onPick ? 'Click to choose this period.' : onBrush ? 'Drag to choose a period.' : ''], { label: l, index: i, values: series.map((s) => s.values[i]) })
     }).on('mouseleave.tip', () => { rule.style('opacity', 0); dots.selectAll('*').remove(); tipHide() })
     if (onPick && !onBrush) surface.style('cursor', 'pointer').on('click', (ev) => onPick(nearest(d3.pointer(ev, svg.node())[0])))
     const off = xr.filter((r) => x(r.x) === undefined).map((r) => r.label || r.x)
@@ -1295,7 +1321,7 @@ export function bump(el, xs, series, opts = {}) {
       halo(row, x(sr.last) + gapL, lastY[sr.k], fit(sr.label, w - x(sr.last) - gapL - 4), { anchor: 'start', base: 'middle' })
       pickable(this, sr.id, onPick, said(sr).join(': '), sr.id === selected)
     })
-    g.filter('[tabindex]').on('focus.tip', (ev, sr) => tipShow(ev, said(sr))).on('blur.tip', tipHide)
+    g.filter('[tabindex]').on('focus.tip', (ev, sr) => tipShow(ev, said(sr), sr)).on('blur.tip', tipHide)
     const deep = ok.some((sr) => sr.ranks.some((r) => r > depth))
     return [svg.node(), notes(deep ? `Ranks below ${depth} are drawn on the bottom row.` : '', unranked.length ? `No rank in any period: ${unranked.join(', ')}.` : '', bad ? `${bad} rank${bad > 1 ? 's' : ''} below 1 or not a number left out.` : '')]
   })
@@ -1533,7 +1559,7 @@ export function multiples(el, panels, opts = {}) {
       svg.append('circle').attr('class', 'fx-mult__dot').attr('r', 2.8).attr('cx', x(last[0])).attr('cy', y(last[1]))
       svg.append('rect').attr('width', w).attr('height', ht).style('fill', 'transparent').on('mouseleave.tip', tipHide).on('mousemove.tip', (ev) => {
         const [i, v] = d3.least(pts, (d) => Math.abs(x(d[0]) - d3.pointer(ev)[0]))
-        tipShow(ev, [p.title, `${p.xs[i]}: ${format(v)}`])
+        tipShow(ev, [p.title, `${p.xs[i]}: ${format(v)}`], { title: p.title, x: p.xs[i], value: v })
       })
       return svg.node()
     }))
