@@ -15,6 +15,7 @@ source: clim_n is station_climatology_t -> {
 }
 
 source: station_main is stations_t extend {
+  accept: station_id, `source`, name, lat, lon, elev_m, country, is_hero, credit, first_date, last_date
   join_one: n is series_now_t on station_id = n.station_id
   join_one: c is clim_n on station_id = c.station_id
   join_cross: rd is run_day
@@ -47,7 +48,7 @@ source: station_main is stations_t extend {
 //      page says "measured below the lifts")
 // Within a tier: reporting now with a 1991-2020 normal first, then with a normal, then nearest in distance and
 // height (50 m of height counts as 1 km).
-source: station_pairs is area_card_t extend {
+source: station_pairs is area_base extend {
   join_many: s is station_main on abs(s.lat - lat) < 0.5 and abs(s.lon - lon) < 0.5 / greatest(cos(lat * (pi() / 180)), 0.2)
   dimension:
     a_mid is coalesce(mid_m, (base_m + summit_m) / 2)
@@ -118,14 +119,14 @@ source: ua_point_best is ua_swe_area_points_t -> {
   aggregate: best is min(pick 0 when point = 'mid' pick 1 when point = 'base' else 2)
 } -> { select: area_id, point is pick 'mid' when best = 0 pick 'base' when best = 1 else null }
 source: cell_normals is cell_climatology_t -> { where: n_seasons >= 10; group_by: station_id }
-source: area_cell is area_card_t extend {
+source: area_cell is area_base extend {
   join_one: c is cells_t on era5_cell = c.era5_cell
   join_one: cc is cell_normals on concat('era5:', era5_cell) = cc.station_id
 } -> {
   where: not is_lost and not c.glacier_like and cc.station_id is not null
   select: area_id, station_id is concat('era5:', c.era5_cell), cell_elev_m is c.cell_elev_m
 }
-source: driver_base is area_card_t extend {
+source: driver_base is area_base extend {
   join_one: st is driver_stations on area_id = st.area_id
   join_one: ua is ua_point_best on area_id = ua.area_id
   join_one: cell is area_cell on area_id = cell.area_id

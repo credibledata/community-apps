@@ -8,7 +8,7 @@ import "snow_join.malloy"
 // station_region: each station's ski region, from the nearest operating ski area within 50 km in a named region
 // (of two at one distance, the first region by name)
 source: station_region_ranked is station_main extend {
-  join_many: a is area_card_t on abs(a.lat - lat) < 0.5 and abs(a.lon - lon) < 0.7 and not a.is_lost and a.ski_region !~ 'other%'
+  join_many: a is area_base on abs(a.lat - lat) < 0.5 and abs(a.lon - lon) < 0.7 and not a.is_lost and a.ski_region !~ 'other%'
   dimension: km is 2 * 6371 * asin(sqrt(pow(sin((a.lat - lat) * (pi() / 180) / 2), 2) + cos(lat * (pi() / 180)) * cos(a.lat * (pi() / 180)) * pow(sin((a.lon - lon) * (pi() / 180) / 2), 2)))
 } -> {
   where: a.area_id is not null and km <= 50

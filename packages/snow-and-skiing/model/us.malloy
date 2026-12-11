@@ -66,7 +66,7 @@ source: us_powder is area_station_t extend {
 // Unknown is null, never 0. us_region: the ski region, with "other" split into Southeast US, Alaska and Other US.
 // nsaa_region: NSAA's five reporting regions by state (Pacific South and North folded into Pacific West).
 // each US area's NSAA reporting region, by state (Pacific South and North folded into Pacific West)
-source: us_regions is area_card_t extend { dimension: state_code is replace(admin_code, 'US-', '') } -> {
+source: us_regions is area_base extend { dimension: state_code is replace(admin_code, 'US-', '') } -> {
   where: country = 'US'
   select: area_id, is_lost
     nsaa_region is

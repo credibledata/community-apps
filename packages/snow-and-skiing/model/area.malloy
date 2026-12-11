@@ -12,7 +12,7 @@ source: first_wikidata is wikidata_links_t -> {
 
 #(materialize)
 source: area_card_t is ski_areas_t extend {
-  join_one: g is ski_areas_t on part_of_area_id = g.area_id
+  join_one: g is ski_areas_t extend { accept: area_id, name } on part_of_area_id = g.area_id
   join_one: w is first_wikidata on area_id = w.area_id
   // the first comma-separated part with two Latin letters in a row, else the first part
   dimension: latin_name is coalesce(nullif(trim(regexp_extract(name, r'[^,]*[A-Za-z]{2}[^,]*')), ''), trim(regexp_extract(name, r'^[^,]*')))
@@ -37,9 +37,16 @@ source: area_card_t is ski_areas_t extend {
     w.opened_year
 }
 
+// area_base: the area fields the other model sources read, as area_card has them (each is ski_areas' own column).
+// They read it rather than area_card_t: a source carries the whole definition of every source it joins or extends.
+source: area_base is ski_areas_t extend {
+  accept: area_id, is_lost, country, admin_code, ski_region, hemisphere, lat, lon, base_m, summit_m, vertical_m, mid_m, era5_cell
+}
+
 // notable_runs: the runs worth naming on a page: each area's notable runs and the hall of fame, without the rest;
 // area_id here is the area that names the run as its own (biggest descent, steepest), else the run's first area
 source: run_roles is ski_areas_t extend {
+  accept: area_id, biggest_descent_run_id, steepest_run_id, longest_run_id
   join_cross: r is numbers
 } -> {
   where: r.k <= 3
@@ -94,7 +101,7 @@ source: area_profiles_t is run_profiles_t extend { }
 // region_alive_lost: per ski region, living and lost areas and the median base and summit of each (lost areas
 // often lack mapped lifts, so the count with a base is kept beside the median). A median is the middle of the
 // region's sorted values, between the two middle ones on an even count, as DuckDB's median.
-source: region_areas is area_card_t -> { where: ski_region != 'other'; select: * }
+source: region_areas is area_base -> { where: ski_region != 'other'; select: * }
 source: region_base_ranked is region_areas -> {
   where: base_m is not null
   group_by: ski_region, is_lost, area_id, v is base_m

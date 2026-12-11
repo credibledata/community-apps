@@ -5,6 +5,7 @@ import "common.malloy"
 // the date each source's data runs through, from the input tables (credits_list names each one's table); ERA5-Land's
 // and the IFS gap fill's come from the newest run
 source: through_dates is ski_areas_t extend {
+  accept: osm_data_as_of
   join_cross: w is nh_snow_week_t -> { aggregate: d is max(week_end) }
   join_cross: n is nsaa_season_t -> { aggregate: s is max(season) }
   join_cross: c is april1_courses_t -> { aggregate: d is max(survey_date) }

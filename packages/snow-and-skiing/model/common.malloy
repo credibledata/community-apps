@@ -15,7 +15,7 @@ source: run_day is snow_run_versions -> {
 }
 
 // The first k whole numbers, 1 to the number of ski areas: a spine for turning columns into rows.
-source: numbers is ski_areas_t -> {
+source: numbers is ski_areas_t extend { accept: area_id } -> {
   group_by: area_id
   calculate: k is row_number() { order_by: area_id }
 } -> { select: k }

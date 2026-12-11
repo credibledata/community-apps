@@ -39,7 +39,7 @@ source: jan_station is area_station_t extend {
 source: jan_best is jan_station -> { group_by: area_id; aggregate: best is min(`rank`) }
 source: jan_area is jan_station extend {
   join_one: b is jan_best on area_id = b.area_id
-  join_one: a is area_card_t on area_id = a.area_id
+  join_one: a is area_base on area_id = a.area_id
 } -> {
   where: `rank` = b.best and a.ski_region !~ 'other%'
   group_by: ski_region is a.ski_region, area_id, v is p50
@@ -76,6 +76,7 @@ source: density_recent is station_daily_recent_t -> {
   aggregate: p is precip_mm.sum(), s is snowfall_cm.sum(), n is count(), tenth is sum(pick 1 when abs(10 * precip_mm - snowfall_cm * 10) < 0.6 else 0)
 }
 source: density_station is stations_t extend {
+  accept: station_id
   join_one: h is density_history on station_id = h.station_id
   join_one: r is density_recent on station_id = r.station_id
 } -> {
@@ -92,7 +93,7 @@ source: density_best is area_station_t extend {
 source: density_area is area_station_t extend {
   join_one: b is density_best on area_id = b.area_id
   join_one: s is density_station on station_id = s.station_id
-  join_one: c is area_card_t on area_id = c.area_id
+  join_one: c is area_base on area_id = c.area_id
 } -> {
   where: `rank` = b.best and s.station_id is not null and c.ski_region !~ 'other%'
   select: area_id, ski_region is c.ski_region, density is s.density, n_days is s.n_days
