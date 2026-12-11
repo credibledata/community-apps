@@ -125,8 +125,7 @@ skill says.
   `live`, written whole by every run with the run's `built_at`, as the `app-refresh` skill says. Decide which
   tables those are before the first load, since a plain table takes no more rows.
 - Read it in the model as `community.table('colorado_river_reservoirs__readings')`. A source over a managed table can be
-  materialized; read `credible-materialization` before adding a `#@ persist`. Never persist a source that joins
-  data under two different share-alike licenses (`dataset-scout`'s `reference/licenses.md`).
+  materialized; read `credible-materialization` before adding a `#@ persist`.
 - Nothing loaded is in the package or its pull request. Name each table, its rows and the script that wrote its
   file in the README's "Rebuild" section, and list them in the hand-over.
 
@@ -162,15 +161,24 @@ Never sample rows to fit. A sample changes every total the app shows.
 
 When data cannot be cut to fit without losing what the app needs, stop the build and report, for each dataset:
 
-- its name, source and license,
+- its name, source and stated terms,
 - the shaped file's size and row count,
 - the finest grain that fits, and what the app would lose at it.
+
+## Figures others reported
+
+Numbers a body published about itself or about what it saw (`dataset-scout`'s `reference/sources.md`) are typed
+into one small file, `pipeline/reported.csv`, by hand from the pages you read, never scraped in bulk: one row per
+figure, with `reporter`, `measure` (what they say they counted, in their words where short), `period`, `value`,
+`unit`, `published`, `url` and `quote` (the sentence the figure sits in). Load it as `<package>__reported`. It gets
+a row in the sources table like any dataset, with "reported figures" under Shaping, and a model source of its own
+that nothing joins to measured data.
 
 ## Write the sources table
 
 Add this to the package's `README.md`, one row per dataset:
 
-| Dataset | Publisher | License | Source | Fetched | Rows kept | Shaping |
+| Dataset | Publisher | Terms, as its page states them | Source | Fetched | Rows kept | Shaping |
 |---|---|---|---|---|---|---|
 | Measles cases by state | US CDC | Public domain | link to the dataset page | 2026-10-26 | 2,184 of 18,412 | weekly to monthly; 2019 onward; columns `month`, `state`, `cases` |
 

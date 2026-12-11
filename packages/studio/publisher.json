@@ -5,12 +5,12 @@
   "skillSets": {
     "app-builder": {
       "path": "skill_sets/app-builder",
-      "description": "Turns a topic, and any articles on it, into a public data app: finds openly licensed data, models it in Malloy, builds the app, writes the posts that will share it, and opens a pull request for a person to review. Merging publishes the app and lists it on community.credibledata.com."
+      "description": "Turns a topic, and any articles on it, into a public data app: finds public data, models it in Malloy, builds the app, writes the posts that will share it, and opens a pull request for a person to review. Merging publishes the app and lists it on community.credibledata.com."
     }
   },
   "workflows": {
     "propose-topics": {
-      "description": "Refreshes topics.md in studio: three to six ranked topics for the next community app, one per news section, each checked against open data. Opens a pull request on studio for a person to edit and merge.",
+      "description": "Refreshes topics.md in studio: three to six ranked topics for the next community app, one per news section, each checked against public data. Opens a pull request on studio for a person to edit and merge.",
       "instructions": "workflows/propose-topics/instructions.md",
       "skillSets": [
         "app-builder"

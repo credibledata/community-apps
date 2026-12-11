@@ -1,6 +1,6 @@
 ---
 name: dataset-scout
-description: Find the public datasets that answer the brief's questions (a topic, often a story in the news), a core dataset and supplemental ones that join it, and check each one's license before it is used. Use at the start of a data app, after writing its questions. Shortlists up to six openly licensed datasets, each tied to a question, or stops with the reasons nothing qualified.
+description: Find the public datasets that answer the brief's questions (a topic, often a story in the news), a core dataset and supplemental ones that join it, with the figures others have reported on the subject, and record where each came from. Use at the start of a data app, after writing its questions. Shortlists up to six datasets, each tied to a question, or stops with the reasons nothing answered them.
 ---
 
 # Dataset scout
@@ -23,14 +23,15 @@ core dataset:
   yearly by country, when the brief is about one state this spring.
 - **Is current.** It covers the period the brief covers. Note the last date it holds.
 - **Comes from the body that collects it.** A statistics office, a regulator, a research group publishing its
-  own measurements. Prefer it to a re-publisher, and record the original.
-- **Has a license you can read.** See below.
+  own measurements, a company or a platform reporting on itself. Prefer it to a re-publisher, and record the
+  original.
+- **Says where it comes from.** You can name its publisher and the page it was read on. See below.
 
 ## How to search
 
 Search the portals in `reference/portals.md` with the place, the measure and the time span, not the
-headline. Read each candidate's own page: its description, its fields, its last update, and its license
-statement. A search result's summary is not evidence of any of these.
+headline. Read each candidate's own page: its description, its fields, its last update, and what it says about
+use. A search result's summary is not evidence of any of these.
 
 When an article cites a source ("according to CDC data"), look for that source first.
 
@@ -52,17 +53,19 @@ A supplemental dataset must join the core by place or time at a grain both have 
 Read its place codes and period boundaries on its own page before keeping it: a week ending Saturday against one
 ending Sunday, or county names against FIPS codes, is a join `data-fetch` has to fix and say it fixed.
 
-## The license gate
+## Sources, and what stops one
 
-Read `reference/licenses.md`. A dataset passes only when its own page, or the publisher's terms that the
-page links to, states a license on the accepted list. Record the exact wording or the license's name, and
-the URL where you read it.
+Read `reference/sources.md`. Any public source may be used. For each, record its publisher, what its page says
+about use in its own words (or "none stated"), and the URL where you read it; the app credits every one.
 
-Stop on a dataset when:
+When the subject is a claim people argue about, look also for the figures others have reported on it: a company's
+yearly report, a platform's count of what it removed, a study's headline number. Those are **reported figures**,
+kept apart from measured data and always shown as theirs, as `reference/sources.md` says. They count beside the
+six datasets, not among them.
 
-- no license is stated, or it is stated only for the website and not the data,
-- the license is on the refused list,
-- getting the data needs a login or clicking through terms,
+Stop on a dataset only when:
+
+- getting the data needs a login,
 - getting it needs an API key the environment does not hold (your briefing lists the ones it does, each as an
   environment variable with the hosts it may be sent to): keep it as a source for later, with the key's name, its
   host and where to get a free one, and carry on without it,
@@ -81,7 +84,8 @@ For each dataset you keep, at most six, the core first:
 | Name and publisher | "Measles cases by state", US CDC |
 | Dataset page | the URL you read |
 | Download URL | the file or API call you will fetch |
-| License | "Public domain (US federal government work)", with the URL where it is stated |
+| Terms | what its page says about use, as worded ("Public domain (US federal government work)", "© Imperva", "none stated"), with the URL where it says so |
+| Kind | measured data, or reported figures |
 | Grain and span | weekly by state, 2019-01 to 2026-10 |
 | Fields you will use | `week`, `state`, `cases` |
 | Role | core, or the supplemental kind above |
@@ -89,6 +93,6 @@ For each dataset you keep, at most six, the core first:
 | Joins on | the place code and period it shares with the core, such as state FIPS and the week ending Saturday |
 | Key | the environment variable it reads and the host it goes to, or none |
 
-If no core dataset passes, stop the build. Report each candidate you rejected and the reason, and suggest what
-kind of source would answer the brief's questions. A question with no supplemental dataset that passes stays open:
+If no core dataset answers the brief, stop the build. Report each candidate you rejected and the reason, and suggest what
+kind of source would answer the brief's questions. A question with no supplemental dataset stays open:
 name it, and what kind of source would answer it.
