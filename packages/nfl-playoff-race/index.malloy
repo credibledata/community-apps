@@ -1,0 +1,3 @@
+import "nfl-playoff-race.malloy"
+
+export { teams, games, seeds, swings }

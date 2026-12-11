@@ -5,7 +5,7 @@ description: What a public data app built from a brief (a topic, often a story i
 
 # Data app page
 
-**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`, or only the `refresh` set and workflow the `app-refresh` skill writes); anywhere else, do nothing and say so.
 
 The brief is what you were asked to build from: a topic, often a story in the news, and any articles on it. Your
 instructions say what the lead question is. Most visitors arrive from a post on LinkedIn or X, knowing nothing but
@@ -73,6 +73,10 @@ skill holds what the page says and the rules every app follows.
   Credible sizes the frame to the content.
 - **Accessible.** Text contrast of at least 4.5:1, chart colors that differ in lightness as well as hue, and
   every chart's finding also stated in text.
+- **Written for a stranger.** The visitor does not read charts for a living and may not know the subject's words.
+  Every chart teaches its own reading, every number has a unit a person can picture, and every word they may not
+  know is replaced or explained, as `data-app-explorer`'s `reference/reader.md` says. That is never a reason for a
+  simpler chart.
 - **Plain, sharp voice.** Lead with the most striking thing the data shows, in the fewest words. No adjective the
   data does not support, and no advice. A claim from the brief or its articles is attributed ("Reports said gas was
   near a record"), never stated as the app's own.
@@ -80,7 +84,7 @@ skill holds what the page says and the rules every app follows.
 ## Hand-off to the agent
 
 When the app runs inside Credible, add an "Ask about this" action under the headline and on each view. An app built on
-the frame's cards (`data-app-explorer`) also has "Ask Credible about this" on every card's info mark. It sends a
+the frame's cards (`data-app-explorer`) also has "Ask Credible about this" at the end of every card's explanation, behind its info mark. It sends a
 specific question to Credible's agent with the `credible:chat-message` event described in
 `credible-data-apps`, such as "Which states had the largest rise in measles cases this year?". This is how a
 visitor goes from reading the app to using Credible. The frame also sends the view and its filters with

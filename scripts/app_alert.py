@@ -18,6 +18,8 @@ import urllib.request
 from pathlib import Path
 
 APP_URL = "https://community.app.credibledata.com/community-apps/{package}/latest/data-apps/index.html"
+# Where a person schedules an app's own refresh workflow: only a signed-in person can.
+REFRESH_URL = "https://community.app.credibledata.com/community-apps/{package}/latest/workflows/refresh"
 SHARE = "share.md"
 # Slack refuses a section over 3,000 characters.
 LIMIT = 2900
@@ -66,6 +68,21 @@ def card_of(package: Path) -> dict:
         return {}
 
 
+def refresh_of(package: Path) -> dict:
+    """The app's own refresh workflow, as the app-refresh skill declares it: its schedule and why, or {}."""
+    try:
+        flow = json.loads((package / "publisher.json").read_text())["workflows"]["refresh"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    if not isinstance(flow, dict) or not str(flow.get("x-schedule") or "").strip():
+        return {}
+    return {"cron": str(flow["x-schedule"]).strip(), "why": " ".join(str(flow.get("x-schedule-why") or "").split())}
+
+
+def refresh_words(refresh: dict) -> str:
+    return f"`{esc(refresh['cron'])}`" + (f" ({esc(refresh['why'].rstrip('.'))})" if refresh["why"] else "")
+
+
 def opened_message(package: Path, app_pr: str, listing_pr: str, share_url: str = "") -> dict:
     slug = package.resolve().name
     card = card_of(package)
@@ -78,6 +95,10 @@ def opened_message(package: Path, app_pr: str, listing_pr: str, share_url: str =
             + (link(listing_pr, pr_label(listing_pr)) + ", merges by itself with the app." if listing_pr
                else "not opened (see the app pull request's checks).")),
     ]
+    refresh = refresh_of(package)
+    if refresh:
+        blocks.append(section(f"It refreshes itself: {refresh_words(refresh)}. The schedule is switched on by a person after the merge;"
+                              " the alert that says it is live links to it."))
     share = package / SHARE
     text = share.read_text(errors="replace") if share.is_file() else ""
     found = posts(text)
@@ -106,14 +127,24 @@ def live_message(package: Path, app_pr: str, result: dict) -> dict:
         lines.append("Public to anyone signed in to Credible.")
     if result.get("listing_merged"):
         lines.append(f"Listed: {link(result['listing_merged'], pr_label(result['listing_merged']))} merged, the site deploys.")
+    elif result.get("already_listed"):
+        lines.append("Listed: already on the site.")
+    refresh = refresh_of(package)
+    if refresh and version:
+        lines.append(f"It refreshes itself once its schedule is on: {link(REFRESH_URL.format(package=slug), 'schedule its refresh')} for {refresh_words(refresh)}.")
     lines += [f"Not done: {esc(p)}" for p in problems]
     head = f"*{esc(name)} is live*" if version and not problems else f"*{esc(name)} needs a look*"
     return {"text": f"{name}: " + ("live" if version and not problems else "needs a look"),
-            "blocks": [section(head + f" ({link(app_pr, pr_label(app_pr))})\n" + "\n".join(lines))]}
+            "blocks": [section(head + (f" ({link(app_pr, pr_label(app_pr))})" if app_pr else "") + "\n" + "\n".join(lines))]}
 
 
 def post(message: dict) -> int:
-    hook = os.environ.get("SLACK_WEBHOOK_URL", "")
+    # A pasted secret can carry a newline, spaces or quotes around the address.
+    hook = os.environ.get("SLACK_WEBHOOK_URL", "").strip().strip("'\"").strip()
+    if hook and not hook.startswith("https://hooks.slack.com/"):
+        print("SLACK_WEBHOOK_URL is set but is not a Slack incoming webhook (it should start "
+              "https://hooks.slack.com/), so nothing was posted. Set it again with the webhook's address.")
+        return 1
     if not hook:
         print("SLACK_WEBHOOK_URL is not set, so nothing was posted. The message:")
         print(json.dumps(message, indent=1))

@@ -22,9 +22,11 @@ out the same.
   the meaning is not clear, keep the change neutral.
 - **The app is not the publisher.** Never use a data publisher's logo, name as a brand, or palette; the app credits
   them as a source.
-- **Every card** has a title (uppercase, or a headline in some looks), a description saying how to read it and what clicking does, the chart, a
-  sentence stating its finding, a method note, and an info mark (ⓘ) in its corner, never a text button, that turns it over to how it is
-  made: what each query counts, the query, and the rows it returned.
+- **Every card** has a title in the reader's words (uppercase, or a headline in some looks), a description saying
+  what it shows and what clicking does, the chart, a "Read it like this" line that reads one real mark aloud, a
+  sentence stating its finding, a method note, and an info mark (ⓘ) in its corner, never a text button, that turns it
+  over to the card explained for a stranger: how to read it, what its words mean, why it matters, what it cannot
+  tell them, where the numbers come from, and, folded, each query and its rows (`reference/reader.md`).
 
 The stylesheet's parts, in order: the tokens on `:root`, the page and its type, the header and scope bar, cards and
 headline numbers, the ranked table and the card's back, states, motion, the phone layout, then the Looks. Choose the
