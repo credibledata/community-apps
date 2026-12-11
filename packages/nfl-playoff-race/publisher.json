@@ -1,0 +1,5 @@
+{
+  "name": "nfl-playoff-race",
+  "version": "0.0.1",
+  "description": "Every NFL team's 2026 playoff, division and #1-seed odds from 21,000 simulations of the rest of the season, who controls their own fate, and the games that decide it (nflverse data)."
+}

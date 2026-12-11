@@ -1,0 +1,234 @@
+// NFL playoff race, 2026 regular season.
+// Data: nflverse-data schedules and teams releases (CC BY 4.0); odds from pipeline/simulate.py.
+
+#(doc) One row per NFL team in 2026: its record through the latest completed week, its model rating and its simulated chances of a playoff spot, a division title and the #1 seed (the only first-round bye), with fate flags.
+source: teams is community.table('nfl_playoff_race__team_odds') extend {
+  primary_key: team
+
+  dimension:
+    #(doc) Team abbreviation as nflverse writes it (LA is the Rams).
+    #(index)
+    team_code is team
+    #(doc) The team's record so far, as W-L or W-L-T.
+    record is concat(wins::string, '-', losses::string, pick concat('-', ties::string) when ties > 0 else '')
+    #(doc) Win percentage so far, a tie counting as half a win.
+    win_pct is (wins + 0.5 * ties) / nullif(wins + losses + ties, 0)
+    #(doc) Model rating in points per game against an average team on a neutral field, from a ridge regression of 2026 game margins.
+    rating_pts is rating
+    #(doc) Status for the playoffs: Clinched, Eliminated, Controls own fate (wins out and is in, whatever else happens), or Needs help.
+    playoff_status is
+      pick 'Clinched' when clinched_playoffs
+      pick 'Eliminated' when eliminated_playoffs
+      pick 'Controls own fate' when controls_playoffs
+      else 'Needs help'
+    #(doc) Status for the division title, same labels as playoff_status.
+    division_status is
+      pick 'Clinched' when clinched_division
+      pick 'Eliminated' when eliminated_division
+      pick 'Controls own fate' when controls_division
+      else 'Needs help'
+    #(doc) Status for the #1 seed and its bye, same labels as playoff_status.
+    bye_status is
+      pick 'Clinched' when clinched_bye
+      pick 'Eliminated' when eliminated_bye
+      pick 'Controls own fate' when controls_bye
+      else 'Needs help'
+
+  measure:
+    #(doc) Number of teams.
+    team_count is count()
+    #(doc) Chance of making the playoffs (seeds 1-7), averaged over the teams in the group; for one team, its own chance.
+    playoff_odds is avg(p_playoffs)
+    #(doc) Chance of winning the division.
+    division_odds is avg(p_division)
+    #(doc) Chance of the #1 seed, the conference's only first-round bye.
+    bye_odds is avg(p_bye)
+    #(doc) Expected regular-season wins at the end of the season, a tie counting as half.
+    expected_wins is avg(mean_wins)
+    #(doc) Expected playoff teams in the group: the sum of the playoff chances (7 per conference).
+    expected_playoff_teams is sum(p_playoffs)
+
+  #(doc) Every team with its record and odds, best playoff odds first.
+  view: standings is {
+    group_by: team, team_name, conference, division, record, wins, losses, ties, games_left, rating_pts
+    aggregate: playoff_odds, division_odds, bye_odds, expected_wins
+    group_by: playoff_status, division_status, bye_status
+    order_by: playoff_odds desc
+  }
+
+  #(doc) Each conference's playoff picture: teams by playoff odds.
+  view: by_conference is {
+    group_by: conference
+    aggregate: expected_playoff_teams, team_count
+    nest: race is {
+      group_by: team, team_name, division, record
+      aggregate: playoff_odds, division_odds, bye_odds
+      group_by: playoff_status
+      order_by: playoff_odds desc
+    }
+  }
+
+  #(doc) Teams that control their own fate for at least one goal: winning every remaining game reaches it whatever else happens.
+  view: control_own_fate is {
+    where: controls_playoffs or controls_division or controls_bye
+    group_by: team, team_name, conference, record, games_left, playoff_status, division_status, bye_status
+    aggregate: playoff_odds
+    order_by: playoff_odds desc
+  }
+
+  #(doc) Headline counts: teams in the race, how many control their own playoff fate, have clinched, are eliminated, and the conference's top bye favourite's chance.
+  view: kpis is {
+    aggregate:
+      team_count
+      controls_count is count() { where: playoff_status = 'Controls own fate' }
+      clinched_count is count() { where: playoff_status = 'Clinched' }
+      eliminated_count is count() { where: playoff_status = 'Eliminated' }
+      needs_help_count is count() { where: playoff_status = 'Needs help' }
+      best_bye_odds is max(p_bye)
+  }
+
+  #(doc) Teams by playoff status, the count in each.
+  view: status_counts is {
+    group_by: playoff_status
+    aggregate: team_count
+  }
+}
+
+#(doc) One row per 2026 regular-season game, played or scheduled, with the score when played.
+source: games is community.table('nfl_playoff_race__games') extend {
+  primary_key: game_id
+  join_one: home is teams with home_team
+  join_one: away is teams with away_team
+
+  dimension:
+    #(doc) True once the game has a final score.
+    is_played is result is not null
+    #(doc) Winner's abbreviation, 'TIE' for a tie, null until played.
+    winner is pick home_team when result > 0 pick away_team when result < 0 pick 'TIE' when result = 0 else null
+    #(doc) Game label as AWAY @ HOME.
+    matchup is concat(away_team, ' @ ', home_team)
+
+  measure:
+    #(doc) Number of games.
+    game_count is count()
+    #(doc) Number of games already played.
+    played_count is count() { where: result is not null }
+    #(doc) The last week with every game played: the week the data runs through.
+    through_week is max(`week`) { where: result is not null }
+    #(doc) The next week with games still to play.
+    next_week is min(`week`) { where: result is null }
+
+  #(doc) Weeks with games played and to play.
+  view: by_week is {
+    group_by: `week`
+    aggregate: game_count, played_count
+    order_by: `week`
+  }
+
+  #(doc) What the data covers: games played and scheduled, the last complete week and the next one.
+  view: season_kpis is {
+    aggregate: game_count, played_count, through_week, next_week
+  }
+
+  #(doc) Results so far, newest first.
+  view: results is {
+    where: is_played
+    group_by: `week`, gameday, matchup, away_score, home_score, winner
+    order_by: gameday desc
+  }
+}
+
+#(doc) How often each team finished in each seed across the simulations; seed 0 means it missed the playoffs.
+source: seeds is community.table('nfl_playoff_race__seed_odds') extend {
+  join_one: t is teams with team
+
+  measure:
+    #(doc) Share of simulated seasons ending in this seed.
+    seed_share is sum(share)
+    #(doc) Simulated seasons ending in this seed.
+    seasons is sum(sims)
+
+  #(doc) Seed distribution for every team.
+  view: seed_grid is {
+    where: seed > 0
+    group_by: team, t.conference, seed
+    aggregate: seed_share
+    order_by: team, seed
+  }
+}
+
+#(doc) One row per remaining game and team: the team's odds if the home team wins and if the away team wins, from the simulations split on that game's result.
+source: swings is community.table('nfl_playoff_race__game_swings') extend {
+  join_one: t is teams with team
+  join_one: home is teams with home_team
+  join_one: away is teams with away_team
+
+  dimension:
+    #(doc) Game label as AWAY @ HOME.
+    matchup is concat(away_team, ' @ ', home_team)
+    #(doc) Change in this team's playoff chance between the game's two outcomes (home win minus away win).
+    playoff_swing is p_playoffs_if_home_wins - p_playoffs_if_away_wins
+    #(doc) Size of the playoff swing, whichever way it goes.
+    playoff_swing_abs is abs(p_playoffs_if_home_wins - p_playoffs_if_away_wins)
+    #(doc) Size of the swing in this team's division chance.
+    division_swing_abs is abs(p_division_if_home_wins - p_division_if_away_wins)
+    #(doc) Size of the swing in this team's #1-seed chance.
+    bye_swing_abs is abs(p_bye_if_home_wins - p_bye_if_away_wins)
+    #(doc) This team's playoff chance if it wins (only for teams in the game).
+    p_playoffs_if_wins is pick p_playoffs_if_home_wins when team = home_team pick p_playoffs_if_away_wins when team = away_team else null
+    #(doc) This team's playoff chance if it loses (only for teams in the game).
+    p_playoffs_if_loses is pick p_playoffs_if_away_wins when team = home_team pick p_playoffs_if_home_wins when team = away_team else null
+    #(doc) The model's chance the away team wins.
+    p_away_win is 1 - p_home_win
+
+  measure:
+    #(doc) Total swing in playoff odds across all 32 teams between the game's two outcomes, in playoff spots (sum of each team's absolute change). The size of what a game decides.
+    total_playoff_swing is sum(playoff_swing_abs)
+    #(doc) Total swing in division-title odds across all teams.
+    total_division_swing is sum(division_swing_abs)
+    #(doc) Total swing in #1-seed odds across all teams.
+    total_bye_swing is sum(bye_swing_abs)
+    #(doc) Largest single-team playoff swing.
+    max_playoff_swing is max(playoff_swing_abs)
+
+  #(doc) Every remaining game ranked by how much it moves the playoff race.
+  view: biggest_games is {
+    group_by: `week`, gameday, game_id, matchup, home_team, away_team, p_home_win
+    aggregate: total_playoff_swing, total_division_swing, total_bye_swing
+    order_by: total_playoff_swing desc
+  }
+
+  #(doc) For each team, its remaining games ranked by how much they move its playoff odds; its own games and other teams'.
+  view: deciding_games is {
+    where: playoff_swing_abs > 0.005
+    group_by: team, `week`, matchup, plays_in_game, p_home_win, playoff_swing, playoff_swing_abs, p_playoffs_if_home_wins, p_playoffs_if_away_wins, division_swing_abs, bye_swing_abs
+    order_by: playoff_swing_abs desc
+  }
+
+  #(doc) The next week's game that moves the playoff race most, with each team's change in playoff odds between its two outcomes (home win minus away win), biggest first. game_swing is the game's total swing in playoff spots.
+  view: top_game_swings is {
+    group_by: game_id, `week`, gameday, matchup, home_team, away_team, p_home_win, team, t.team_name, plays_in_game, playoff_swing, p_playoffs_if_home_wins, p_playoffs_if_away_wins
+    aggregate:
+      game_swing is all(total_playoff_swing, game_id)
+      first_week is all(min(`week`))
+  } -> {
+    where: `week` = first_week
+    group_by: game_id, `week`, gameday, matchup, home_team, away_team, p_home_win, team, team_name, plays_in_game, playoff_swing, p_playoffs_if_home_wins, p_playoffs_if_away_wins, game_swing
+    aggregate: best_swing is all(max(game_swing))
+  } -> {
+    where: game_swing = best_swing and abs(playoff_swing) > 0.0005
+    select: *
+    order_by: playoff_swing desc
+  }
+
+  #(doc) The next week's games ranked by total swing in playoff odds.
+  view: this_week is {
+    group_by: `week`, gameday, game_id, matchup, home_team, away_team, p_home_win
+    aggregate: total_playoff_swing, total_division_swing, total_bye_swing, max_playoff_swing
+    aggregate: first_week is all(min(`week`))
+  } -> {
+    where: `week` = first_week
+    select: `week`, gameday, game_id, matchup, home_team, away_team, p_home_win, total_playoff_swing, total_division_swing, total_bye_swing, max_playoff_swing
+    order_by: total_playoff_swing desc
+  }
+}
