@@ -1,6 +1,11 @@
 """Build pm_markets_polymarket, pm_events_polymarket and the Polymarket part of pm_category_map from the Gamma
 sweep (work/gamma), the resolution checks (work/resolutions.parquet, optional) and the dump reductions
 (work/derived/market_dump.parquet, optional: taker volume, after-99 and wash per market).
+
+`markets(c)` holds the rules for each market's columns. It reads four tables in a DuckDB connection, g (Gamma rows
+as gamma_markets.reduce_market writes them, one per market), r (resolution checks), d (dump facts per market) and
+gp2 (fills after the dump), and creates pm_markets. The daily refresh calls it on the same tables built from the
+venue's APIs.
 """
 import sys
 from pathlib import Path
@@ -24,34 +29,7 @@ def ts(col):
     return f"try_cast(regexp_replace({col}, '\\+00$', '+00:00') as timestamptz)::timestamp"
 
 
-def main():
-    c = duck()
-    c.execute(f"""create table g as
-        select * from read_parquet('{WORK}/gamma/*.parquet')
-        qualify row_number() over (partition by market_id order by updated_at desc nulls last) = 1""")
-    log("gamma rows", c.execute("select count(*) from g").fetchone())
-    res = WORK / "resolutions.parquet"
-    if res.exists():
-        c.execute(f"create table r as select * from read_parquet('{res}')")
-    else:
-        c.execute("create table r (condition_id varchar, v2_status varchar, v2_was_disputed boolean, v2_price double, v2_extended_review boolean)")
-    md = DER / "market_dump.parquet"
-    if md.exists():
-        c.execute(f"create table d as select * from read_parquet('{md}')")
-    else:
-        c.execute("""create table d (market_id varchar, dump_fills bigint, dump_notional double, dump_premium double,
-                     dump_taker_premium double, first_trade_ts timestamp, last_trade_ts timestamp, answer_ts timestamp,
-                     answer_side varchar, premium_after99 double, notional_after99 double, wash_premium double)""")
-    gapd = WORK / "gap" / "mh"
-    if any(gapd.glob("*.parquet")):
-        c.execute(f"""create table gp as select market_id, sum(premium) gap_premium, sum(notional) gap_notional, sum(fills) gap_fills
-                      from read_parquet('{gapd}/*.parquet') where hour_s >= 1791158400 group by 1
-                      union all select t.market_id, 0, 0, 0 from read_parquet('{WORK}/gap/targets.parquet') t
-                      where t.market_id not in (select market_id from read_parquet('{gapd}/*.parquet'))
-                        and exists (select 1 from read_parquet('{gapd}/*.parquet') limit 1)""")
-        c.execute("create table gp2 as select market_id, sum(gap_premium) gap_premium, sum(gap_notional) gap_notional, sum(gap_fills)::bigint gap_fills from gp group by 1")
-    else:
-        c.execute("create table gp2 (market_id varchar, gap_premium double, gap_notional double, gap_fills bigint)")
+def markets(c):
     legacy = "trim(coalesce(nullif(trim(category), ''), event_category), ' -')"
     case = sql_case("tag_slugs", legacy, "coalesce(question, '')")
     ridx = rule_index_case("tag_slugs", legacy)
@@ -129,6 +107,37 @@ def main():
         left join d using (market_id)
         left join gp2 gp using (market_id)
         order by try_cast(m.market_id as bigint)""")
+
+
+def main():
+    c = duck()
+    c.execute(f"""create table g as
+        select * from read_parquet('{WORK}/gamma/*.parquet')
+        qualify row_number() over (partition by market_id order by updated_at desc nulls last) = 1""")
+    log("gamma rows", c.execute("select count(*) from g").fetchone())
+    res = WORK / "resolutions.parquet"
+    if res.exists():
+        c.execute(f"create table r as select * from read_parquet('{res}')")
+    else:
+        c.execute("create table r (condition_id varchar, v2_status varchar, v2_was_disputed boolean, v2_price double, v2_extended_review boolean)")
+    md = DER / "market_dump.parquet"
+    if md.exists():
+        c.execute(f"create table d as select * from read_parquet('{md}')")
+    else:
+        c.execute("""create table d (market_id varchar, dump_fills bigint, dump_notional double, dump_premium double,
+                     dump_taker_premium double, first_trade_ts timestamp, last_trade_ts timestamp, answer_ts timestamp,
+                     answer_side varchar, premium_after99 double, notional_after99 double, wash_premium double)""")
+    gapd = WORK / "gap" / "mh"
+    if any(gapd.glob("*.parquet")):
+        c.execute(f"""create table gp as select market_id, sum(premium) gap_premium, sum(notional) gap_notional, sum(fills) gap_fills
+                      from read_parquet('{gapd}/*.parquet') where hour_s >= 1791158400 group by 1
+                      union all select t.market_id, 0, 0, 0 from read_parquet('{WORK}/gap/targets.parquet') t
+                      where t.market_id not in (select market_id from read_parquet('{gapd}/*.parquet'))
+                        and exists (select 1 from read_parquet('{gapd}/*.parquet') limit 1)""")
+        c.execute("create table gp2 as select market_id, sum(gap_premium) gap_premium, sum(gap_notional) gap_notional, sum(gap_fills)::bigint gap_fills from gp group by 1")
+    else:
+        c.execute("create table gp2 (market_id varchar, gap_premium double, gap_notional double, gap_fills bigint)")
+    markets(c)
     c.execute(f"copy pm_markets to '{TABLES}/pm_markets_polymarket.parquet' (format parquet, compression zstd)")
     c.execute(f"""create table pm_events as
         with mk as (select event_id, category, volume_notional, market_id,

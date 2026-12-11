@@ -28,7 +28,8 @@ board of the open questions in the news built on this pairing. It is the app's o
 
 - **Not public.** The app is shared within Credible's community org only and is not listed. The venues' terms,
   quoted on the About page, restrict public display; permission has not been asked. No data is committed:
-  data-local/ is git-ignored, and only the page tables load, into the community database (README).
+  data-local/ is git-ignored, and only the page tables and the scored markets (`pm_scored`) load, into the community
+  database (README).
 - **Plain words.** No jargon without a one-line explanation ("calibration: of the markets priced at 70 cents, how
   many came true"). No em dashes in any prose. Titles say what the chart shows. No betting promotion: no "buy",
   "bet now", referral-style links or odds framed as tips. Link to a venue's market page only as a source.
@@ -185,7 +186,10 @@ Brier, skill), `pm_matches` (cross-venue equivalent contracts with rules compare
 
 **Size rule for page tables:** any table a page reads stays small enough that a Malloy build of it would fit in
 about 700 MiB of memory: filter and aggregate in the pipeline, not in the page layer. The big per-market tables stay
-pipeline inputs.
+pipeline inputs. One exception: `pm_scored` (1.8 million rows, about 100 MiB stored), which the model aggregates, so
+the track records are measures anyone in the org can cut their own way rather than grids fixed in the pipeline. Its
+queries ran under 0.4 seconds each locally; if they are slow on Credible, the calibration cells get materialized
+(`#(materialize)`) rather than going back into the pipeline.
 
 ## Tooling adapted from snow
 

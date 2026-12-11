@@ -116,6 +116,27 @@ write("pm_app_calibration", [("venue", "s"), ("category", "s"), ("horizon", "s")
                              ("mean_price", "d"), ("yes_rate", "d"), ("lo", "d"), ("hi", "d"), ("base_rate", "d")], cal_rows)
 CAL = {(r["venue"], r["category"], r["horizon"], r["bin_lo"]): r for r in cal_rows}
 
+# the scored markets the model's track records are measures over: each cell's n markets at its mean price, k of
+# them came true, so the model's calibration equals pm_app_calibration above
+base_ch = {(c, h): CAL[("all", c, h, 0.0)]["base_rate"] for c in CATS for h in HZ}
+scored = []
+for (v, c, h, lo), (n, s_, k) in cal.items():
+    mp = s_ / n
+    for i in range(n):
+        scored.append(dict(venue=v, market_id=f"{v[:1].upper()}-SAMPLE-{c}-{h}-{int(lo * 10)}-{i}", horizon=h,
+                           event_key=f"{v}:SAMPLE-{c}-{h}-{int(lo * 10)}-{i // 3}", category=c, question="Sample question",
+                           outcome_label=None, url=None, currency="mana" if v == "manifold" else "usd", ts=NOW,
+                           anchor_ts=NOW, anchor_basis="scheduled_close", days_to_anchor=float(HZ[h] or 30),
+                           scheduled_close_ts=NOW, answer_ts=None, price=mp, price_raw=mp, y=1.0 if i < k else 0.0,
+                           is_thin=False, is_multi=False, spread=None, premium_to_date=10 ** R.uniform(2.5, 6.5),
+                           base_rate=base_ch[(c, h)], fee=0.0, half_spread=0.0, built_at=NOW))
+write("pm_scored", [("venue", "s"), ("market_id", "s"), ("horizon", "s"), ("event_key", "s"), ("category", "s"),
+                    ("question", "s"), ("outcome_label", "s"), ("url", "s"), ("currency", "s"), ("ts", "ts"),
+                    ("anchor_ts", "ts"), ("anchor_basis", "s"), ("days_to_anchor", "d"), ("scheduled_close_ts", "ts"),
+                    ("answer_ts", "ts"), ("price", "d"), ("price_raw", "d"), ("y", "d"), ("is_thin", "b"),
+                    ("is_multi", "b"), ("spread", "d"), ("premium_to_date", "d"), ("base_rate", "d"), ("fee", "d"),
+                    ("half_spread", "d"), ("built_at", "ts")], scored)
+
 skill_rows = []
 for vv in ["all"] + VENUES:
     for cc in ["all"] + CATS:
@@ -136,9 +157,9 @@ write("pm_app_skill", [("venue", "s"), ("category", "s"), ("horizon", "s"), ("n_
                        ("slope", "d"), ("slope_lo", "d"), ("slope_hi", "d")], skill_rows)
 
 
-def record(category, price, days):
-    """The track record for a price: the nearest standard horizon on a log scale (none past 1.5 times the farthest),
-    venue all, the price's bin."""
+def record(price, days):
+    """Where a price's track record is looked up (the model attaches it): the nearest standard horizon on a log scale
+    (none past 1.5 times the farthest), and the price's bin."""
     best = None
     far = max(d for d in HZ.values() if d)
     for h, d in HZ.items():
@@ -147,13 +168,7 @@ def record(category, price, days):
         r = abs(math.log(max(days, 0.5) / d))
         if best is None or r < best[1]:
             best = (h, r)
-    if best is None:
-        return dict(rec_horizon=None, rec_bin_lo=min(0.9, math.floor(price * 10) / 10), rec_n=None, rec_yes_rate=None,
-                    rec_lo=None, rec_hi=None, rec_base_rate=None)
-    b = min(0.9, math.floor(price * 10) / 10)
-    c = CAL[("all", category, best[0], b)]
-    return dict(rec_horizon=best[0], rec_bin_lo=b, rec_n=c["n"], rec_yes_rate=c["yes_rate"], rec_lo=c["lo"],
-                rec_hi=c["hi"], rec_base_rate=c["base_rate"])
+    return dict(record_horizon_at=best[0] if best else None, record_bin_at=min(0.9, math.floor(price * 10) / 10))
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -247,7 +262,7 @@ for qi, (qid, sec, cat, title, short, kind, outs, close, vens, blurb) in enumera
             p7 = clamp(pn - mv, 0.01, 0.99)
             mid = f"{v[:1].upper()}-SAMPLE-{qi:02d}{oi}"
             thin = v == "manifold" and R.random() < 0.5
-            rec = record(cat, pn, days)
+            rec = record(pn, days)
             row = dict(question_id=qid, board_section=sec, section_rank=rank_in[sec], title=title, outcome_label=lab,
                        outcome_rank=oi + 1, venue=v, market_id=mid, url=VENUE_URL[v] + "sample-" + qid,
                        category=cat, is_lead=(v == lead), price_now=pn,
@@ -258,7 +273,7 @@ for qi, (qid, sec, cat, title, short, kind, outs, close, vens, blurb) in enumera
                        days_to_close=days, is_thin=thin, **rec)
             board.append(row)
             src = blurb.split("on ", 1)[-1].rstrip(".") if "on " in blurb else "the official result"
-            qmk.append(dict(question_id=qid, venue=v, market_id=mid, outcome_label=lab, outcome_rank=oi + 1, price_now=pn,
+            qmk.append(dict(question_id=qid, venue=v, market_id=mid, outcome_label=lab, outcome_rank=oi + 1, category=cat, price_now=pn,
                             price_7d_ago=p7, price_basis=row["price_basis"], scheduled_close_ts=row["scheduled_close_ts"],
                             days_to_close=days, rules=RULE[v].format(src=src) + "A void returns what was paid.",
                             settles_on=src[:1].upper() + src[1:], same_contract=not (v == "manifold" or (qi % 5 == 2 and v == "polymarket")),
@@ -286,14 +301,13 @@ B_COLS = [("question_id", "s"), ("board_section", "s"), ("section_rank", "i"), (
           ("price_now", "d"), ("price_basis", "s"), ("price_ts", "ts"), ("price_7d_ago", "d"), ("move_7d", "d"),
           ("premium_7d", "d"), ("open_interest", "d"), ("scheduled_close_ts", "ts"), ("days_to_close", "d"),
           ("is_thin", "b")]
-REC_COLS = [("rec_horizon", "s"), ("rec_bin_lo", "d"), ("rec_n", "i"), ("rec_yes_rate", "d"), ("rec_lo", "d"),
-            ("rec_hi", "d"), ("rec_base_rate", "d")]
+REC_COLS = [("record_horizon_at", "s"), ("record_bin_at", "d")]
 write("pm_app_board", B_COLS + REC_COLS, board)
 write("pm_app_questions", [("question_id", "s"), ("title", "s"), ("short_title", "s"), ("category", "s"),
                            ("board_section", "s"), ("kind", "s"), ("blurb", "s"), ("scheduled_close_ts", "ts"),
                            ("n_venues", "i"), ("first_day", "day"), ("news_terms", "s"), ("wiki_article", "s")], questions)
 write("pm_app_q_markets", [("question_id", "s"), ("venue", "s"), ("market_id", "s"), ("outcome_label", "s"),
-                           ("outcome_rank", "i"), ("price_now", "d"), ("price_7d_ago", "d"), ("price_basis", "s"),
+                           ("outcome_rank", "i"), ("category", "s"), ("price_now", "d"), ("price_7d_ago", "d"), ("price_basis", "s"),
                            ("scheduled_close_ts", "ts"), ("days_to_close", "d"), ("rules", "s"), ("settles_on", "s"),
                            ("same_contract", "b"), ("match_note", "s"), ("volume_notional", "d"), ("volume_premium", "d"),
                            ("open_interest", "d"), ("url", "s"), ("is_thin", "b")] + REC_COLS, qmk)

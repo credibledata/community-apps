@@ -26,10 +26,9 @@ HOURLY_MIN = 100_000  # hourly midpoints for $100,000+ notional (time budget); o
 CUTOFF_S = 1791158400  # 2026-10-05: markets living past the on-chain dump need CLOB prices even when small
 
 
-def main():
-    c = duck()
-    now = int(time.time())
-    c.execute(f"""create table m as
+def markets_sql(src, now):
+    """Gamma rows (gamma_markets.reduce_market's columns) of $1,000 or more with a Yes token, as the plan reads them."""
+    return f"""
         select market_id, token_yes, volume_num vol,
                -- game markets carry the kick-off as startDate; trading opens at creation
                epoch(least(try_cast(start_date as timestamptz), try_cast(created_at as timestamptz)))::bigint start_s,
@@ -39,10 +38,15 @@ def main():
                list_has_any(tag_slugs, {SPORTS}) or sports_market_type is not null is_sports,
                list_has_any(tag_slugs, {CRYPTO}) or crypto_config_id is not null is_crypto,
                list_has_any(tag_slugs, {WEATHER}) is_weather
-        from read_parquet('{WORK}/gamma/*.parquet')
+        from {src}
         where token_yes is not null and volume_num >= 1000
-        qualify row_number() over (partition by market_id order by updated_at desc nulls last) = 1""")
-    c.execute(f"""create table plan as
+        qualify row_number() over (partition by market_id order by updated_at desc nulls last) = 1"""
+
+
+def plan_sql(sample):
+    """The plan over table m; `sample` is the condition a priority-3 (sports and crypto) market must meet, with rk
+    its rank by volume within its priority and month of scheduled close."""
+    return f"""
         with p as (
           select *, case when not is_sports and not is_crypto and not is_weather then 1
                          when not is_sports and not is_crypto then 2 else 3 end prio
@@ -52,8 +56,16 @@ def main():
                (vol < {HOURLY_MIN} or end_s - start_s > 45 * 86400) and (vol >= 10000 or end_s >= {CUTOFF_S}) want_daily,
                vol >= {HOURLY_MIN} want_hourly, prio,
                case when prio = 3 then rk * 1e12 - vol else -vol end "order"
-        from r where (prio < 3 or rk <= {SAMPLE_PER_MONTH})
-          and (vol >= 10000 or end_s >= {CUTOFF_S})""")
+        from r where (prio < 3 or {sample})
+          and (vol >= 10000 or end_s >= {CUTOFF_S})"""
+
+
+def main():
+    c = duck()
+    now = int(time.time())
+    src = f"read_parquet('{WORK}/gamma/*.parquet')"
+    c.execute(f"create table m as {markets_sql(src, now)}")
+    c.execute(f"create table plan as {plan_sql(f'rk <= {SAMPLE_PER_MONTH}')}")
     c.execute(f"copy plan to '{WORK}/clob/plan.parquet' (format parquet)")
     print(c.sql("""select prio, count(*) n, count(*) filter (where want_hourly) hourly,
                    sum(case when want_hourly then least(4, ceil((end_s - start_s + 7200) / (15 * 86400.0))) else 0 end + case when want_daily then 1 else 0 end)::bigint calls

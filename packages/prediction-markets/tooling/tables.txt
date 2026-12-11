@@ -1,32 +1,35 @@
 # The tables the model reads, one per line (tooling/gen_tables.sh writes tables.malloy from this list). Each is a
-# page table the score step builds (design/tables-app.md), or pm_credits from the open builder. Until a real one
-# lands in data-local/tables, the local twin reads its stub in data-local/work/app/stub.
+# page table the score step builds (design/tables-app.md), pm_scored (the scored markets the track records are
+# measures over), or pm_credits from the open builder. Until a real one lands in data-local/tables, the local twin
+# reads its stub in data-local/work/app/stub.
+# A key after the name marks a table the daily refresh (pipeline/daily) writes to. It lives in the schema
+# prediction_markets and is stored by that key. Without "append", each row carries built_at and removed, the table is
+# stored by its key plus built_at, and the pages read the newest version of each key. With "append", the refresh only
+# adds rows whose key is new (pm_scored: markets settled since the last run), and the pages read every row. The rest
+# load whole, by a person, as prediction_markets__<name>.
 pm_app_after_answer
-pm_app_board
-pm_app_calibration
+pm_app_board question_id,venue,market_id
 pm_app_dates
 pm_app_depth
-pm_app_fed_next
+pm_app_fed_next outcome,venue,day
 pm_app_fed_past
-pm_app_longshot
 pm_app_macro
 pm_app_mid_margin
-pm_app_money
 pm_app_money_vs_trading
-pm_app_movers
+pm_app_movers rank
 pm_app_parlays
-pm_app_q_markets
-pm_app_q_news
-pm_app_q_path
-pm_app_questions
+pm_app_q_markets question_id,venue,market_id
+pm_app_q_news question_id,day
+pm_app_q_path question_id,venue,outcome_key,day
+pm_app_questions question_id
 pm_app_scoring
 pm_app_settle_diff
-pm_app_skill
-pm_app_spark
+pm_app_spark venue,market_id,day
 pm_app_two_prices
-pm_app_volume_month
+pm_app_volume_month venue,month,category
 pm_app_wash_week
 pm_app_whale_2024
 pm_credits
-pm_meta
+pm_meta venue
 pm_app_facts
+pm_scored venue,market_id,horizon append

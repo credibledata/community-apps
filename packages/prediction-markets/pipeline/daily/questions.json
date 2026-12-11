@@ -1,0 +1,743 @@
+[
+ {
+  "slug": "fed-dec-2026",
+  "title": "Fed decision at the December 2026 meeting",
+  "category": "fed",
+  "kalshi_event_ticker": "KXFEDDECISION-26DEC",
+  "polymarket_event_id": "770450",
+  "manifold_market_id": "5cRgP2sE8R",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "partial",
+  "rules_note": "Kalshi and Polymarket both settle on the size of the change in the target range announced on 9 December 2026 (Polymarket on the upper bound). Manifold lists only one outcome (a 25 bp hike), as a mirror of Polymarket.",
+  "gdelt_query": "\"Federal Reserve\" (decision OR \"rate cut\" OR \"rate hike\" OR FOMC)",
+  "wikipedia_articles": [
+   "Federal_Reserve",
+   "Federal_Open_Market_Committee"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "fed-jan-2027",
+  "title": "Fed decision at the January 2027 meeting",
+  "category": "fed",
+  "kalshi_event_ticker": "KXFEDDECISION-27JAN",
+  "polymarket_event_id": "770451",
+  "manifold_market_id": "yRzI2Qs2Up",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All three settle on the change in the target range at the 26 to 27 January 2027 meeting. Manifold's text names the 'March FOMC statement' in one place, an apparent slip.",
+  "gdelt_query": "\"Federal Reserve\" (decision OR \"rate cut\" OR \"rate hike\" OR FOMC)",
+  "wikipedia_articles": [
+   "Federal_Reserve",
+   "Federal_funds_rate"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "fed-cuts-2026",
+  "title": "How many times the Fed cuts rates in 2026",
+  "category": "fed",
+  "kalshi_event_ticker": "KXRATECUTCOUNT-26DEC31",
+  "polymarket_event_id": "51456",
+  "manifold_market_id": "uns9C2hQRt",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All count 25 bp cuts in calendar 2026; Polymarket and Manifold count emergency cuts and count a 50 bp cut as two. Kalshi counts cuts 'starting Jan 1, 2026 and before 2027'.",
+  "gdelt_query": "\"Federal Reserve\" (\"rate cut\" OR \"rate cuts\")",
+  "wikipedia_articles": [
+   "Federal_funds_rate"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "us-recession-2026",
+  "title": "A US recession by the end of 2026",
+  "category": "economy",
+  "kalshi_event_ticker": "KXRECSSNBER-26",
+  "polymarket_event_id": "48802",
+  "manifold_market_id": "c50R56syhZ",
+  "match_kalshi": "close",
+  "match_polymarket": "close",
+  "match_manifold": "close",
+  "rules_note": "Kalshi: two negative GDP quarters in 2025 or 2026 per BEA. Polymarket: two negative quarters from Q2 2025 to Q4 2026, or an NBER call. Manifold: an NBER call or two negative quarters in 2026. Same idea, different windows.",
+  "gdelt_query": "(recession) (\"United States\" OR \"US economy\" OR GDP)",
+  "wikipedia_articles": [
+   "Recession",
+   "Economy_of_the_United_States"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "cpi-nov-2026",
+  "title": "CPI inflation for November 2026",
+  "category": "economy",
+  "kalshi_event_ticker": "KXCPIYOY-26NOV",
+  "polymarket_event_id": "1376034",
+  "manifold_market_id": "UNspZCgEun",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "partial",
+  "rules_note": "Kalshi and Polymarket settle on the 12-month CPI change for November 2026 as first published by BLS (one decimal). Manifold's market is the one-month seasonally adjusted change, a different number from the same release.",
+  "gdelt_query": "(\"consumer price index\" OR CPI) inflation November",
+  "wikipedia_articles": [
+   "Consumer_price_index_in_the_United_States",
+   "Consumer_price_index"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "oil-high-2026",
+  "title": "How high oil prices go in 2026",
+  "category": "markets_finance",
+  "kalshi_event_ticker": "KXWTIMAX-26DEC31",
+  "polymarket_event_id": "435099",
+  "manifold_market_id": "zgdydzyz0n",
+  "match_kalshi": "same",
+  "match_polymarket": "partial",
+  "match_manifold": "close",
+  "rules_note": "Kalshi: highest WTI front-month settle through 31 December 2026. Polymarket's event asks whether crude futures set an all-time high above $147.27, one threshold of the same path. Manifold: highest crude price in 2026 per investing.com.",
+  "gdelt_query": "(\"oil prices\" OR \"crude oil\" OR WTI OR Brent)",
+  "wikipedia_articles": [
+   "Price_of_oil",
+   "West_Texas_Intermediate"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "dem-nominee-2028",
+  "title": "The 2028 Democratic presidential nominee",
+  "category": "elections_us",
+  "kalshi_event_ticker": "KXPRESNOMD-28",
+  "polymarket_event_id": "30829",
+  "manifold_market_id": "R6PEvCwbEKdg74kB1lQT",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on who wins and accepts the Democratic nomination at the 2028 convention.",
+  "gdelt_query": "\"2028\" (\"Democratic nomination\" OR \"Democratic primary\" OR \"Democratic nominee\")",
+  "wikipedia_articles": [
+   "2028_Democratic_Party_presidential_primaries"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "rep-nominee-2028",
+  "title": "The 2028 Republican presidential nominee",
+  "category": "elections_us",
+  "kalshi_event_ticker": "KXPRESNOMR-28",
+  "polymarket_event_id": "31875",
+  "manifold_market_id": "GPZbz96wqZGVhSbNJmRL",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on who wins and accepts the Republican nomination at the 2028 convention.",
+  "gdelt_query": "\"2028\" (\"Republican nomination\" OR \"Republican primary\" OR \"Republican nominee\")",
+  "wikipedia_articles": [
+   "2028_Republican_Party_presidential_primaries"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "president-2028",
+  "title": "Who wins the 2028 presidential election",
+  "category": "elections_us",
+  "kalshi_event_ticker": "KXPRESPERSON-28",
+  "polymarket_event_id": "31552",
+  "manifold_market_id": "tPLAFk3FPVm3xrBmldfh",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "Kalshi settles on who is inaugurated in January 2029; Polymarket on the winner called by AP, Fox and NBC; Manifold on who is elected. They differ only if the winner is not inaugurated.",
+  "gdelt_query": "\"2028 presidential election\"",
+  "wikipedia_articles": [
+   "2028_United_States_presidential_election"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "party-2028",
+  "title": "Which party wins the 2028 presidential election",
+  "category": "elections_us",
+  "kalshi_event_ticker": "KXPRESPARTY-2028",
+  "polymarket_event_id": "33228",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Kalshi: party of the president inaugurated in January 2029. Polymarket: party of the winner called by AP, Fox and NBC. No Manifold market of this shape with enough traders.",
+  "gdelt_query": "\"2028 presidential election\" (Democrats OR Republicans)",
+  "wikipedia_articles": [
+   "2028_United_States_presidential_election"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "trump-out-2026",
+  "title": "Trump leaves office before 2027",
+  "category": "politics_us",
+  "kalshi_event_ticker": "KXTRUMPOUT27-27",
+  "polymarket_event_id": "73969",
+  "manifold_market_id": null,
+  "match_kalshi": "close",
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Polymarket: Trump ceases to be president for any period by 31 December 2026, death included. Kalshi's event excludes death. Manifold has no market with this window.",
+  "gdelt_query": "\"Donald Trump\" (resign OR removed OR \"25th Amendment\")",
+  "wikipedia_articles": [
+   "Donald_Trump"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "trump-impeached",
+  "title": "The House impeaches Trump",
+  "category": "politics_us",
+  "kalshi_event_ticker": "KXIMPEACH",
+  "polymarket_event_id": "34348",
+  "manifold_market_id": "Pqqzp8lIL2",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All ask whether the House passes articles of impeachment against Trump before 2027 (Polymarket counts from 24 July 2025). Senate conviction is not needed.",
+  "gdelt_query": "\"Trump\" (impeachment OR impeach)",
+  "wikipedia_articles": [
+   "Impeachment_in_the_United_States"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "hegseth-out",
+  "title": "Pete Hegseth leaves as Secretary of Defense",
+  "category": "politics_us",
+  "kalshi_event_ticker": "KXHEGSETHOUT-26APR",
+  "polymarket_event_id": "330222",
+  "manifold_market_id": "hLEqz2uIcO",
+  "match_kalshi": "close",
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "All three ladder or date the same event: Hegseth no longer serving. Kalshi and Polymarket list ladders of deadline dates, Manifold's market ends 31 December 2026. Compare at matching dates only.",
+  "gdelt_query": "\"Hegseth\"",
+  "wikipedia_articles": [
+   "Pete_Hegseth"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "greenland",
+  "title": "The US acquires part of Greenland",
+  "category": "world",
+  "kalshi_event_ticker": "KXGREENLAND-29",
+  "polymarket_event_id": "148292",
+  "manifold_market_id": "dOtAqyLE22",
+  "match_kalshi": "close",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "Polymarket and Manifold: sovereignty or exclusive control over any Greenland land by 31 December 2026. Kalshi: a purchase of at least part of Greenland from Denmark before 2027, so control without a purchase would split them.",
+  "gdelt_query": "Greenland (Trump OR \"United States\" OR Denmark)",
+  "wikipedia_articles": [
+   "Greenland",
+   "Proposed_United_States_acquisition_of_Greenland"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "clarity-act",
+  "title": "The crypto market structure bill (CLARITY Act) becomes law",
+  "category": "crypto",
+  "kalshi_event_ticker": "KXCRYPTOSTRUCTURE-26JAN",
+  "polymarket_event_id": "158505",
+  "manifold_market_id": "9cN6yR8nCq",
+  "match_kalshi": "close",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "Polymarket and Manifold: H.R. 3633 signed in 2026. Kalshi: any crypto market structure bill law before 1 February 2027, so a renamed bill or a January signing would split them.",
+  "gdelt_query": "\"CLARITY Act\" OR \"market structure bill\"",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "save-act",
+  "title": "The SAVE Act becomes law",
+  "category": "politics_us",
+  "kalshi_event_ticker": "KXSAVEACT-27",
+  "polymarket_event_id": null,
+  "manifold_market_id": "5yZQChN2n5",
+  "match_kalshi": "same",
+  "match_polymarket": null,
+  "match_manifold": "close",
+  "rules_note": "Kalshi: H.R. 22 becomes law before 4 January 2027. Manifold: by the end of 2026, and counts it if attached to a spending bill. No Polymarket event among the top 1,000 by volume.",
+  "gdelt_query": "\"SAVE Act\"",
+  "wikipedia_articles": [
+   "SAVE_Act"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "shutdown-dec-2026",
+  "title": "A federal government shutdown in December 2026",
+  "category": "politics_us",
+  "kalshi_event_ticker": "KXGOVTSHUTDOWN-26DEC12",
+  "polymarket_event_id": "1274082",
+  "manifold_market_id": "uZhAzsAlO6",
+  "match_kalshi": "same",
+  "match_polymarket": "close",
+  "match_manifold": "close",
+  "rules_note": "Kalshi: shut down at 10:00 ET on 12 December 2026. Polymarket: a shutdown begins by each date in a ladder. Manifold: any shutdown in December 2026.",
+  "gdelt_query": "\"government shutdown\"",
+  "wikipedia_articles": [
+   "Government_shutdowns_in_the_United_States"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "speaker-120th",
+  "title": "Who is elected Speaker when the new Congress opens",
+  "category": "politics_us",
+  "kalshi_event_ticker": "KXSPEAKER120-27",
+  "polymarket_event_id": "354609",
+  "manifold_market_id": "WqhLLwO3Oe1Ed358f94b",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on the first Speaker elected by the 120th Congress in January 2027.",
+  "gdelt_query": "\"Speaker of the House\" (Jeffries OR Johnson OR election)",
+  "wikipedia_articles": [
+   "Speaker_of_the_United_States_House_of_Representatives"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "france-president-2027",
+  "title": "Who wins the next French presidential election",
+  "category": "world",
+  "kalshi_event_ticker": "KXFRENCHPRES-27",
+  "polymarket_event_id": "79987",
+  "manifold_market_id": "WqdbRcw5wWApd0c6nDye",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on the winner of the next French presidential election, expected April 2027, early elections included.",
+  "gdelt_query": "\"French presidential election\"",
+  "wikipedia_articles": [
+   "2027_French_presidential_election"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "israel-pm",
+  "title": "Who becomes Israel's prime minister after the 2026 election",
+  "category": "world",
+  "kalshi_event_ticker": "KXISRAELPM-26OCT27",
+  "polymarket_event_id": "81557",
+  "manifold_market_id": "thlctZn5PU",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on the first prime minister sworn in after the 27 October 2026 Knesset election.",
+  "gdelt_query": "(Israel) (\"prime minister\" OR coalition OR Knesset)",
+  "wikipedia_articles": [
+   "2026_Israeli_legislative_election",
+   "Prime_Minister_of_Israel"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "netanyahu-out",
+  "title": "Netanyahu out as prime minister by the end of 2026",
+  "category": "world",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "34051",
+  "manifold_market_id": "nyyupACZLR",
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "Polymarket counts an announced resignation; Manifold (resolving per Metaculus) counts a suspension or an acting prime minister. Kalshi has no event with this window.",
+  "gdelt_query": "\"Netanyahu\"",
+  "wikipedia_articles": [
+   "Benjamin_Netanyahu"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "venezuela-leader-2026",
+  "title": "Who leads Venezuela at the end of 2026",
+  "category": "world",
+  "kalshi_event_ticker": "KXVENEZUELALEADER-26DEC31",
+  "polymarket_event_id": "143443",
+  "manifold_market_id": "zp9sLctpyq",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "Kalshi and Polymarket: the official head of state on 31 December 2026 (10:00 and 12:00 ET). Manifold: the president at 04:00 UTC on 1 January 2027.",
+  "gdelt_query": "Venezuela (president OR Maduro OR Machado OR Rodriguez)",
+  "wikipedia_articles": [
+   "Venezuela",
+   "President_of_Venezuela"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "iran-regime-2026",
+  "title": "Iran's Islamic Republic falls in 2026",
+  "category": "world",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "72347",
+  "manifold_market_id": "tt0Uy260hp",
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "Both need the Islamic Republic to stop governing by 31 December 2026 (Polymarket ET, Manifold PT). Kalshi's nearest events ask about Reza Pahlavi, a narrower question.",
+  "gdelt_query": "Iran (regime OR \"Islamic Republic\" OR protests)",
+  "wikipedia_articles": [
+   "Iran"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "us-iran-deal",
+  "title": "A US-Iran nuclear deal",
+  "category": "world",
+  "kalshi_event_ticker": "KXUSAIRANAGREEMENT-27",
+  "polymarket_event_id": "620025",
+  "manifold_market_id": null,
+  "match_kalshi": "close",
+  "match_polymarket": "close",
+  "match_manifold": null,
+  "rules_note": "Kalshi: the US agrees to, signs or accepts a new nuclear deal by each date in a ladder. Polymarket: a written final deal after the June 2026 framework, by dates to 2027. Different bars for 'deal'.",
+  "gdelt_query": "\"Iran\" (\"nuclear deal\" OR \"nuclear agreement\")",
+  "wikipedia_articles": [
+   "Nuclear_program_of_Iran",
+   "2025–2026_Iran–United_States_negotiations"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "hormuz-normal",
+  "title": "Shipping through the Strait of Hormuz returns to normal",
+  "category": "world",
+  "kalshi_event_ticker": "KXHORMUZNORM-26MAR17",
+  "polymarket_event_id": "455875",
+  "manifold_market_id": "IcEQncuSQn",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "Kalshi and Polymarket: IMF PortWatch 7-day average of transits at or above 60 by each date in their ladders (Polymarket's event: by 31 December 2026). Manifold: no significant restrictions per major media.",
+  "gdelt_query": "\"Strait of Hormuz\"",
+  "wikipedia_articles": [
+   "Strait_of_Hormuz",
+   "2026_Strait_of_Hormuz_crisis"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "china-taiwan-2027",
+  "title": "China invades Taiwan by the end of 2027",
+  "category": "world",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "281145",
+  "manifold_market_id": "x0N5kcbmFRaaxlj49kzO",
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "Polymarket: a military offensive to control any part of Taiwan by 31 December 2027. Manifold: an attack intended to invade; a limited conflict resolves No. Kalshi lists no invasion market.",
+  "gdelt_query": "Taiwan (China) (invasion OR invade OR blockade)",
+  "wikipedia_articles": [
+   "Taiwan",
+   "Cross-strait_relations"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "russia-ukraine-ceasefire",
+  "title": "A Russia-Ukraine ceasefire",
+  "category": "world",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "478472",
+  "manifold_market_id": "EzZLpOlLCg",
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "Polymarket: any mutually agreed suspension of fighting, by dates to mid 2027. Manifold: a formal ceasefire along the whole front taking effect in 2026. Kalshi has no ceasefire event open.",
+  "gdelt_query": "(Russia Ukraine) (ceasefire OR \"peace deal\" OR \"peace talks\")",
+  "wikipedia_articles": [
+   "Russo-Ukrainian_war_(2022–present)",
+   "Peace_negotiations_in_the_Russo-Ukrainian_war_(2022–present)"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "putin-out",
+  "title": "Putin out as president of Russia",
+  "category": "world",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "31195",
+  "manifold_market_id": null,
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Polymarket only: Putin ceases to be president for any period, by dates to mid 2027.",
+  "gdelt_query": "\"Putin\"",
+  "wikipedia_articles": [
+   "Vladimir_Putin"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "xi-out-2026",
+  "title": "Xi Jinping out of power before 2027",
+  "category": "world",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "30828",
+  "manifold_market_id": "HdLcgYF0uQfJdtMZKHCh",
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "Polymarket: Xi removed as General Secretary for any length of time. Manifold: Xi stops leading China in title or in fact.",
+  "gdelt_query": "\"Xi Jinping\"",
+  "wikipedia_articles": [
+   "Xi_Jinping"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "time-poy-2026",
+  "title": "TIME Person of the Year 2026",
+  "category": "culture",
+  "kalshi_event_ticker": "KXTIME-26",
+  "polymarket_event_id": "528018",
+  "manifold_market_id": "2z9QdLUL2Q",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "close",
+  "rules_note": "Kalshi and Polymarket: the person or thing named. Manifold groups some answers together.",
+  "gdelt_query": "\"Person of the Year\"",
+  "wikipedia_articles": [
+   "Time_Person_of_the_Year"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "best-ai-2026",
+  "title": "Which company has the top AI model at the end of 2026",
+  "category": "science_tech",
+  "kalshi_event_ticker": "KXLLM1-26DEC31",
+  "polymarket_event_id": "556382",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Both read the LMArena text leaderboard on 31 December 2026 (Kalshi at 10:00 ET, Polymarket at 12:00 ET).",
+  "gdelt_query": "(\"AI model\" OR \"large language model\") (OpenAI OR Google OR Anthropic OR xAI)",
+  "wikipedia_articles": [
+   "Large_language_model"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "oscars-best-picture",
+  "title": "Best Picture at the 2027 Oscars",
+  "category": "culture",
+  "kalshi_event_ticker": "KXOSCARPIC-27",
+  "polymarket_event_id": "759150",
+  "manifold_market_id": "h5hy0IZsnN",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on the Best Picture winner at the 99th Academy Awards (14 March 2027).",
+  "gdelt_query": "\"Best Picture\" (Oscar OR Oscars OR \"Academy Awards\")",
+  "wikipedia_articles": [
+   "99th_Academy_Awards"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "game-awards-goty-2026",
+  "title": "Game of the Year at The Game Awards 2026",
+  "category": "culture",
+  "kalshi_event_ticker": "KXGAMEAWARDS-2026",
+  "polymarket_event_id": "797729",
+  "manifold_market_id": "OgdzQl6Stt",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on Game of the Year at The Game Awards on 10 December 2026.",
+  "gdelt_query": "\"Game Awards\" OR \"Game of the Year\"",
+  "wikipedia_articles": [
+   "The_Game_Awards_2026"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "aliens-confirmed",
+  "title": "The US government confirms aliens exist",
+  "category": "science_tech",
+  "kalshi_event_ticker": "KXALIENS-27",
+  "polymarket_event_id": "90177",
+  "manifold_market_id": "SzSuIPsR60",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "Same wording on Kalshi and Polymarket (a president, cabinet member, Joint Chief or federal agency says it definitively); Manifold resolves as Kalshi. Both venues list deadline ladders; compare at matching dates.",
+  "gdelt_query": "(aliens OR extraterrestrial OR UAP) (Pentagon OR Congress OR disclosure)",
+  "wikipedia_articles": [
+   "Unidentified_flying_object"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "hantavirus-2026",
+  "title": "Hantavirus becomes a global health emergency in 2026",
+  "category": "science_tech",
+  "kalshi_event_ticker": "KXNEWOUTBREAKHANTA-26",
+  "polymarket_event_id": "448037",
+  "manifold_market_id": "6PuZLQhqn5",
+  "match_kalshi": "close",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "Polymarket and Manifold need WHO to call it a pandemic; Kalshi needs a WHO Public Health Emergency of International Concern, a lower bar.",
+  "gdelt_query": "hantavirus",
+  "wikipedia_articles": [
+   "Hantavirus"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "hottest-year-2026",
+  "title": "Whether 2026 is the hottest year on record",
+  "category": "weather_climate",
+  "kalshi_event_ticker": "KXGTEMP-26",
+  "polymarket_event_id": "79905",
+  "manifold_market_id": "PZnRZhLUgt",
+  "match_kalshi": "same",
+  "match_polymarket": "close",
+  "match_manifold": "close",
+  "rules_note": "Kalshi: NASA GISS value above 2025's and 1.28 C. Polymarket: 2026's rank in the land-ocean index. Manifold: NOAA's ranking, a tie resolves 50-50. Different agencies can disagree.",
+  "gdelt_query": "\"hottest year\" OR \"warmest year\"",
+  "wikipedia_articles": [
+   "Global_surface_temperature"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "bitcoin-high-2026",
+  "title": "How high Bitcoin goes in 2026",
+  "category": "crypto",
+  "kalshi_event_ticker": "KXBTCMAXY-26DEC31",
+  "polymarket_event_id": "89502",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Both settle on price thresholds touched during 2026 (Kalshi on the CF Bitcoin Real-Time Index). A year-long question, not a short-dated crypto market.",
+  "gdelt_query": "Bitcoin (price OR record)",
+  "wikipedia_articles": [
+   "Bitcoin"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "super-bowl-lxi",
+  "title": "Who wins Super Bowl LXI",
+  "category": "sports",
+  "kalshi_event_ticker": "KXSB-27",
+  "polymarket_event_id": "202857",
+  "manifold_market_id": "OZ68l8zAn2",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on the 2026 season's NFL champion (Super Bowl LXI, February 2027).",
+  "gdelt_query": "\"Super Bowl\"",
+  "wikipedia_articles": [
+   "Super_Bowl_LXI"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "nba-2027",
+  "title": "Who wins the 2027 NBA Finals",
+  "category": "sports",
+  "kalshi_event_ticker": "KXNBA-27",
+  "polymarket_event_id": "478277",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Both settle on the 2026-27 NBA champion.",
+  "gdelt_query": "\"NBA Finals\" OR \"NBA championship\"",
+  "wikipedia_articles": [
+   "2026–27_NBA_season"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "cfp-2027",
+  "title": "Who wins the College Football Playoff national title",
+  "category": "sports",
+  "kalshi_event_ticker": "KXNCAAF-27",
+  "polymarket_event_id": null,
+  "manifold_market_id": "qqu06802NC",
+  "match_kalshi": "same",
+  "match_polymarket": null,
+  "match_manifold": "same",
+  "rules_note": "Both settle on the winner of the 2026-27 CFP National Championship game. Polymarket lists only 'make the championship' markets.",
+  "gdelt_query": "\"College Football Playoff\"",
+  "wikipedia_articles": [
+   "2026–27_College_Football_Playoff"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "ucl-2027",
+  "title": "Who wins the 2026-27 Champions League",
+  "category": "sports",
+  "kalshi_event_ticker": "KXUCL-27",
+  "polymarket_event_id": "659671",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Both settle on the 2026-27 UEFA Champions League winner.",
+  "gdelt_query": "\"Champions League\"",
+  "wikipedia_articles": [
+   "2026–27_UEFA_Champions_League"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "epl-2027",
+  "title": "Who wins the 2026-27 Premier League",
+  "category": "sports",
+  "kalshi_event_ticker": "KXPREMIERLEAGUE-27",
+  "polymarket_event_id": "659518",
+  "manifold_market_id": "gAclqRZUE9",
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": "same",
+  "rules_note": "All settle on the 2026-27 Premier League champion.",
+  "gdelt_query": "\"Premier League\" (title OR leaders)",
+  "wikipedia_articles": [
+   "2026–27_Premier_League"
+  ],
+  "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "stanley-cup-2027",
+  "title": "Who wins the 2027 Stanley Cup",
+  "category": "sports",
+  "kalshi_event_ticker": "KXNHL-27",
+  "polymarket_event_id": "588160",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Both settle on the 2026-27 NHL champion.",
+  "gdelt_query": "\"Stanley Cup\"",
+  "wikipedia_articles": [
+   "2026–27_NHL_season"
+  ],
+  "picked_on": "2026-12-09"
+ }
+]

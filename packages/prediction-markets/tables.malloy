@@ -1,31 +1,91 @@
-// The tables the model reads, in Credible's community database, each prefixed prediction_markets__ and loaded by
-// tooling/load_tables.sh. Local tooling reads tables.local.malloy in its place. Written by tooling/gen_tables.sh.
+// The tables the model reads, in Credible's community database, loaded by tooling/load_tables.sh. The daily refresh
+// writes to the tables in the schema prediction_markets: a versioned one gets new versions of its rows, each with
+// built_at and removed, and the pages read the newest version of each key that is not removed (<name>_t); pm_scored
+// only gets new rows. The rest are prefixed prediction_markets__ and change only when a person reloads them. Local
+// tooling reads tables.local.malloy in its place. Written by tooling/gen_tables.sh.
 source: pm_app_after_answer_t is community.table('prediction_markets__pm_app_after_answer')
-source: pm_app_board_t is community.table('prediction_markets__pm_app_board')
-source: pm_app_calibration_t is community.table('prediction_markets__pm_app_calibration')
+source: pm_app_board_versions is community.table('prediction_markets.pm_app_board')
+source: pm_app_board_newest is pm_app_board_versions extend {
+  join_one: newest is pm_app_board_versions -> { group_by: `question_id`, `venue`, `market_id`; aggregate: built_at is max(built_at) }
+    on `question_id` = newest.`question_id` and `venue` = newest.`venue` and `market_id` = newest.`market_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_board_t is pm_app_board_newest -> { where: not removed; select: `question_id`, `board_section`, `section_rank`, `title`, `outcome_label`, `outcome_rank`, `venue`, `market_id`, `url`, `category`, `is_lead`, `price_now`, `price_basis`, `price_ts`, `price_7d_ago`, `move_7d`, `premium_7d`, `open_interest`, `scheduled_close_ts`, `days_to_close`, `anchor_ts`, `days_to_anchor`, `is_thin`, `record_horizon_at`, `record_bin_at`, `outcome_key`, `is_new`, `is_sample` }
 source: pm_app_dates_t is community.table('prediction_markets__pm_app_dates')
 source: pm_app_depth_t is community.table('prediction_markets__pm_app_depth')
 source: pm_app_facts_t is community.table('prediction_markets__pm_app_facts')
-source: pm_app_fed_next_t is community.table('prediction_markets__pm_app_fed_next')
+source: pm_app_fed_next_versions is community.table('prediction_markets.pm_app_fed_next')
+source: pm_app_fed_next_newest is pm_app_fed_next_versions extend {
+  join_one: newest is pm_app_fed_next_versions -> { group_by: `outcome`, `venue`, `day`; aggregate: built_at is max(built_at) }
+    on `outcome` = newest.`outcome` and `venue` = newest.`venue` and `day` = newest.`day` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_fed_next_t is pm_app_fed_next_newest -> { where: not removed; select: `meeting_date`, `outcome`, `outcome_label`, `outcome_order`, `venue`, `day`, `price`, `price_norm`, `is_normalised`, `is_carried`, `is_sample` }
 source: pm_app_fed_past_t is community.table('prediction_markets__pm_app_fed_past')
-source: pm_app_longshot_t is community.table('prediction_markets__pm_app_longshot')
 source: pm_app_macro_t is community.table('prediction_markets__pm_app_macro')
 source: pm_app_mid_margin_t is community.table('prediction_markets__pm_app_mid_margin')
-source: pm_app_money_t is community.table('prediction_markets__pm_app_money')
 source: pm_app_money_vs_trading_t is community.table('prediction_markets__pm_app_money_vs_trading')
-source: pm_app_movers_t is community.table('prediction_markets__pm_app_movers')
+source: pm_app_movers_versions is community.table('prediction_markets.pm_app_movers')
+source: pm_app_movers_newest is pm_app_movers_versions extend {
+  join_one: newest is pm_app_movers_versions -> { group_by: `rank`; aggregate: built_at is max(built_at) }
+    on `rank` = newest.`rank` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_movers_t is pm_app_movers_newest -> { where: not removed; select: `rank`, `venue`, `market_id`, `question_id`, `title`, `outcome_label`, `category`, `price_now`, `price_7d_ago`, `move_7d`, `premium_7d`, `url`, `notional_7d`, `notional_7d_source`, `is_sample` }
 source: pm_app_parlays_t is community.table('prediction_markets__pm_app_parlays')
-source: pm_app_q_markets_t is community.table('prediction_markets__pm_app_q_markets')
-source: pm_app_q_news_t is community.table('prediction_markets__pm_app_q_news')
-source: pm_app_q_path_t is community.table('prediction_markets__pm_app_q_path')
-source: pm_app_questions_t is community.table('prediction_markets__pm_app_questions')
+source: pm_app_q_markets_versions is community.table('prediction_markets.pm_app_q_markets')
+source: pm_app_q_markets_newest is pm_app_q_markets_versions extend {
+  join_one: newest is pm_app_q_markets_versions -> { group_by: `question_id`, `venue`, `market_id`; aggregate: built_at is max(built_at) }
+    on `question_id` = newest.`question_id` and `venue` = newest.`venue` and `market_id` = newest.`market_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_q_markets_t is pm_app_q_markets_newest -> { where: not removed; select: `question_id`, `venue`, `market_id`, `outcome_label`, `outcome_rank`, `category`, `price_now`, `price_7d_ago`, `price_basis`, `scheduled_close_ts`, `days_to_close`, `anchor_ts`, `days_to_anchor`, `rules`, `settles_on`, `same_contract`, `match_note`, `volume_notional`, `volume_premium`, `open_interest`, `url`, `is_thin`, `record_horizon_at`, `record_bin_at`, `outcome_key`, `same_terms`, `terms_note`, `is_sample` }
+source: pm_app_q_news_versions is community.table('prediction_markets.pm_app_q_news')
+source: pm_app_q_news_newest is pm_app_q_news_versions extend {
+  join_one: newest is pm_app_q_news_versions -> { group_by: `question_id`, `day`; aggregate: built_at is max(built_at) }
+    on `question_id` = newest.`question_id` and `day` = newest.`day` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_q_news_t is pm_app_q_news_newest -> { where: not removed; select: `question_id`, `day`, `news_articles`, `page_views`, `is_sample` }
+source: pm_app_q_path_versions is community.table('prediction_markets.pm_app_q_path')
+source: pm_app_q_path_newest is pm_app_q_path_versions extend {
+  join_one: newest is pm_app_q_path_versions -> { group_by: `question_id`, `venue`, `outcome_key`, `day`; aggregate: built_at is max(built_at) }
+    on `question_id` = newest.`question_id` and `venue` = newest.`venue` and `outcome_key` = newest.`outcome_key` and `day` = newest.`day` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_q_path_t is pm_app_q_path_newest -> { where: not removed; select: `question_id`, `venue`, `outcome_label`, `day`, `price`, `premium`, `outcome_key`, `is_sample` }
+source: pm_app_questions_versions is community.table('prediction_markets.pm_app_questions')
+source: pm_app_questions_newest is pm_app_questions_versions extend {
+  join_one: newest is pm_app_questions_versions -> { group_by: `question_id`; aggregate: built_at is max(built_at) }
+    on `question_id` = newest.`question_id` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_questions_t is pm_app_questions_newest -> { where: not removed; select: `question_id`, `title`, `short_title`, `category`, `board_section`, `kind`, `blurb`, `scheduled_close_ts`, `n_venues`, `first_day`, `news_terms`, `wiki_article`, `is_sample` }
 source: pm_app_scoring_t is community.table('prediction_markets__pm_app_scoring')
 source: pm_app_settle_diff_t is community.table('prediction_markets__pm_app_settle_diff')
-source: pm_app_skill_t is community.table('prediction_markets__pm_app_skill')
-source: pm_app_spark_t is community.table('prediction_markets__pm_app_spark')
+source: pm_app_spark_versions is community.table('prediction_markets.pm_app_spark')
+source: pm_app_spark_newest is pm_app_spark_versions extend {
+  join_one: newest is pm_app_spark_versions -> { group_by: `venue`, `market_id`, `day`; aggregate: built_at is max(built_at) }
+    on `venue` = newest.`venue` and `market_id` = newest.`market_id` and `day` = newest.`day` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_spark_t is pm_app_spark_newest -> { where: not removed; select: `venue`, `market_id`, `day`, `price`, `is_sample` }
 source: pm_app_two_prices_t is community.table('prediction_markets__pm_app_two_prices')
-source: pm_app_volume_month_t is community.table('prediction_markets__pm_app_volume_month')
+source: pm_app_volume_month_versions is community.table('prediction_markets.pm_app_volume_month')
+source: pm_app_volume_month_newest is pm_app_volume_month_versions extend {
+  join_one: newest is pm_app_volume_month_versions -> { group_by: `venue`, `month`, `category`; aggregate: built_at is max(built_at) }
+    on `venue` = newest.`venue` and `month` = newest.`month` and `category` = newest.`category` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_app_volume_month_t is pm_app_volume_month_newest -> { where: not removed; select: `venue`, `month`, `category`, `category_group`, `trades`, `notional`, `premium`, `premium_ex_wash`, `open_interest_end`, `is_sample` }
 source: pm_app_wash_week_t is community.table('prediction_markets__pm_app_wash_week')
 source: pm_app_whale_2024_t is community.table('prediction_markets__pm_app_whale_2024')
 source: pm_credits_t is community.table('prediction_markets__pm_credits')
-source: pm_meta_t is community.table('prediction_markets__pm_meta')
+source: pm_meta_versions is community.table('prediction_markets.pm_meta')
+source: pm_meta_newest is pm_meta_versions extend {
+  join_one: newest is pm_meta_versions -> { group_by: `venue`; aggregate: built_at is max(built_at) }
+    on `venue` = newest.`venue` and built_at = newest.built_at
+  where: newest.built_at is not null
+}
+source: pm_meta_t is pm_meta_newest -> { where: not removed; select: `venue`, `data_through_ts`, `markets`, `settled`, `scored_h7`, `thin_h7`, `is_sample` }
+source: pm_scored_t is community.table('prediction_markets.pm_scored')
