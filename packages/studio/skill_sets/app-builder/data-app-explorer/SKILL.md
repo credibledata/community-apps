@@ -123,7 +123,7 @@ answers at least one, and a question that needs more room than a section gets a 
 - **Records** (`#/records`), when a reader would check single records: the rows in scope, 50 more at a time, each
   linking to its entity. An app without it drops the link and `records` from `VIEWS` in `scope.js`, and keeps the
   `records()` function, which the frame names.
-- **About the data** (`#/about`): sources and licenses with attribution, each with the questions it answers, how
+- **About the data** (`#/about`): sources with their credit and stated terms, each with the questions it answers, how
   the datasets were joined and what did not match, what was reshaped, caveats, how to rebuild, the date of the
   latest record.
 

@@ -42,7 +42,7 @@ skill holds what the page says and the rules every app follows.
    month, 2019 to 2026". A title may state a finding only when the number in it comes from the query.
 4. **In the news**, when the brief is a story. The example articles: headline, outlet and date, each linked. No quoted text beyond the
    headline.
-5. **Sources and caveats.** Each dataset with its publisher, license, link and fetch date, the attribution
+5. **Sources and caveats.** Each dataset with its publisher, the terms its page states, link and fetch date, the credit
    wording `dataset-scout` requires, and a note that the data was reshaped. Then a line or two on what the
    data cannot tell you: reporting lags, changes in how it was counted, places with no data. When a number
    on the page differs from one the articles quote, say why in one line: a different source, survey day or
@@ -77,6 +77,9 @@ skill holds what the page says and the rules every app follows.
   Every chart teaches its own reading, every number has a unit a person can picture, and every word they may not
   know is replaced or explained, as `data-app-explorer`'s `reference/reader.md` says. That is never a reason for a
   simpler chart.
+- **A figure someone else reported is shown as theirs.** "Imperva reported that 51 in 100 requests were
+  automated", with the link, never the bare number as the app's own. Reported figures sit on cards of their own,
+  beside what the app measures, never in one line with it (`dataset-scout`'s `reference/sources.md`).
 - **Plain, sharp voice.** Lead with the most striking thing the data shows, in the fewest words. No adjective the
   data does not support, and no advice. A claim from the brief or its articles is attributed ("Reports said gas was
   near a record"), never stated as the app's own.
