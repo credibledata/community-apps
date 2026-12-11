@@ -64,7 +64,11 @@ def fetch(path, name):
 
 
 def meetings():
-    t = fetch("/monetarypolicy/fomccalendars.htm", "fomccalendars.html")
+    return calendar(fetch("/monetarypolicy/fomccalendars.htm", "fomccalendars.html"))
+
+
+def calendar(t):
+    """Every meeting on the calendar page t: year, start and end dates, flags and the statement link."""
     heads = [(m.start(), int(m.group(1))) for m in re.finditer(r'<h4><a id="\d+">(\d{4}) FOMC Meetings</a></h4>', t)]
     out = []
     for i, (pos, year) in enumerate(heads):
@@ -122,8 +126,9 @@ def parse_statement(h):
     return dict(text=t, rel=rel, decided=decided, rng=rng, votes_for=votes_for, against=against, tally=tally)
 
 
-def main():
-    ms = [m for m in meetings() if m["year"] >= 2021]
+def decisions(ms, page):
+    """One row per meeting in ms (calendar's rows): the statement's release time, decision and range, read with
+    page(path, name) -> html. Rows sorted by meeting date; change_bp is set by the caller."""
     rows = []
     today = datetime.now(timezone.utc).date()
     for m in ms:
@@ -133,7 +138,7 @@ def main():
                  target_high=None, votes_for=None, votes_against=None, dissent_text=None, status="scheduled")
         if m["statement_path"]:
             name = Path(m["statement_path"]).name
-            h = fetch(m["statement_path"], name)
+            h = page(m["statement_path"], name)
             p = parse_statement(h)
             r["statement_url"] = BASE + m["statement_path"]
             stmt_date = datetime.strptime(re.search(r"(\d{8})", name).group(1), "%Y%m%d").date()
@@ -159,8 +164,14 @@ def main():
         elif m["end"] < today:
             r["status"] = "no statement link found"
         rows.append(r)
-
     rows.sort(key=lambda r: r["meeting_date"])
+    return rows
+
+
+def main():
+    ms = [m for m in meetings() if m["year"] >= 2021]
+    rows = decisions(ms, fetch)
+
     # the range in force entering 2021: 0 to 1/4 percent since 16 March 2020 (openmarket.htm)
     prev = 0.0
     for r in rows:

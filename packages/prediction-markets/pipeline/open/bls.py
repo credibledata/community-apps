@@ -27,8 +27,9 @@ ET = ZoneInfo("America/New_York")
 START = date(2021, 1, 1)
 
 
-def bls_series():
-    d = json.loads((RAW / "bls" / "v1_2019_2026.json").read_text())
+def bls_series(d=None):
+    """{series id: {month: (value, footnote codes)}} from a BLS API v1 answer (default: the cached one)."""
+    d = d or json.loads((RAW / "bls" / "v1_2019_2026.json").read_text())
     assert d["status"] == "REQUEST_SUCCEEDED", d
     out = {}
     for s in d["Results"]["series"]:
@@ -50,9 +51,9 @@ def prev_month(m):
     return date(m.year - (m.month == 1), 12 if m.month == 1 else m.month - 1, 1)
 
 
-def cleveland_actuals():
-    """{(series, ref_month): (value_pct, release_date)} from the chart data."""
-    d = json.loads((RAW / "cleveland" / "nowcast_month.json").read_text())
+def cleveland_actuals(d=None):
+    """{(series, ref_month): (value_pct, release_date)} from the chart data (default: the cached copy)."""
+    d = d or json.loads((RAW / "cleveland" / "nowcast_month.json").read_text())
     out = {}
     for block in d:
         sub = block["chart"]["subcaption"]  # target month, e.g. 2026-7
@@ -83,10 +84,9 @@ def philly_payrolls():
     return out
 
 
-def main():
-    s = bls_series()
-    cle = cleveland_actuals()
-    phl = philly_payrolls()
+def mom_rows(s, cle):
+    """The one-month CPI rows (headline and core, seasonally adjusted) from the BLS series s and the Cleveland Fed's
+    first prints cle, with each first print's release time (08:30 US Eastern on its release day)."""
     rows = []
     months = sorted(m for m in s["CUSR0000SA0"] if m >= START)
     for key, sid, label in [("cpi_mom_sa", "CUSR0000SA0", "CPI-U all items, seasonally adjusted"),
@@ -114,6 +114,15 @@ def main():
                 latest_source="BLS Public Data API v1",
                 revised=(c is not None and latest is not None and round(c[0] + 1e-9, 1) != round(latest + 1e-9, 1)),
                 note=note))
+    return rows
+
+
+def main():
+    s = bls_series()
+    cle = cleveland_actuals()
+    phl = philly_payrolls()
+    rows = mom_rows(s, cle)
+    months = sorted(m for m in s["CUSR0000SA0"] if m >= START)
     # 12-month change, not seasonally adjusted: the NSA index is never revised, so first print equals latest.
     for key, sid, label in [("cpi_yoy_nsa", "CUUR0000SA0", "CPI-U all items, not seasonally adjusted"),
                             ("core_cpi_yoy_nsa", "CUUR0000SA0L1E", "CPI-U less food and energy, not seasonally adjusted")]:

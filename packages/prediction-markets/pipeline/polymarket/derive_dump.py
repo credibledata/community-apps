@@ -22,13 +22,9 @@ DER = WORK / "derived"
 WHALE_TOP = 10
 
 
-def main():
-    c = duck(threads=3, mem="4GB")
-    c.execute(f"create view mh as select * from read_parquet('{D}/mh/*.parquet')")
-    c.execute(f"create view md as select * from read_parquet('{D}/md/*.parquet')")
-    # one row per (market, hour) is guaranteed by whole-day windows; check
-    dup = c.execute("select count(*) from (select market_id, hour_ts from mh group by all having count(*) > 1)").fetchone()[0]
-    assert dup == 0, f"duplicate market-hours {dup}"
+def market_facts(c):
+    """Per-market totals, side and answer time over the market-hours in table mh; creates side, ans0, ans and
+    m_after. MARKET_DUMP then reads them with m_wash (wash totals per market)."""
     c.execute("""create table side as
         select market_id, arg_max(yes_px_tok / nullif(notional, 0), hour_ts) last_vwap,
                case when arg_max(yes_px_tok / nullif(notional, 0), hour_ts) >= 0.99 then 'yes'
@@ -58,10 +54,9 @@ def main():
     c.execute("""create table m_after as
         select h.market_id, sum(h.premium) premium_after99, sum(h.notional) notional_after99
         from mh h join ans a using (market_id) where h.hour_ts >= a.answer_ts group by 1""")
-    c.execute("""create table m_wash as
-        select market_id, sum(pair_wash_usd + self_usd) wash_premium, sum(pair_wash_tok + self_tok) wash_notional
-        from md group by 1""")
-    c.execute(f"""copy (
+
+
+MARKET_DUMP = """
         select s.market_id, s.fills dump_fills, s.notional dump_notional, s.premium dump_premium,
                s.taker_premium dump_taker_premium,
                s.first_hour first_trade_ts, s.last_hour + interval 1 hour last_trade_ts,
@@ -70,8 +65,21 @@ def main():
                coalesce(ma.notional_after99, case when s.side is not null then 0 end) notional_after99,
                w.wash_premium, w.wash_notional, s.trade_hours
         from side s left join ans a using (market_id) left join m_after ma using (market_id)
-        left join m_wash w using (market_id) order by s.market_id
-    ) to '{DER}/market_dump.parquet' (format parquet, compression zstd)""")
+        left join m_wash w using (market_id) order by s.market_id"""
+
+
+def main():
+    c = duck(threads=3, mem="4GB")
+    c.execute(f"create view mh as select * from read_parquet('{D}/mh/*.parquet')")
+    c.execute(f"create view md as select * from read_parquet('{D}/md/*.parquet')")
+    # one row per (market, hour) is guaranteed by whole-day windows; check
+    dup = c.execute("select count(*) from (select market_id, hour_ts from mh group by all having count(*) > 1)").fetchone()[0]
+    assert dup == 0, f"duplicate market-hours {dup}"
+    market_facts(c)
+    c.execute("""create table m_wash as
+        select market_id, sum(pair_wash_usd + self_usd) wash_premium, sum(pair_wash_tok + self_tok) wash_notional
+        from md group by 1""")
+    c.execute(f"copy ({MARKET_DUMP}) to '{DER}/market_dump.parquet' (format parquet, compression zstd)")
     log("market_dump written")
     c.execute(f"""copy (
         select h.market_id, h.hour_ts::date "day", sum(h.premium) premium_after99, sum(h.notional) notional_after99

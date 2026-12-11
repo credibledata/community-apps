@@ -42,6 +42,22 @@ WHALE_MARKETS = [
 TARGET_ROWS = 6_000_000
 
 
+# One row per maker fill in table f (ts, ord, market_id, maker, taker, price, usd, tok, tby, tbuy, yp) to market-hours.
+# The daily refresh builds f from Data API maker fills and runs the same two statements.
+FX = """create or replace temp view fx as
+        select *, (ts // 86400) dnum, case when tby then tok else -tok end sgn,
+               case when tbuy then usd else tok - usd end tprem
+        from f"""
+MH = """
+        select market_id, to_timestamp((ts // 3600) * 3600)::timestamp hour_ts,
+               count(*)::bigint fills, sum(tok) notional, sum(usd) premium, sum(tprem) taker_premium,
+               sum(yp * tok) yes_px_tok, min(yp) yes_low, max(yp) yes_high,
+               arg_min(yp, ord) yes_open, arg_max(yp, ord) yes_close,
+               sum(sgn) net_taker_yes_tok, sum(case when tby then usd else 0 end) taker_buy_yes_usd,
+               count(distinct taker)::bigint takers
+        from fx group by all order by market_id, hour_ts"""
+
+
 def windows(start, end):
     rgs = json.load(open(WORK / "trades_rowgroups.json"))
     per_day = {}
@@ -80,20 +96,9 @@ def run_window(c, d0, d1):
         from read_parquet('{U}') where timestamp >= {a} and timestamp < {b}""")
     n = c.execute("select count(*) from f").fetchone()[0]
     t_read = time.time() - t
-    c.execute("""create or replace temp view fx as
-        select *, (ts // 86400) dnum, case when tby then tok else -tok end sgn,
-               case when tbuy then usd else tok - usd end tprem
-        from f""")
+    c.execute(FX)
     mh = OUT / "mh" / f"{tag}.parquet"
-    c.execute(f"""copy (
-        select market_id, to_timestamp((ts // 3600) * 3600)::timestamp hour_ts,
-               count(*)::bigint fills, sum(tok) notional, sum(usd) premium, sum(tprem) taker_premium,
-               sum(yp * tok) yes_px_tok, min(yp) yes_low, max(yp) yes_high,
-               arg_min(yp, ord) yes_open, arg_max(yp, ord) yes_close,
-               sum(sgn) net_taker_yes_tok, sum(case when tby then usd else 0 end) taker_buy_yes_usd,
-               count(distinct taker)::bigint takers
-        from fx group by all order by market_id, hour_ts
-    ) to '{mh}' (format parquet, compression zstd)""")
+    c.execute(f"copy ({MH}) to '{mh}' (format parquet, compression zstd)")
     # wallet participation per market-day (both roles; a self-fill counts once and nets to zero)
     c.execute("""create or replace temp table w as
         select dnum, market_id, wallet, sum(usd) usd, sum(tok) gross_tok, sum(s) net_tok, count(*)::bigint n,

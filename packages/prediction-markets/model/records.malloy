@@ -1,0 +1,92 @@
+// The track records: every number on the trust page, and every record the board and question page set beside a
+// price, as measures over one table of scored markets. The score step (pipeline/score/trust/horizon.py) decides
+// which prices count: the anchor, the answer-time guard, the floors and normalisation. Everything after that, the
+// bins, rates, intervals, base rates and skill, is defined here, so a record can be cut any way a question needs.
+import "../tables.malloy"
+
+#(doc) Settled markets scored at a fixed distance before their answer: one row per market and horizon, on Kalshi, Polymarket and Manifold. Only prices that passed the scoring rules are here (taken before the answer was known, on a market that settled and was not voided). Rows below the money floor are kept and marked is_thin.
+source: pm_scored is pm_scored_t extend {
+  dimension:
+    #(doc) The price's 10-cent bin, 0 to 0.9; a price of 90 cents or more falls in the 0.9 bin.
+    bin_lo is least(floor(price * 10) / 10, 0.9)
+    #(doc) The longshot page's price buckets by the venue's own price: finer below 20 cents (0, 0.05, 0.10), then 10-cent bins.
+    bucket_lo is
+      pick 0.0 when price_raw < 0.05
+      pick 0.05 when price_raw < 0.10
+      pick 0.10 when price_raw < 0.20
+      else least(floor(price_raw * 10) / 10, 0.9)
+    #(doc) The top of the longshot bucket.
+    bucket_hi is
+      pick 0.05 when price_raw < 0.05
+      pick 0.10 when price_raw < 0.10
+      pick 0.20 when price_raw < 0.20
+      else least(floor(price_raw * 10) / 10, 0.9) + 0.1
+    #(doc) Dollars paid before the price was taken, in bands (Kalshi and Polymarket).
+    band is
+      pick 'under_1k' when premium_to_date < 1000
+      pick '1k_10k' when premium_to_date < 10000
+      pick '10k_100k' when premium_to_date < 100000
+      pick '100k_1m' when premium_to_date < 1000000
+      else 'over_1m'
+    band_label is
+      pick 'Under $1,000 (thin)' when premium_to_date < 1000
+      pick '$1,000 to $10,000' when premium_to_date < 10000
+      pick '$10,000 to $100,000' when premium_to_date < 100000
+      pick '$100,000 to $1 million' when premium_to_date < 1000000
+      else 'Over $1 million'
+    band_order is
+      pick 1 when premium_to_date < 1000
+      pick 2 when premium_to_date < 10000
+      pick 3 when premium_to_date < 100000
+      pick 4 when premium_to_date < 1000000
+      else 5
+
+  measure:
+    #(doc) Scored markets.
+    n is count()
+    #(doc) Distinct events (a multi-outcome question counts once).
+    n_events is count(event_key)
+    #(doc) The average price.
+    mean_price is avg(price)
+    #(doc) The share that came true.
+    yes_rate is avg(y)
+    #(doc) The lower end of the 95% Wilson interval on the share that came true.
+    lo is greatest(0, ((yes_rate + 1.96 * 1.96 / (2 * n)) - 1.96 * sqrt(greatest(yes_rate * (1 - yes_rate) / n + 1.96 * 1.96 / (4 * n * n), 0))) / (1 + 1.96 * 1.96 / n))
+    #(doc) The upper end of the 95% Wilson interval on the share that came true.
+    hi is least(1, ((yes_rate + 1.96 * 1.96 / (2 * n)) + 1.96 * sqrt(greatest(yes_rate * (1 - yes_rate) / n + 1.96 * 1.96 / (4 * n * n), 0))) / (1 + 1.96 * 1.96 / n))
+    #(doc) The Brier score: the mean squared gap between price and result. 0 is perfect.
+    brier is avg((price - y) * (price - y))
+    #(doc) The mean log loss, prices clipped at 0.001.
+    log_loss is avg(-(y * ln(greatest(price, 0.001)) + (1 - y) * ln(greatest(1 - price, 0.001))))
+    #(doc) The Brier score of always guessing the share that came true in the rows grouped. Exact only at the grain the base rate is taken at.
+    brier_base is avg(y * y) - yes_rate * yes_rate
+    #(doc) Skill against the base rate: 1 - Brier / base Brier. 0 is no better than the base rate, 1 is perfect.
+    skill is pick null when brier_base = 0 else 1 - brier / brier_base
+    #(doc) The Brier score of guessing each row's stored base rate (its category and horizon, all venues).
+    brier_base_row is avg((base_rate - y) * (base_rate - y))
+    #(doc) Skill against each row's stored base rate.
+    skill_row is pick null when brier_base_row = 0 else 1 - brier / brier_base_row
+    #(doc) Return per dollar of buying Yes at the venue price and holding to settlement, before fees.
+    return_before is avg(y / price_raw - 1)
+    #(doc) The same after the taker fee and half the quoted spread.
+    return_after is avg(y / (price_raw + fee + half_spread) - 1)
+    #(doc) Rows from the stub tables (sample data); 0 on real data.
+    sample_rows is count() { where: is_sample }
+
+  #(doc) Calibration by distance and price bin: how often prices in each bin came true, with the base rate at that distance. Above the money floor only.
+  view: calibration is {
+    where: not is_thin
+    group_by: horizon, bin_lo
+    aggregate: n, n_events, mean_price, yes_rate, lo, hi, sample_rows
+      #(doc) The share that came true at this distance, whatever the price.
+      base_rate is exclude(yes_rate, bin_lo)
+  }
+}
+
+#(doc) One record cell per category, horizon and price bin, all venues pooled, above the floor: what the board and the question page look up.
+source: pm_record_cells is pm_scored -> {
+  where: not is_thin
+  group_by: category, horizon, bin_lo
+  aggregate: n, yes_rate, lo, hi
+    base_rate is exclude(yes_rate, bin_lo)
+}

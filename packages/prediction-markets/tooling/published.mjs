@@ -1,6 +1,6 @@
 // The published file set (the package minus .credignore) and the load list (the tables tables.malloy names).
 //   node tooling/published.mjs --files    one published path per line
-//   node tooling/published.mjs --tables   one table name per line (without the prediction_markets__ prefix)
+//   node tooling/published.mjs --tables   one table name per line (without the prediction_markets__ or prediction_markets. prefix)
 //   node tooling/published.mjs --local    one local Parquet path per line, as tables.local.malloy reads them
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -33,11 +33,12 @@ export async function publishedFiles(pkg = PKG) {
 
 export async function loadList(pkg = PKG) {
   const t = await readFile(path.join(pkg, "tables.malloy"), "utf8");
-  // every table the file reads must be community.table('prediction_markets__<name>'): one that is not would be
-  // left out of the load and still read by the model, so it is an error rather than a skip
+  // every table the file reads must be community.table('prediction_markets__<name>') or, for a table the daily
+  // refresh writes to, community.table('prediction_markets.<name>'): one that is neither would be left out of the
+  // load and still read by the model, so it is an error rather than a skip
   const calls = [...t.matchAll(/\.table\(/g)].length;
-  const names = [...t.matchAll(/community\.table\('prediction_markets__(\w+)'\)/g)].map((m) => m[1]);
-  if (names.length !== calls) throw new Error(`tables.malloy reads ${calls} tables, but only ${names.length} as community.table('prediction_markets__<name>')`);
+  const names = [...t.matchAll(/community\.table\('prediction_markets(?:__|\.)(\w+)'\)/g)].map((m) => m[1]);
+  if (names.length !== calls) throw new Error(`tables.malloy reads ${calls} tables, but only ${names.length} as community.table('prediction_markets__<name>') or ('prediction_markets.<name>')`);
   return names.sort();
 }
 

@@ -27,14 +27,33 @@ DEADLINE = time.time() + 4 * 3600  # give up after four hours of refusals
 CACHED_ONLY = "--cached-only" in sys.argv  # build the table from the responses already cached
 
 
+def request(query, start, end):
+    """GDELT's query parameters: matching articles a day from start to end (dates)."""
+    return {"query": query, "mode": "timelinevolraw", "format": "json",
+            "startdatetime": start.strftime("%Y%m%d000000"), "enddatetime": end.strftime("%Y%m%d235959")}
+
+
+def window(first_open):
+    """The first day to ask for: the question's first market open, no earlier than GDELT's start."""
+    return max(first_open.date() if first_open else date(2017, 1, 1), date(2017, 1, 1))
+
+
+def rows(slug, query, d):
+    """pm_news_daily rows from one GDELT response."""
+    tl = d.get("timeline") or []
+    if not tl:
+        return []
+    return [dict(slug=slug, day_utc=datetime.strptime(pt["date"][:8], "%Y%m%d").date(), articles=int(pt["value"]),
+                 all_articles=pt.get("norm"), query=query) for pt in tl[0].get("data", [])]
+
+
 def fetch(slug, query, start, end):
     p = D / f"{slug}.json"
     if p.exists():
         return json.loads(p.read_text())
     if CACHED_ONLY:
         raise RuntimeError(f"{slug}: not fetched yet (run without --cached-only to fetch)")
-    params = {"query": query, "mode": "timelinevolraw", "format": "json",
-              "startdatetime": start.strftime("%Y%m%d000000"), "enddatetime": end.strftime("%Y%m%d235959")}
+    params = request(query, start, end)
     global DEADLINE
     txt = ""
     while time.time() < DEADLINE:
@@ -59,25 +78,22 @@ def main():
     con = db()
     qs = con.execute(f"select slug, first_open_ts, gdelt_query from '{TABLES}/pm_tracked_questions.parquet' order by slug").fetchall()
     end = datetime.now(timezone.utc).date() - timedelta(days=1)
-    rows, failed = [], []
+    out, failed = [], []
     for slug, first, q in qs:
-        start = max(first.date() if first else date(2017, 1, 1), date(2017, 1, 1))
+        start = window(first)
         try:
             d = fetch(slug, q, start, end)
         except RuntimeError as e:
             failed.append(slug)
             print(e, flush=True)
             continue
-        tl = d.get("timeline") or []
-        if not tl:
+        r = rows(slug, q, d)
+        if not r:
             continue
-        for pt in tl[0].get("data", []):
-            day = datetime.strptime(pt["date"][:8], "%Y%m%d").date()
-            rows.append(dict(slug=slug, day_utc=day, articles=int(pt["value"]), all_articles=pt.get("norm"),
-                             query=q))
-        print(slug, len(tl[0].get("data", [])), flush=True)
+        out += r
+        print(slug, len(r), flush=True)
     print("failed:", failed)
-    con.register("n", pa.Table.from_pylist(rows))
+    con.register("n", pa.Table.from_pylist(out))
     write_table(con, """select slug, day_utc, articles::BIGINT articles, all_articles::BIGINT all_articles,
         articles / nullif(all_articles, 0) * 1e6 as per_million, query,
         'GDELT Project DOC 2.0 API (https://www.gdeltproject.org/)' source from n""",

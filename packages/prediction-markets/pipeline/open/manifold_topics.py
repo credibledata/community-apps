@@ -17,7 +17,7 @@ API = "https://api.manifold.markets/v0/search-markets"
 OUT = RAW / "manifold" / "topics"
 OUT.mkdir(parents=True, exist_ok=True)
 STOP = 1720224000000  # 2024-07-06, the markets dump's date
-lim = RateLimiter(int(sys.argv[1]) if len(sys.argv) > 1 else 60)
+lim = RateLimiter(int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 60)
 
 TOPICS = [
     "politics-default", "us-politics", "2024-us-presidential-election", "2024-us-election", "2026-us-election",

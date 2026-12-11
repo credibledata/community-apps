@@ -2,7 +2,7 @@
 import { useQuery, fact, type Row } from "../api";
 import { setParams } from "../route";
 import { fmt, venueName, venueColor, catName, CATEGORY, HORIZON, HORIZON_SHORT, n } from "../format";
-import { Load, Load2, PageHead, Section, Seg, Pick, VenueSources, Legend } from "../ui";
+import { Load, PageHead, Section, Seg, Pick, VenueSources, Legend } from "../ui";
 import { Reliability, HBars, DotPlot } from "../charts";
 import { RecordStrip, RecordWords, StripKey, MIN_REC } from "../record";
 
@@ -19,8 +19,8 @@ const kindOf = (cat: string) => (cat === "all" ? "markets" : `${catName(cat).toL
 const relPts = (rows: Row[]) => rows.filter((r) => n(r.bin_lo)! >= 0).map((r) => ({ x: n(r.mean_price)!, y: n(r.yes_rate)!, lo: n(r.lo), hi: n(r.hi), n: n(r.n)!, bin: n(r.bin_lo)! }));
 
 function Lookup({ params }: { params: Record<string, string> }) {
-  const grid = useQuery("track_grid");
   const cat = params.cat ?? "all";
+  const grid = useQuery("track_grid", { CAT: cat });
   const hz = params.hz ?? "h30";
   const p = Math.max(1, Math.min(99, Number(params.p ?? 70)));
   return (
@@ -33,10 +33,10 @@ function Lookup({ params }: { params: Record<string, string> }) {
         <label class="pick slider"><span>Price <b class="num">{p}¢</b></span>
           <input type="range" min={1} max={99} value={p} aria-label="Price in cents" onInput={(e) => setParams({ p: String((e.target as HTMLInputElement).value) }, true)} /></label>
       </div>
-      <Load q={grid} h={120} soon="The lookup works once the score step has built the calibration table.">
+      <Load q={grid} h={120} soon="The lookup works once the score step has built the scored markets.">
         {(rows) => {
           const bin = Math.min(0.9, Math.floor(p / 10) / 10);
-          const cell = rows.find((x) => x.category === cat && x.horizon === hz && Math.abs(n(x.bin_lo)! - bin) < 1e-6);
+          const cell = rows.find((x) => x.horizon === hz && Math.abs(n(x.bin_lo)! - bin) < 1e-6);
           // a record needs MIN_REC markets, as on the board; a smaller cell is named but not read as a record
           const r = cell && n(cell.n)! >= MIN_REC ? cell : undefined;
           const rec = { price: p / 100, rec_horizon: r ? hz : null, rec_bin_lo: bin, rec_n: n(r?.n), rec_yes_rate: n(r?.yes_rate), rec_lo: n(r?.lo), rec_hi: n(r?.hi), rec_base_rate: n(r?.base_rate), days: n(hz.slice(1)), category: cat };
@@ -79,9 +79,11 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
   const vh = params.vh ?? "h30";
   const byH = useQuery("calibration_by_horizon", { CAT: cat });
   const byV = useQuery("calibration_by_venue", { HZ: vh });
-  const pooled = useQuery("slopes");
   const grid = useQuery("skill_grid");
-  const money = useQuery("money");
+  const moneyV = useQuery("money");
+  const moneyA = useQuery("money_all");
+  // the pooled rows (venue all) come from their own query; the chart and the finding read both as one list
+  const money = { status: moneyA.status === "ok" ? moneyV.status : moneyA.status, error: moneyA.error ?? moneyV.error, rows: [...moneyA.rows, ...moneyV.rows] };
   const ls = useQuery("longshot");
   const sc = useQuery("scoring");
   const mid = useQuery("mid_margin");
@@ -93,7 +95,6 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
   const mAll = mid.rows.filter((r) => r.venue === "all");
   const mBand = (b: string) => mAll.find((r) => r.band === b);
   const moneyAll = money.rows.filter((r) => r.venue === "all").sort((a, b) => a.band_order - b.band_order);
-  const sk = (c: string) => pooled.rows.find((r) => r.category === c && r.horizon === "h7");
   const sv = (c: string, v: string) => { const r = grid.rows.find((x) => x.category === c && x.venue === v); return r && n(r.n_markets)! >= 100 ? n(r.skill) : null; };
   const avg = (c: string) => { const xs = DOLLAR_VENUES.map((v) => sv(c, v)).filter((x): x is number => x != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
   const cats = CATS.filter((c) => c !== "all" && avg(c) != null).sort((a, b) => avg(b)! - avg(a)!);
@@ -153,13 +154,13 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
       <Section title="Which kinds of question the markets forecast best, 7 days before the answer"
         finding={cats.length > 1 ? <>On Kalshi and Polymarket, {catName(cats[0]).toLowerCase()} questions scored best (skill {fmt.dec(avg(cats[0]))} on average) and {catName(cats[cats.length - 1]).toLowerCase()} worst ({fmt.dec(avg(cats[cats.length - 1]))}).</> : null}
         how="Skill, the one score on this page: how much better the prices did than always guessing the share that came true. 0 is no better, 1 is perfect. A dot needs at least 100 markets.">
-        <Load2 a={pooled} b={grid} h={460} soon="Skill by kind of question fills in once the score step has built it.">
-          {(_, g) => {
+        <Load q={grid} h={460} soon="Skill by kind of question fills in once the score step has built it.">
+          {(g) => {
             return <DotPlot name="skill-cat" label="Skill against the base rate by kind of question, Kalshi and Polymarket, 7 days before the answer" xFmt={(v) => v.toFixed(1)} xDomain={[0.3, 0.9]} xTitle="Skill"
               series={DOLLAR_VENUES.map((v) => ({ key: v, label: venueName(v), color: venueColor(v) }))}
               rows={cats.map((c) => ({ key: c, label: catName(c), vals: Object.fromEntries(DOLLAR_VENUES.map((v) => { const r = g.find((x) => x.category === c && x.venue === v); return [v, { v: r && n(r.n_markets)! >= 100 ? n(r.skill) : null, n: n(r?.n_markets) ?? undefined }]; })) }))} />;
           }}
-        </Load2>
+        </Load>
       </Section>
 
       <Section title="Forecast skill by money paid before the price was taken"
