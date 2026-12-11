@@ -1,0 +1,98 @@
+"""The gate on an app's pull request: shared files as the templates have them, and a clean interaction check on the
+very files in the pull request."""
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATES = ROOT / "packages" / "studio" / "templates" / "data-app"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+from app_lint import digest_of, lint  # noqa: E402
+
+
+class AppLintTest(unittest.TestCase):
+    def setUp(self):
+        self.pkg = Path(tempfile.mkdtemp()) / "coffee-prices"
+        self.public = self.pkg / "public"
+        self.public.mkdir(parents=True)
+        for f in ("card.js", "cards.css", "charts.js", "charts.css", "themes.css", "index.html", "app.js"):
+            shutil.copy(TEMPLATES / f, self.public / f)
+        self.receipt()
+
+    def receipt(self, **change):
+        (self.pkg / "checks").mkdir(exist_ok=True)
+        seen = {"check": "check_interactions", "public": digest_of(self.public), "headline": {"1280x800": "ok", "390x844": "ok"}, "findings": []}
+        (self.pkg / "checks" / "interaction.json").write_text(json.dumps({**seen, **change}))
+
+    def problems(self):
+        return lint(self.pkg, TEMPLATES)[0]
+
+    def failing(self, needle):
+        found = self.problems()
+        self.assertTrue(any(needle in p for p in found), found)
+
+    def test_an_app_on_the_shared_files_with_a_clean_receipt_passes(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_an_edited_shared_file_fails(self):
+        with open(self.public / "card.js", "a") as f:
+            f.write("// a tweak\n")
+        self.receipt()
+        self.failing("public/card.js is not the templates' card.js")
+
+    def test_a_missing_shared_file_and_an_unlinked_stylesheet_fail(self):
+        (self.public / "cards.css").unlink()
+        (self.public / "index.html").write_text((self.public / "index.html").read_text().replace("cards.css", "x.css"))
+        self.receipt()
+        self.failing("public/cards.css is missing")
+        self.failing("does not link cards.css")
+
+    def test_a_card_of_the_apps_own_fails(self):
+        with open(self.public / "app.js", "a") as f:
+            f.write("function tile(spec) {}\n")
+        self.receipt()
+        self.failing("still defines function tile() of its own")
+
+    def test_no_receipt_fails(self):
+        (self.pkg / "checks" / "interaction.json").unlink()
+        self.failing("checks/interaction.json is missing")
+
+    def test_a_receipt_from_before_the_last_edit_fails(self):
+        with open(self.public / "app.js", "a") as f:
+            f.write("// one more line\n")
+        self.failing("was made before the last edit under public/")
+
+    def test_a_finding_fails_unless_it_is_accepted_word_for_word(self):
+        finding = "explore | Seeds | a chart with no \"Read it like this\" line (the card's read)"
+        self.receipt(findings=[finding])
+        self.failing("the interaction check found: explore | Seeds")
+        (self.pkg / "checks" / "accepted.md").write_text(f"- {finding}\n  The chart is a picture of the logo, with nothing to read.\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_a_failed_or_missing_headline_check_fails(self):
+        self.receipt(headline={"1280x800": "ok", "390x844": "fail"})
+        self.failing("did not pass at 390x844")
+        self.receipt(headline={})
+        self.failing("did not pass at 1280x800")
+
+    def test_an_app_from_before_the_shared_card_is_left_alone(self):
+        (self.public / "card.js").unlink()
+        problems, notes = lint(self.pkg, TEMPLATES)
+        self.assertEqual(problems, [])
+        self.assertIn("before the shared files", notes[0])
+
+    def test_the_digest_follows_a_change_and_a_new_file(self):
+        before = digest_of(self.public)
+        (self.public / "vendor").mkdir()
+        (self.public / "vendor" / "x.js").write_text("1")
+        self.assertNotEqual(before, digest_of(self.public))
+
+
+if __name__ == "__main__":
+    unittest.main()

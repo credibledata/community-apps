@@ -37,21 +37,21 @@ revisit without step 1's notes and say so.
    for the month (`<table>_<yyyymm>`), since a table cannot be replaced; point the model at it, and name the table it
    replaces in the hand-over. (2) Take the frame's newer parts from the studio package mounted beside
    this one, never its whole frame: the app's own helpers, `boot()` and query code stay as they are. Copy the shared
-   files (`charts.js`, `charts.css`, `themes.css`, `vendor/`) over the app's. In `app.js`, replace the app's `tile()`,
-   `working()` and `howMade()` with the template's (add `howMade()` if it has none), add the `let backs = 0` beside the template's `let epoch` and the functions
-   `infoIcon()`, `inCredible()`, `credibleOrigin()`, `shareView()` with its `let sharedView` and
-   `askCredible()` where it lacks them, and the `shareView()` call at the end of `paint()`, then the
+   files (`card.js`, `cards.css`, `charts.js`, `charts.css`, `themes.css`, `vendor/`) over the app's, whole, and never edit them. The card is `card.js` now: in `app.js`, delete the app's own `tile()`,
+   `snapshot()`, `settleInPlace()`, `infoIcon()`, `howMade()`, `working()`, `downloadCsv()`, `inCredible()`, `credibleOrigin()`, `shareView()` with its `let sharedView`,
+   `askCredible()` and `let backs`, where it has them; add `import { cards } from './card.js'` under the other imports and, after `linkTo` is defined, the line
+   `const { tile, shareView, askCredible, inCredible } = cards({ query, linkTo, state: () => ({ scope, route, known }), epoch: () => epoch })`; and keep the `shareView()` call at the end of `paint()`. Then the
    template's theme and mode block (from the comment `---- Theme and mode` through the `MutationObserver` line) if the app lacks it,
    and drop any Ask code of its own that the info mark replaces. Add `SOURCES` and `TERMS` to `scope.js` as the
    template's has them, then write every card for a stranger as `data-app-explorer`'s `reference/reader.md` says: its
-   `read`, `say`, `terms` and `matters`, a title in the reader's words, and the terms listed on About. In `styles.css`, take the template's card rules in place of the app's own, or add them if it has none (from
-   the comment `/* The info mark in a card's corner` to the next comment), its `.map` rules, and replace the app's `.credible-logo` rules with the template's
+   `read`, `say`, `terms` and `matters`, a title in the reader's words, and the terms listed on About. Link `cards.css` in `index.html` after `charts.css`, and delete the app's own card rules from `styles.css` (from
+   the comment `/* The info mark in a card's corner` to the next comment, where it has them); add the template's `.map` rules, and replace the app's `.credible-logo` rules with the template's
    (an older app's white chip behind the logo would hide its white letters).
    Make `index.html` link `themes.css` before `styles.css`, and give the app a theme on `<html>` if it has none, as
    `reference/design.md` 'Colour' says; a colour the app chose for a meaning (a fuel, a party) is carried into
    `styles.css` as an override of that theme, and the palette check in `reference/palette-check.md` passes in both
    modes. Keep every view the app has. Load every view in the box and check that each
-   card's info mark opens and closes and Credible's logo shows, at both widths, in light and dark. If the Overview has
+   card's info mark opens and closes and Credible's logo shows, at both widths, in light and dark. Before hand-over the interaction check runs with `--receipt checks/interaction.json` and prints no finding, as `data-app-explorer` says. If the Overview has
    no first screen (no `.headline`), give it one as `data-app-page` 'The page' says, from the template's `overview()`,
    with its `wireSearch()`, `selfCheck()`, `checkBanner()` and the `checkBanner` line in `boot()`'s `catch` (an app that has `selfCheck()` takes the template's in its place), the
    first screen's rules in `styles.css` (from the comment `/* The Overview's first screen` up to the comment

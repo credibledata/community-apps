@@ -37,7 +37,7 @@ Then for the app as a whole:
    reader would, with the template's interaction check, which clicks, drags and hovers on every view:
 
    ```sh
-   node /workspace/siblings/studio/templates/data-app/check_interactions.mjs <package>/index.html
+   node /workspace/siblings/studio/templates/data-app/check_interactions.mjs <package>/index.html --receipt checks/interaction.json
    ```
 
    It takes three or four minutes; `--views explore` checks one view. Each `FIND` line is a chart with nothing to

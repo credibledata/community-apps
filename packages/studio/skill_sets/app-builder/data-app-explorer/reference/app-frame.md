@@ -19,11 +19,15 @@ scope module and the stylesheet once, when you start the app; a file already in 
 T=$(ls -d /workspace/siblings/*/templates/data-app | head -1)
 test -d "$T" || { echo "No templates under /workspace/siblings: stop, and say so in the hand-over."; exit 1; }
 mkdir -p public && for f in index.html app.js scope.js styles.css; do [ -e public/$f ] || cp "$T/$f" public/; done
+cp "$T"/card.js "$T"/cards.css public/
 chmod -R u+w public
 ```
 
-Then the chart module, `themes.css` and d3 as `reference/charts.md` says, and `fonts.css` as `reference/fonts.md`
-says. Those are shared, not the app's own: copy them again whenever the templates change, as a revisit does.
+The card is two shared files, `card.js` and `cards.css`: every card, its reading line, its info mark and the back it
+turns over to. Then the chart module, `themes.css` and d3 as `reference/charts.md` says, and `fonts.css` as
+`reference/fonts.md` says. All of those are shared, not the app's own: never edit them in an app, and copy them
+again whenever the templates change, as a revisit does. The pull request's check fails an app whose shared file is
+not the templates' own.
 
 ## What `app.js` holds
 
@@ -33,13 +37,14 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
 - **The address**: `go()`, `setScope()`, `toggleScope()`; every view and filter can be shared.
 - **Compare**: `picked`, `inCompare()`, `toggleCompare()`, `goCompare()`. The header's Compare link carries the
   picks and counts them, "Compare · 2", so the + on a ranked list shows where it went.
-- **`tile()`**: a card that loads as it nears the screen, with loading, empty and error states, a "Read it like
+- **`tile()`**, from `card.js` (the line `const { tile, shareView, askCredible, inCredible } = cards({ … })` hands
+  it the app's `query`, `linkTo`, state and paint counter; never write a `tile()` in `app.js`): a card that loads as it nears the screen, with loading, empty and error states, a "Read it like
   this" line under its chart (`read`), a finding, a method note and an info mark (ⓘ) in its corner that turns it over
   to the card explained for its reader: how to read it, what its words mean (`terms`, by name from `TERMS` in
   `scope.js`), why it matters (`matters`), what it cannot tell them (`method`), where the numbers come from (`SOURCES`
   in `scope.js`); then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside
-  Credible, "Ask Credible about this". Its `say` turns each mark's tooltip into a sentence. `reference/reader.md`
-  says what to write in each. When the scope changes on the same
+  Credible, "Ask Credible about this". Its `say` turns each mark's tooltip into a sentence, and its `empty` says, in
+  the reader's words, why a card has no rows. `reference/reader.md` says what to write in each. When the scope changes on the same
   view, every card is drawn again in place: its chart stays, dimmed, until the rows arrive, then marks move and
   numbers count.
 - **`chartBox()`**, the scope bar, search.

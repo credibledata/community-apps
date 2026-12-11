@@ -45,6 +45,7 @@ export const TILES = {
   kpis: { view: 'kpis', ignore: [] },
   trend: { view: 'by_month', ignore: ['from', 'to'] },
   boroughs: { view: 'by_borough', ignore: ['borough'] },
+  open: { view: 'open_by_borough', ignore: [] },
   kinds: { view: 'by_descriptor', ignore: ['descriptor'] },
   zips: { view: 'by_zip', ignore: [] },
   records: { view: 'records', ignore: [] },

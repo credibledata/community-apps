@@ -60,6 +60,8 @@ already there; never change either.
 - `README.md`: what the app shows, the articles it responds to, "The questions" (each with its answer, the
   datasets it rests on and its baseline), the sources table and cross-source check from `data-fetch`. Its last
   line is exactly `Built by Credible's app-builder.`, which is how the monthly revisit knows the app builder made it.
+- `checks/interaction.json`: the receipt of the last interaction check, run on the final files
+  (`data-app-explorer`, "Before hand-over"). The pull request's check fails without a clean one.
 - `community-card.json`: the catalogue card, described below.
 - `card.svg`: the card's picture, a 240 x 110 drawing of what the app is about (`card-art`).
 - `share.md`: the LinkedIn and X posts that share the app, written in the editor's read (`social-posts`, its
