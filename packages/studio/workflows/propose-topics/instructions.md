@@ -22,14 +22,14 @@ Next: " and that step. The third turn publishes whatever `topics.md` holds; it n
 ## What makes a good topic
 
 A topic starts from what people are talking about this week, never from a dataset that happens to exist. Find the
-conversation first, then hunt for the open data that settles it.
+conversation first, then hunt for the public data that settles it.
 
 - **People are talking about it now.** It is in this week's news and in at least one place people argue or search:
   a trending topic, a thread on Hacker News, Bluesky or a forum, a fan or trade site's debate, a fact check. Link
   both. A conversation counts as much as a fact check.
 - **A claim to check, or something to look up.** At least one of: a **claim** or debate in circulation, a
   sentence with a number in it that people are repeating ("data centers are raising power bills", "the playoff is
-  rigged against small schools") that open data can confirm or break, in any subject; or a **lookup**, something a
+  rigged against small schools") that public data can confirm or break, in any subject; or a **lookup**, something a
   reader finds about themselves (their state, city, employer, car, bank, team). A lookup counts as much as a claim.
 - **A date.** It peaks this week, or an event or scheduled release falls in the next two weeks. An app built after
   the moment has passed is late: a topic whose data will not cover the moment until months later is dropped.
@@ -42,15 +42,15 @@ conversation first, then hunt for the open data that settles it.
   would stop on and repost. Money, companies, technology and AI, sport, culture, science and space, travel and
   places count as much as weather, health or policy: no subject is favoured and none is ruled out. Mix them, so no
   two topics on the list share a subject.
-- **Open data that settles it.** The core dataset from the body that collects or curates it, under a license `dataset-scout`
-  accepts, that a script can fetch (see `data-fetch`). No login or terms to accept. A source that needs a free API
+- **Public data that settles it.** The core dataset from the body that collects or curates it, that a script can
+  fetch (see `data-fetch`). No login. A source that needs a free API
   key is allowed when the key goes in a request header, as `dataset-scout` says: name the key (below), and say
   whether the app can open without it. A subject can be about companies or pay and still rest on public records:
   filings, disclosures and complaints that agencies publish. Size is not the test: a claim one summary table
   settles is a good topic when record-level or supplemental data lets a reader go past it to their own place or
   company, as the app builder needs. Large data goes into managed tables, which Credible stores
   and summarises so the app stays fast.
-- **As much data as the subject has.** Among topics that pass the tests above, the one with the most open data on
+- **As much data as the subject has.** Among topics that pass the tests above, the one with the most public data on
   it ranks higher: a deep core at record grain, and supplemental datasets that join it by place or time and answer
   what it cannot (prices beside incomes, results beside schedules, an early signal beside the outcome). Look for
   every such dataset, not just the first, and name each one in `More data`, or say which questions stay open.
@@ -89,12 +89,10 @@ conversation first, then hunt for the open data that settles it.
    where it is being talked about, the claim or the lookup, and the date. A subject that only one outlet carries, or
    that is only a name trending for a day (a game's score, a celebrity), is not a candidate.
 4. **Then hunt for its data.** For the best candidates first, use `dataset-scout` far enough to name the core
-   dataset that settles the claim or answers the lookup, and the supplemental ones, each with where its license is
-   stated and the question it answers. Judge the size and fields from that page or the first
-   rows; never download a whole dataset here. A source `dataset-scout`'s `portals.md` lists with its license needs
-   no license fetch here; any other gets one look at its license page, and one whose license you could not read is
-   not a topic's core. The builder confirms every license before it fetches, so spend this turn's minutes on
-   finding topics across subjects, not on a second check of one. A candidate with no open data that settles it is
+   dataset that settles the claim or answers the lookup, and the supplemental ones, each with the question it
+   answers. Judge the size and fields from that page or the first
+   rows; never download a whole dataset here. Spend this turn's minutes on
+   finding topics across subjects, not on a second check of one. A candidate with no public data that settles it is
    dropped, and named in the pull request description with the reason.
 5. **Rank and write.** Put the person's topics first, then the section topics, best first by how much the readers
    in "Interesting, in any subject" would care, then by how much data each has; a claim or a fact check does not
@@ -122,12 +120,12 @@ add a topic with `Added by:` your name.
 - Claim: <the claim or debate in circulation, attributed ("Posts say ...", "The White House said ..."), with a link>, or none
 - Look up: <what a reader finds about themselves: their state, city, employer, car>, or none
 - Date: <the event or release it is timed to, and its date, or "this week" and why>
-- Data: <dataset> from <publisher>, <link>, <license as the page names it>, <rough size in rows>
-- More data: <each supplemental dataset, from <publisher>, <link>, <license>, the place and period it joins on, and the question it answers>, one per line, or the questions that stay open
+- Data: <dataset> from <publisher>, <link>, <its terms as the page names them>, <rough size in rows>
+- More data: <each supplemental dataset, from <publisher>, <link>, the place and period it joins on, and the question it answers>, one per line, or the questions that stay open
 - Needs a key: `<NAME>` sent to <host>, free at <signup link>, <what the app loses without it>, or none
 - First screen: <the question the headline answers, and the one chart under it>; the headline itself is written from the data
 - Pages: <the entity a reader looks up or opens one at a time, and the pages beyond the Overview>
-- Risk: <what could stop the build: size, a field the license page does not cover, a gap in the years, data that lags the moment>, or none
+- Risk: <what could stop the build: size, a gap in the years, data that lags the moment>, or none
 - Added by: app-builder, <YYYY-MM-DD>
 ```
 

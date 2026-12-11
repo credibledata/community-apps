@@ -6,7 +6,7 @@ The skills and workflows that build the apps in this repository. It holds no app
 
 Turns a topic, and any articles on it, into a public data app in a new package under `packages/`. Start it in the
 community-apps environment in Credible: in a chat, pick the `app-builder` skill set and ask for an app, for example "Build an
-app on this year's measles cases in the US." It finds openly licensed data, loads it into managed
+app on this year's measles cases in the US." It finds public data, loads it into managed
 tables in the environment's `community` database, models it in Malloy, builds the app in its own agent computer
 and opens a pull request on this repository. The tables are not in the pull request; the app's README names them
 and the scripts that rebuild them.
@@ -38,7 +38,7 @@ this package, since its agent computer mounts it.
   chat. A build takes several turns of up to 10 minutes each; when one ends with a **Progress:** note and nothing
   queued, send "continue". It ends by opening the app's pull request.
 - **Propose topics** (workflow `propose-topics`) refreshes `topics.md` here: three to six topics people are
-  talking about this week, one per news section, each with a claim to check or something a reader can look up, and the open data that
+  talking about this week, one per news section, each with a claim to check or something a reader can look up, and the public data that
   settles it, ranked, each with the package name it would get. It runs on a schedule. Each run opens a pull
   request on this package; reorder or edit the list there, add your own with `Added by:`, and merge. While that
   pull request is open, later runs stop.

@@ -1,8 +1,8 @@
 # Where to look
 
 Starting points. Most serve data without a key; a source that needs one is usable only when the environment holds
-that key (`SKILL.md`). Each one's license still has to be read per dataset, as in
-`licenses.md`. A URL here is a starting point, not a promise that it still answers.
+that key (`SKILL.md`). Record each dataset's own terms as `sources.md` says. A URL here is a starting point, not a
+promise that it still answers.
 
 ## General catalogs
 
@@ -36,8 +36,8 @@ that key (`SKILL.md`). Each one's license still has to be read per dataset, as i
 ## Money, work and companies
 
 Public records that agencies publish carry subjects people argue about: pay, prices, companies, complaints. Several
-name people (filers' contacts): keep companies, places and amounts, never a person's name, as `SKILL.md`'s
-license gate says.
+name people (filers' contacts): keep companies, places and amounts, never a person's name, as `SKILL.md`
+says.
 
 | Source | Good for | Notes |
 |---|---|---|
@@ -75,13 +75,13 @@ license gate says.
 |---|---|---|
 | MusicBrainz | artists, releases and recordings | `https://musicbrainz.org/doc/MusicBrainz_Database/Download`; the core data is CC0 |
 | OurAirports | every airport, runway and frequency in the world | `https://ourairports.com/data/`, CSV; public domain |
-| OpenStreetMap | places, roads and buildings anywhere | Overpass API, `https://overpass-api.de/api/interpreter`; ODbL, a share-alike database license, see `licenses.md` |
+| OpenStreetMap | places, roads and buildings anywhere | Overpass API, `https://overpass-api.de/api/interpreter`; ODbL |
 
 ## Wikimedia
 
 | Source | Good for | Notes |
 |---|---|---|
-| Wikipedia tables | lists and results the field keeps there (elections, sports, launches) | Text and tables are CC BY-SA 4.0: share-alike, see `licenses.md`. Read each table's own citations: the original source may carry other terms. |
+| Wikipedia tables | lists and results the field keeps there (elections, sports, launches) | Text and tables are CC BY-SA 4.0: share-alike. Read each table's own citations: the original source may carry other terms. |
 | Wikidata | facts about companies, places and works | `https://query.wikidata.org/sparql`; CC0 |
 | Wikipedia page views | how much people read about a subject, by day | `https://wikimedia.org/api/rest_v1/metrics/pageviews/...`; CC0 |
 
@@ -89,3 +89,15 @@ license gate says.
 
 Kaggle (needs a login), anything behind a sign-up form or terms to accept, a key the environment does not hold,
 paywalled reports, and scraped tables from news sites.
+
+## What others report
+
+For a claim people argue about, the bodies that publish their own counts. These are reported figures (`sources.md`):
+quoted as theirs, never merged with measured data.
+
+| Source | Good for | Notes |
+|---|---|---|
+| Platform transparency centres (Meta, Google and YouTube, TikTok, LinkedIn, Reddit, X) | accounts and content removed, by reason and quarter | Each has its own pages; several offer a CSV. Definitions change between reports. |
+| Companies' yearly reports and studies (security, advertising, streaming, analytics firms) | a share or a count the company measured on its own traffic or customers | A PDF or a blog post. Read the method note: the company sells what it measures. |
+| Cloudflare Radar | traffic by bots and people, by country and over time | `https://radar.cloudflare.com`; its API needs a key. |
+| Regulators' and trade bodies' studies | a sector's own count (fraud, spam, complaints) | Often one edition; check for an earlier one before calling it a trend. |
