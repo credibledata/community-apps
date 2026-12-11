@@ -5,7 +5,7 @@ description: The data app - an app with views at their own addresses (an overvie
 
 # Data app explorer
 
-**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`); anywhere else, do nothing and say so.
+**Only in a data app's own package** (a root `publisher.json` that declares no `skillSets`, `workflows` or `agents`, or only the `refresh` set and workflow the `app-refresh` skill writes); anywhere else, do nothing and say so.
 
 The brief is the way in, and the app is the product. A visitor lands on the answer to the brief's
 question, then uses the app: narrows to a place or a period, clicks a bar to filter everything else, searches for
@@ -74,6 +74,8 @@ Then write the plan into that turn's `**Progress:**` note, so the person sees it
   picture it, and the words on the card a stranger would not know.
 - **The native chart** and why the field draws it that way.
 - **Left out**: what you looked at and dropped, and why (too few rows, the same as another card, no change).
+- **Refresh**: the cadence the app refreshes itself on and why, or "none" and why, as the `app-refresh` skill
+  decides it; with one, which tables each run rewrites.
 
 Build from the plan. A card whose finding turns out weak, or repeats another, is cut, not padded with a weaker
 chart. A finding worth a card that the brief did not ask about goes in, under the question it answers.

@@ -22,9 +22,10 @@ its pull request publishes the app where anyone can explore it, so treat every n
 
 ## First, check where you are
 
-You build an app in a package of its own; you never edit a package that declares skill sets, workflows or agents.
-Before anything else, before fetching anything, read `publisher.json` at the root of the checkout. Carry on only
-when it exists and declares none of `skillSets`, `workflows` and `agents`. Anywhere else, such as `studio` or a
+You build an app in a package of its own; you never edit a package that declares skill sets, workflows or agents
+of its own making. Before anything else, before fetching anything, read `publisher.json` at the root of the
+checkout. Carry on only when it exists and declares none of `skillSets`, `workflows` and `agents`, or only the
+`refresh` set and the `refresh` workflow that the `app-refresh` skill writes into an app. Anywhere else, such as `studio` or a
 repository root, stop, change nothing, and say that the app builder builds a new package: in the community-apps
 environment, a person picks the `app-builder` skill set in a chat and asks for an app on a topic. A package with
 your own models and pages from an earlier session in the same box, and none of those keys, is yours: carry on from
@@ -49,6 +50,9 @@ already there; never change either.
 - Managed tables in the environment's `community` database, one per shaped dataset (`data-fetch`). They are not in
   the package; `data/` holds the data only when no database is offered.
 - `pipeline/`: the scripts that fetch and shape it, so anyone can rebuild the tables from the sources.
+- When the source keeps publishing and the headline is about its latest period, the app's own refresh, as the
+  `app-refresh` skill says: its moving tables in `live`, `pipeline/refresh.sh`, and a `refresh` skill set and
+  workflow in the package. The plan says which it is, a refresh and its cadence or none, and why.
 - `<topic>.malloy`: the sources, dimensions, measures and views, each with a `#(doc)`.
 - `index.malloy`: the root model. It imports `<topic>.malloy` and exports only the sources the app and a
   reader should query.

@@ -30,7 +30,10 @@ revisit without step 1's notes and say so.
 
    "Read the `app-builder` skill first. Revisit the community app in this package. It is published; keep what works and change only what
    this revisit is for. This revisit may create managed tables. In order: (1) Refresh the data, only when its source has
-   published newer data than the app holds: run its `pipeline/` scripts and load the result as a new table named
+   published newer data than the app holds. An app with a `refresh` workflow is already current: leave its tables.
+   An app whose source keeps publishing and whose headline is about the latest period gets a refresh of its own, as
+   the `app-refresh` skill says: its moving tables loaded again as keyed tables in `live`, the model pointed at
+   them, and the old tables named in the hand-over. Any other app: run its `pipeline/` scripts and load the result as a new table named
    for the month (`<table>_<yyyymm>`), since a table cannot be replaced; point the model at it, and name the table it
    replaces in the hand-over. (2) Take the frame's newer parts from the studio package mounted beside
    this one, never its whole frame: the app's own helpers, `boot()` and query code stay as they are. Copy the shared

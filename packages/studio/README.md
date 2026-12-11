@@ -22,6 +22,8 @@ makes it public to anyone signed in to Credible and merges the listing, which de
   `share.md`.
 - `workflows/`: the jobs below, one brief each.
 - `scripts/card_art.py`: the check a card's art must pass, run by the builder and by the listing workflow.
+- `templates/refresh/`: the job, its file check and the two briefs an app that refreshes itself copies into its own
+  package (`app-refresh`).
 - `templates/data-app/`: the page, frame, chart module and styles each app starts from. The agent computer mounts
   this package read-only beside the app, and the skills copy from here.
 

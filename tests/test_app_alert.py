@@ -98,6 +98,33 @@ class AlertTest(unittest.TestCase):
         text = self.text(live_message(self.pkg, "", {"version": "0.1.0", "public": True, "problems": []}))
         self.assertTrue(text.startswith("*Coffee prices is live*\n"))
 
+    def test_live_says_a_listing_merged_by_hand_is_on_the_site(self):
+        self.assertIn("Listed: already on the site.", self.text(live_message(self.pkg, self.app, {"version": "0.0.1", "public": True, "already_listed": True})))
+        self.assertNotIn("Listed", self.text(live_message(self.pkg, self.app, {"version": "0.0.1", "public": True})))
+
+    def refreshing(self, flow):
+        (self.pkg / "publisher.json").write_text(json.dumps({"name": "coffee-prices", "workflows": {"refresh": flow}}))
+
+    def test_an_app_that_refreshes_itself_asks_for_its_schedule(self):
+        self.refreshing({"instructions": "workflows/refresh/instructions.md", "x-schedule": "0 15 * * 2",
+                         "x-schedule-why": "Tuesdays 15:00 UTC: the week's <last> price is out."})
+        opened = self.text(opened_message(self.pkg, self.app, self.site))
+        self.assertIn("It refreshes itself: `0 15 * * 2` (Tuesdays 15:00 UTC: the week's &lt;last&gt; price is out)", opened)
+        live = self.text(live_message(self.pkg, self.app, {"version": "0.0.1", "public": True}))
+        self.assertIn("<https://community.app.credibledata.com/community-apps/coffee-prices/latest/workflows/refresh|schedule its refresh> for `0 15 * * 2`", live)
+        # An app that did not publish has nothing to schedule yet.
+        self.assertNotIn("schedule its refresh", self.text(live_message(self.pkg, self.app, {"problems": ["no version"]})))
+
+    def test_an_app_with_no_refresh_or_no_schedule_says_nothing_of_one(self):
+        for flow in (None, {"instructions": "workflows/refresh/instructions.md"}, "refresh"):
+            with self.subTest(flow=flow):
+                if flow is None:
+                    (self.pkg / "publisher.json").write_text(json.dumps({"name": "coffee-prices"}))
+                else:
+                    self.refreshing(flow)
+                self.assertNotIn("refreshes itself", self.text(opened_message(self.pkg, self.app, self.site)))
+                self.assertNotIn("refresh", self.text(live_message(self.pkg, self.app, {"version": "0.0.1"})))
+
     def test_without_a_webhook_nothing_is_posted_and_the_run_passes(self):
         with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": ""}), mock.patch("urllib.request.urlopen") as sent:
             self.assertEqual(main(["opened", str(self.pkg), "--app-pr", self.app]), 0)
