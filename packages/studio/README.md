@@ -24,7 +24,7 @@ makes it public to anyone signed in to Credible and merges the listing, which de
 - `scripts/card_art.py`: the check a card's art must pass, run by the builder and by the listing workflow.
 - `templates/refresh/`: the job, its file check and the two briefs an app that refreshes itself copies into its own
   package (`app-refresh`).
-- `templates/data-app/`: the page, frame, chart module and styles each app starts from. The agent computer mounts
+- `templates/data-app/`: the page, frame, shared card (`card.js`, `cards.css`), chart module and styles each app starts from, and the interaction check. A pull request on an app is gated by [`scripts/app_lint.py`](../../scripts/app_lint.py), which the [app-check workflow](../../.github/workflows/app-check.yml) runs. The agent computer mounts
   this package read-only beside the app, and the skills copy from here.
 
 The skills and the templates live here: change them in this package. Running the builder needs the right to edit

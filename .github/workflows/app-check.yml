@@ -1,0 +1,36 @@
+# The gate on an app's pull request: its shared files are the studio's, and its interaction check was run on the
+# files in the pull request and found nothing (scripts/app_lint.py). It reads files only and holds no secret, so it
+# runs on any pull request, the app builder's among them.
+name: App check
+
+on:
+  pull_request:
+    paths:
+      - "packages/*/public/**"
+      - "packages/*/checks/**"
+      - "scripts/app_lint.py"
+      - "tests/test_app_lint.py"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The gate's own tests
+        run: python3 tests/test_app_lint.py
+      - name: Each app this pull request changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          apps=$(git diff --name-only "$BASE"...HEAD -- 'packages/*/public/**' 'packages/*/checks/**' | cut -d/ -f1-2 | sort -u | grep -v '^packages/studio$' || true)
+          if [ -z "$apps" ]; then echo "No app changed."; exit 0; fi
+          existing=""
+          for a in $apps; do [ -d "$a" ] && existing="$existing $a"; done
+          if [ -z "$existing" ]; then echo "Only removed apps."; exit 0; fi
+          # shellcheck disable=SC2086
+          python3 scripts/app_lint.py $existing

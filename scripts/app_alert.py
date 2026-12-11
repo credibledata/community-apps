@@ -83,7 +83,20 @@ def refresh_words(refresh: dict) -> str:
     return f"`{esc(refresh['cron'])}`" + (f" ({esc(refresh['why'].rstrip('.'))})" if refresh["why"] else "")
 
 
-def opened_message(package: Path, app_pr: str, listing_pr: str, share_url: str = "") -> dict:
+def checks_words(package: Path, templates: Path) -> str:
+    """What the pull request's gate (app_lint.py) says of the app, in a line or two."""
+    from app_lint import lint
+
+    problems, notes = lint(package, templates)
+    if problems:
+        more = f" and {len(problems) - 1} more" if len(problems) > 1 else ""
+        return f"*Checks failed:* {esc(problems[0])}{more}. The pull request's check lists them."
+    if notes:
+        return f"Checks: {esc(notes[0])}."
+    return "Checks passed: the shared files are current, and the interaction check is clean on these files."
+
+
+def opened_message(package: Path, app_pr: str, listing_pr: str, share_url: str = "", templates: Path | None = None) -> dict:
     slug = package.resolve().name
     card = card_of(package)
     name = card.get("name") or slug
@@ -95,6 +108,8 @@ def opened_message(package: Path, app_pr: str, listing_pr: str, share_url: str =
             + (link(listing_pr, pr_label(listing_pr)) + ", merges by itself with the app." if listing_pr
                else "not opened (see the app pull request's checks).")),
     ]
+    if templates:
+        blocks.append(section(checks_words(package, templates)))
     refresh = refresh_of(package)
     if refresh:
         blocks.append(section(f"It refreshes itself: {refresh_words(refresh)}. The schedule is switched on by a person after the merge;"
@@ -167,9 +182,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--listing-pr", default="")
     ap.add_argument("--share-url", default="")
     ap.add_argument("--result", type=Path, help="for live: the JSON publish_public.py wrote")
+    ap.add_argument("--templates", type=Path, help="for opened: the studio's data-app templates, to say what the gate finds")
     args = ap.parse_args(argv)
     if args.kind == "opened":
-        message = opened_message(args.package, args.app_pr, args.listing_pr, args.share_url)
+        message = opened_message(args.package, args.app_pr, args.listing_pr, args.share_url, args.templates)
     else:
         try:
             result = json.loads(args.result.read_text()) if args.result else {}
