@@ -1,7 +1,10 @@
 // Which snow belongs to a ski area: each station's main measure, each area's stations, and each area's driver series.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
+import {
+  area_gate_t, cell_climatology_t, cells_t, mountain_gate_t, series_now_t, station_climatology_t, stations_t,
+  ua_swe_area_points_t
+} from "../tables.malloy"
+import { run_day } from "common.malloy"
+import { area_base } from "area.malloy"
 
 // station_main: one row per station with daily data: its main measure (the one today's reading has a normal for,
 // else the measure with the longest 1991-2020 record, snow water first on a tie) and how many complete 1991-2020

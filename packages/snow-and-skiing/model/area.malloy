@@ -1,6 +1,6 @@
 // Ski areas: each area's fingerprint, its runs worth naming, the run profiles, and areas alive and lost by region.
-import "../tables.malloy"
-import "common.malloy"
+import { run_profiles_t, runs_t, ski_areas_t, wikidata_links_t } from "../tables.malloy"
+import { numbers } from "common.malloy"
 
 // area_card: one row per ski area, the fingerprint the area page and the atlas read: the builder's ski_areas with a
 // display name (the first part of OpenSkiMap's name in Latin script; names can list several languages), the

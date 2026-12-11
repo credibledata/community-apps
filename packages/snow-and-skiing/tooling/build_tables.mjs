@@ -1,5 +1,5 @@
-// Build the model's page tables locally: each named source of model/pages.malloy (<name>_t, or a work source named
-// in full) over the local twin of the input tables, written as Parquet by DuckDB from Malloy's own SQL, so the
+// Build the model's page tables locally: each materialized source of the model files (<name>_t, or a work source
+// named in full) over the local twin of the input tables, written as Parquet by DuckDB from Malloy's own SQL, so the
 // columns keep their types. tooling/refresh.sh builds into its staging copy (SNOWLINE_TABLES) with it, and
 // tooling/port_check.py compares its output with the tables the SQL path wrote.
 //   node tooling/build_tables.mjs OUT_DIR [name ...]     (no name: every materialized source)
@@ -13,10 +13,11 @@ if (!outArg) { console.error("usage: node tooling/build_tables.mjs OUT_DIR [name
 const out = path.resolve(outArg);
 await mkdir(out, { recursive: true });
 const { connection, runtime } = await makeRuntime();
-const model = runtime.loadModel(pathToFileURL(path.join(PKG, "model", "pages.malloy")));
+// index.malloy imports every model file: a model of its own just for this would be one more model Publisher loads
+const model = runtime.loadModel(pathToFileURL(path.join(PKG, "index.malloy")));
 // every source marked #(materialize) in model/*.malloy, by its table name (the source name without _t)
 async function materialized() {
-  const files = (await readFile(path.join(PKG, "model", "pages.malloy"), "utf8")).matchAll(/^import "(\w+\.malloy)"/gm);
+  const files = (await readFile(path.join(PKG, "index.malloy"), "utf8")).matchAll(/^import "model\/(\w+\.malloy)"/gm);
   const all = [];
   for (const [, f] of files) {
     const text = await readFile(path.join(PKG, "model", f), "utf8");

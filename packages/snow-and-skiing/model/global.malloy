@@ -1,9 +1,9 @@
 // The year clock and the satellites' snow at each northern area.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
-import "snow_join.malloy"
-import "snow_pages.malloy"
+import { ims_area_t } from "../tables.malloy"
+import { run_day } from "common.malloy"
+import { area_base } from "area.malloy"
+import { area_driver_t } from "snow_join.malloy"
+import { area_climatology_t, area_curve_t } from "snow_pages.malloy"
 
 // year_clock: per hemisphere and day of the calendar year (0 = 1 Jan, on a 365-day year), the share of its operating
 // ski areas whose normal that day (the 1991-2020 median of the area's own gated series: a station, the UA model, the

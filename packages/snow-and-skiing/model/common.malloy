@@ -1,5 +1,5 @@
 // What every part of the model shares: the run's day and a spine of whole numbers.
-import "../tables.malloy"
+import { ski_areas_t, snow_run_versions } from "../tables.malloy"
 
 // The run's day: the newest day in snow_run (a full refresh and every daily run add one), since a materialized
 // source may not read the clock, with the newest of the run dates (each only moves forward): era5_end, the mountain

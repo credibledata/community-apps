@@ -1,9 +1,9 @@
 // This season's station pages: each shown station's fan and curve, the station cards, stations by height and ski
 // region, and the slow-start correlations.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
-import "snow_join.malloy"
+import { region_early_vs_april_t, series_now_t, station_climatology_t, station_daily_recent_t } from "../tables.malloy"
+import { run_day } from "common.malloy"
+import { area_base } from "area.malloy"
+import { station_main, area_station_t } from "snow_join.malloy"
 
 // station_region: each station's ski region, from the nearest operating ski area within 50 km in a named region
 // (of two at one distance, the first region by name)

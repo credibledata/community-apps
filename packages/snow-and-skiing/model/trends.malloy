@@ -1,9 +1,10 @@
 // Long-run trends: melt-out and snow-on by station, typical January depth and fresh-snow density by ski region.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
-import "snow_join.malloy"
-import "season.malloy"
+import {
+  station_climatology_t, station_daily_history_t, station_daily_recent_t, station_season_t, stations_t
+} from "../tables.malloy"
+import { area_base } from "area.malloy"
+import { station_main, area_station_t } from "snow_join.malloy"
+import { station_region } from "season.malloy"
 
 // melt_trends: at stations with 30 or more complete seasons since 1960 that have both dates, the least-squares
 // trend in melt-out and snow-on, days per decade (negative = earlier). The slope is from sums over seasons counted

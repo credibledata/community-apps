@@ -1,10 +1,10 @@
 // The US resorts page: one row per US ski area, and skier visits beside a snow index by NSAA region and season.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
-import "snow_join.malloy"
-import "snow_pages.malloy"
-import "trends.malloy"
+import { nsaa_season_t, station_season_t } from "../tables.malloy"
+import { numbers } from "common.malloy"
+import { area_card_t, area_base } from "area.malloy"
+import { area_station_t, area_driver_t } from "snow_join.malloy"
+import { area_now_t, area_season_t } from "snow_pages.malloy"
+import { melt_trends_t } from "trends.malloy"
 
 // normals over complete 1991-2020 seasons of the area's own series: the medians of snow-on, melt-out, peak and
 // days with a skiable base (30 cm of depth, or 100 mm of snow water at pillows and the UA cell), 10 seasons or more

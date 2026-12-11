@@ -1,6 +1,5 @@
 // A century of 1 April snow water at the US snow courses.
-import "../tables.malloy"
-import "common.malloy"
+import { april1_courses_t } from "../tables.malloy"
 
 // Courses with 25 or more surveys in 1991-2020 (for their own median, 50 mm or more) and 60 or more surveys in all.
 source: courses is april1_courses_t -> { where: `year` >= 1900 and `year` <= 2026 and swe_mm is not null; select: * }

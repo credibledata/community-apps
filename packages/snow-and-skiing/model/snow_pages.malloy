@@ -3,10 +3,14 @@
 // ('mtn:<area>'). An area read only against its own normal (relative_only) shows today's percentile and nothing that
 // needs a depth. ERA5-Land, mountain-model and station series share series_now (today against normal) and
 // series_analogs.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
-import "snow_join.malloy"
+import {
+  cell_climatology_t, cell_daily_recent_t, cell_season_t, cell_weekly_odds_t, mtn_climatology_t, mtn_daily_t,
+  mtn_season_t, mtn_weekly_odds_t, nohrsc_area_daily_t, series_analogs_t, series_now_t, station_climatology_t,
+  station_daily_history_t, station_daily_recent_t, station_season_t, station_weekly_odds_t,
+  ua_swe_area_daily_history_t, ua_swe_area_daily_recent_versions, ua_swe_area_points_t
+} from "../tables.malloy"
+import { run_day, two_rows } from "common.malloy"
+import { station_main, area_station_t, ua_point_best, pages_driver, area_driver_t } from "snow_join.malloy"
 
 // ---------------------------------------------------------------------------------------------------------------
 // The UA cell series for areas that use it (snow water, mm), and its normals

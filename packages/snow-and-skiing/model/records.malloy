@@ -1,9 +1,9 @@
 // Records: each station's own record storms, snow depth every day at the long-record stations, and the chance of a
 // white Christmas near the biggest ski areas.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
-import "snow_join.malloy"
+import { noaa_normals_t, records_t, station_daily_history_t, station_daily_recent_t } from "../tables.malloy"
+import { two_rows } from "common.malloy"
+import { area_card_t } from "area.malloy"
+import { station_main, area_station_t } from "snow_join.malloy"
 
 // storms_of_record: each station's own record (rank 1) for the biggest day and three days of new snow and the
 // deepest snow on the ground, the builders' quality checks already applied; the top 12 stations for each (of two

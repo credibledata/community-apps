@@ -1,9 +1,8 @@
 // What the daily refresh (pipeline/daily) reads back besides the pages: its stations and the normals no page carries.
-import "../tables.malloy"
-import "common.malloy"
-import "area.malloy"
-import "snow_join.malloy"
-import "season.malloy"
+import { cell_climatology_t, cells_t, station_climatology_t, station_season_t } from "../tables.malloy"
+import { two_rows } from "common.malloy"
+import { station_main, area_driver_t } from "snow_join.malloy"
+import { station_region, shown_station } from "season.malloy"
 
 // daily_stations: every station whose today the daily refresh computes: the stations a page can open (station_card)
 // and every station elev_now can show (within 50 km of an operating area in a named region, with a height). measure
