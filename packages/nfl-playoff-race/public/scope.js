@@ -4,8 +4,26 @@ export const SOURCE = 'teams' // one row per team
 // Overview runs its views bare, with no filter added here, so it says what the model says to anyone who asks.
 export const HEADLINE = 'swings'
 
+// Where every number comes from, said on the back of each card.
+export const SOURCES = 'nflverse-data schedules and teams releases (CC BY 4.0), played forward 100,000 times by this app’s simulation'
+
+// The words cards use, with what each means to a reader who does not follow the NFL's rules closely.
+export const TERMS = {
+  'playoff chance': 'The share of simulated seasons in which the team takes one of its conference’s seven playoff seeds.',
+  seed: 'A playoff team’s rank in its conference, 1 to 7. The four division winners are seeds 1-4; the three best other records are 5-7.',
+  bye: 'The #1 seed skips the first round. It is the only team in its conference that does.',
+  'conference chance': 'The share of simulated seasons in which the team wins three or four playoff games and reaches the Super Bowl.',
+  'Super Bowl chance': 'The share of simulated seasons in which the team wins the whole bracket.',
+  'first pick': 'The first selection in next spring’s draft, which goes to the team with the worst record.',
+  'top-five pick': 'One of the first five selections in the draft: the five worst records among teams that miss the playoffs.',
+  'controls own fate': 'Winning every remaining game would reach the goal whatever every other team does.',
+  swing: 'How far a team’s chance moves between a game’s two results: its chance if the home team wins minus its chance if the away team wins.',
+  'simulated season': 'One play-through of the rest of the regular season and the playoffs, each game decided by the teams’ ratings with chance.',
+  rating: 'Points per game better than an average team on a neutral field, fitted from this season’s scores.',
+}
+
 // ADAPT: the app's views. `entity` is the route of one entity's page; its id is the second part of the path.
-export const VIEWS = ['overview', 'explore', 'about']
+export const VIEWS = ['overview', 'explore', 'picks', 'about']
 // Team names come from the model at boot; until then a team reads as its abbreviation.
 export const NAMES = {}
 export const ENTITY = { view: 'team', field: 'team', label: (id) => NAMES[id] || id }
@@ -35,6 +53,8 @@ export const DEFAULT_SCOPE = Object.freeze(
 export const TILES = {
   standings: { view: 'standings', ignore: [] },
   fate: { view: 'control_own_fate', ignore: [] },
+  bracket: { view: 'bracket_odds', ignore: [] },
+  draft: { view: 'draft_odds', ignore: [] },
 }
 
 /** A Malloy string literal. Malloy escapes with a backslash; it does not accept SQL's doubled quote. */

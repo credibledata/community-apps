@@ -1,5 +1,22 @@
 {
   "name": "nfl-playoff-race",
-  "version": "0.0.1",
-  "description": "Every NFL team's 2026 playoff, division and #1-seed odds from 21,000 simulations of the rest of the season, who controls their own fate, and the games that decide it (nflverse data)."
+  "description": "Every NFL team's 2026 playoff, division, #1-seed, conference and Super Bowl odds from 100,000 simulations through the playoffs, draft-pick odds, who controls their own fate, the games that decide it, and a pick-the-winners view (nflverse data).",
+  "skillSets": {
+    "refresh": {
+      "path": "skill_sets/refresh",
+      "description": "How to run this app's refresh on the agent computer."
+    }
+  },
+  "workflows": {
+    "refresh": {
+      "description": "Adds a new run of the app's tables from nflverse, so every team's chances follow the latest games.",
+      "instructions": "workflows/refresh/instructions.md",
+      "skillSets": [
+        "refresh"
+      ],
+      "x-schedule": "0 15 * * 1,2,5",
+      "x-schedule-why": "Mondays, Tuesdays and Fridays at 15:00 UTC: Sunday's slate (and late-season Saturday games), Monday Night Football and Thursday Night Football are each in nflverse by the next morning US time, so the odds follow every slate and 'pick the winners' always offers the current week's games.",
+      "x-job-minutes": 30
+    }
+  }
 }

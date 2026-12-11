@@ -402,3 +402,15 @@ table.odds tr.is-link:hover, table.odds tr.is-link:focus { background: var(--acc
 .kpis--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpi__big { font: 300 var(--fs-3xl)/1.05 var(--font-display); color: var(--text-strong); margin-top: var(--sp-2); }
 @media (max-width: 640px) { .kpis--3 { grid-template-columns: minmax(0, 1fr); } table.odds td.num .status { display: none; } table.odds td, table.odds th { padding: 5px 4px; } }
+
+/* Pick the winners */
+.picker__count { margin: 0 0 var(--sp-3); }
+.picker__games { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--sp-2); }
+.picker__game { display: grid; grid-template-columns: 5.5em 1fr auto 1fr; align-items: center; gap: var(--sp-2); padding: var(--sp-2); background: var(--panel); }
+.picker__game small { color: var(--muted, inherit); font-variant-numeric: tabular-nums; }
+.btn.pick { width: 100%; text-align: center; }
+.btn.pick.is-on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.pick:disabled { opacity: 0.45; cursor: not-allowed; }
+.warn { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-left: 4px solid #b5651d; background: #fbf1e6; color: #4a2a0c; }
+.odds small.up { color: #2e7d32; }
+.odds small.down { color: #b23b3b; }
