@@ -34,7 +34,8 @@ source: station_recent_through is station_daily_recent_t -> {
   aggregate: d is max(`date`)
 }
 
-source: credits_live is credits_list_t extend {
+#(materialize)
+source: credits_t is credits_list_t extend {
   join_cross: t is through_dates
   join_one: sdh is station_history_through on through_table = sdh.through_table
   join_one: sdr is station_recent_through on through_table = sdr.through_table
@@ -53,8 +54,3 @@ source: credits_live is credits_list_t extend {
       pick t.mountain_gate when through_table = 'mountain_gate'
       else greatest(coalesce(sdh.d, sdr.d), coalesce(sdr.d, sdh.d))
 }
-
-// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
-// that is not (a query on such a join answers live)
-#(materialize)
-source: credits_t is credits_live extend { }

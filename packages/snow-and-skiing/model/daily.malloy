@@ -15,7 +15,8 @@ source: station_cover is station_season_t -> {
 } -> {
   select: station_id, measure is pick 'swe' when cover = 'swe_mm' pick 'depth' when cover = 'depth_cm' else null
 }
-source: daily_stations_live is station_main extend {
+#(materialize)
+source: daily_stations_t is station_main extend {
   join_one: r is station_region on station_id = r.station_id
   join_one: p is station_cover on station_id = p.station_id
   join_one: sh is shown_station on station_id = sh.station_id
@@ -32,13 +33,13 @@ source: daily_stations_live is station_main extend {
 // of every relative-only area (area_climatology leaves those out: they show no depths). hemisphere names the calendar
 // of dos (N from 1 Aug, S from 1 Feb). The two kinds of rows are laid side by side on a two-row spine.
 source: station_normals_unshown is station_climatology_t extend {
-  join_one: d is daily_stations_live on station_id = d.station_id
+  join_one: d is daily_stations_t on station_id = d.station_id
   join_one: sh is shown_station on station_id = sh.station_id
 } -> {
   where: d.station_id is not null and measure = d.measure and not (sh.station_id is not null and measure = sh.measure)
   select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons, one is 1
 }
-source: relative_cells is area_driver_live -> { where: snow_source = 'relative_only'; group_by: station_id }
+source: relative_cells is area_driver_t -> { where: snow_source = 'relative_only'; group_by: station_id }
 source: daily_cell_normals is cell_climatology_t extend {
   join_one: x is cells_t on era5_cell = x.era5_cell
   join_one: r is relative_cells on station_id = r.station_id
@@ -46,7 +47,8 @@ source: daily_cell_normals is cell_climatology_t extend {
   where: measure = 'depth' and r.station_id is not null
   select: station_id, measure, dos, p10, p25, p50, p75, p90, `min`, `max`, n_seasons, two is 2, hemi is pick 'S' when x.hemisphere = 'south' else 'N'
 }
-source: daily_normals_live is two_rows extend {
+#(materialize)
+source: daily_normals_t is two_rows extend {
   join_many: a is station_normals_unshown on k = a.one
   join_many: b is daily_cell_normals on k = b.two
 } -> {
@@ -61,10 +63,3 @@ source: daily_normals_live is two_rows extend {
     n_seasons is coalesce(a.n_seasons, b.n_seasons)
     hemisphere is pick 'N' when a.station_id is not null else b.hemi
 }
-
-// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
-// that is not (a query on such a join answers live)
-#(materialize)
-source: daily_stations_t is daily_stations_live extend { }
-#(materialize)
-source: daily_normals_t is daily_normals_live extend { }

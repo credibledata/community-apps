@@ -8,7 +8,7 @@ import "snow_join.malloy"
 // station_region: each station's ski region, from the nearest operating ski area within 50 km in a named region
 // (of two at one distance, the first region by name)
 source: station_region_ranked is station_main extend {
-  join_many: a is area_card_live on abs(a.lat - lat) < 0.5 and abs(a.lon - lon) < 0.7 and not a.is_lost and a.ski_region !~ 'other%'
+  join_many: a is area_card_t on abs(a.lat - lat) < 0.5 and abs(a.lon - lon) < 0.7 and not a.is_lost and a.ski_region !~ 'other%'
   dimension: km is 2 * 6371 * asin(sqrt(pow(sin((a.lat - lat) * (pi() / 180) / 2), 2) + cos(lat * (pi() / 180)) * cos(a.lat * (pi() / 180)) * pow(sin((a.lon - lon) * (pi() / 180) / 2), 2)))
 } -> {
   where: a.area_id is not null and km <= 50
@@ -18,7 +18,7 @@ source: station_region_ranked is station_main extend {
 source: station_region is station_region_ranked -> { where: rn = 1; select: station_id, ski_region }
 
 // the stations a page can open: every snow pillow reporting now, every hero, every station an area lists
-source: area_station_ids is area_station_live -> { group_by: station_id }
+source: area_station_ids is area_station_t -> { group_by: station_id }
 source: shown_station is station_main extend {
   join_one: ast is area_station_ids on station_id = ast.station_id
 } -> {
@@ -26,7 +26,8 @@ source: shown_station is station_main extend {
   select: *
 }
 
-source: station_fan_live is station_climatology_t extend {
+#(materialize)
+source: station_fan_t is station_climatology_t extend {
   join_one: s is shown_station on station_id = s.station_id
 } -> {
   where: s.station_id is not null and measure = s.measure
@@ -44,13 +45,15 @@ source: station_curve_rows is station_daily_recent_t extend {
   group_by: station_id, season, dos, `date`, value
   calculate: rn is row_number() { partition_by: station_id, season, dos; order_by: `date` asc }
 }
-source: station_curve_live is station_curve_rows -> {
+#(materialize)
+source: station_curve_t is station_curve_rows -> {
   where: rn = 1
   select: station_id, season, dos, value
 }
 
 // station_card: what a page says about a station (name, height, network, its measure, today's value against normal)
-source: station_card_live is shown_station extend {
+#(materialize)
+source: station_card_t is shown_station extend {
   join_one: n is series_now_t on station_id = n.station_id
   join_one: r is station_region on station_id = r.station_id
   join_cross: rd is run_day
@@ -84,7 +87,8 @@ source: station_card_live is shown_station extend {
 }
 
 // elev_now: every station reporting snow depth in the last week, with its ski region, for "How high do you need to go?"
-source: elev_now_live is series_now_t extend {
+#(materialize)
+source: elev_now_t is series_now_t extend {
   join_one: s is station_main on station_id = s.station_id
   join_one: r is station_region on station_id = r.station_id
   join_cross: rd is run_day
@@ -96,14 +100,3 @@ source: elev_now_live is series_now_t extend {
 
 // slow_start: how a slow start to the season ends, by region (the builder's table, as it is)
 source: slow_start_t is region_early_vs_april_t
-
-// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
-// that is not (a query on such a join answers live)
-#(materialize)
-source: station_fan_t is station_fan_live extend { }
-#(materialize)
-source: station_curve_t is station_curve_live extend { }
-#(materialize)
-source: station_card_t is station_card_live extend { }
-#(materialize)
-source: elev_now_t is elev_now_live extend { }

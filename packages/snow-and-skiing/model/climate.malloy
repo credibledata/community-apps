@@ -42,7 +42,8 @@ source: century_ranked is course_pct -> {
     rn is row_number() { partition_by: `year`; order_by: v }
     n is sum_window(count()) { partition_by: `year` }
 }
-source: april1_century_live is century_ranked extend {
+#(materialize)
+source: april1_century_t is century_ranked extend {
   dimension: p25 is 0.25 * (n - 1) + 1, p50 is 0.5 * (n - 1) + 1, p75 is 0.75 * (n - 1) + 1
 } -> {
   group_by: `year`
@@ -70,7 +71,8 @@ source: pairs_ranked is pairs -> {
     ro is row_number() { partition_by: other_year; order_by: pct_other }
     n is sum_window(count()) { partition_by: other_year }
 }
-source: april1_pairs_live is pairs_ranked extend { dimension: pos is 0.5 * (n - 1) + 1 } -> {
+#(materialize)
+source: april1_pairs_t is pairs_ranked extend { dimension: pos is 0.5 * (n - 1) + 1 } -> {
   group_by: other_year
   aggregate:
     n_courses is count()
@@ -78,10 +80,3 @@ source: april1_pairs_live is pairs_ranked extend { dimension: pos is 0.5 * (n - 
     pct_other is max(pick pct_other when ro = floor(pos) else null) + (max(pos) - floor(max(pos))) * (max(pick pct_other when ro = ceil(pos) else null) - max(pick pct_other when ro = floor(pos) else null))
     share_2026_lower is avg(pick 1 when pct_2026 < pct_other else 0)
 }
-
-// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
-// that is not (a query on such a join answers live)
-#(materialize)
-source: april1_century_t is april1_century_live extend { }
-#(materialize)
-source: april1_pairs_t is april1_pairs_live extend { }

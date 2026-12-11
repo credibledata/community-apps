@@ -8,7 +8,8 @@ import "season.malloy"
 // melt_trends: at stations with 30 or more complete seasons since 1960 that have both dates, the least-squares
 // trend in melt-out and snow-on, days per decade (negative = earlier). The slope is from sums over seasons counted
 // from 1990, which leaves it unchanged and keeps the sums small.
-source: melt_trends_live is station_season_t extend {
+#(materialize)
+source: melt_trends_t is station_season_t extend {
   join_one: m is station_main on station_id = m.station_id
   join_one: r is station_region on station_id = r.station_id
   dimension: x is season - 1990
@@ -29,7 +30,7 @@ source: melt_trends_live is station_season_t extend {
 // the depth normal at the area's best-ranked station at mid-mountain or higher (area_station); the region figure is
 // the median over its areas. Regions with fewer than 5 such areas are left out.
 source: jan_normal is station_climatology_t -> { where: measure = 'depth' and dos = 167; select: * }
-source: jan_station is area_station_live extend {
+source: jan_station is area_station_t extend {
   join_one: c is jan_normal on station_id = c.station_id
 } -> {
   where: (band = 'mid' or band = 'summit') and c.n_seasons >= 10
@@ -38,7 +39,7 @@ source: jan_station is area_station_live extend {
 source: jan_best is jan_station -> { group_by: area_id; aggregate: best is min(`rank`) }
 source: jan_area is jan_station extend {
   join_one: b is jan_best on area_id = b.area_id
-  join_one: a is area_card_live on area_id = a.area_id
+  join_one: a is area_card_t on area_id = a.area_id
 } -> {
   where: `rank` = b.best and a.ski_region !~ 'other%'
   group_by: ski_region is a.ski_region, area_id, v is p50
@@ -47,7 +48,8 @@ source: jan_area is jan_station extend {
     n_values is sum_window(source.sum(pick 1 when p50 is not null else 0)) { partition_by: ski_region }
     n is sum_window(count()) { partition_by: ski_region }
 }
-source: region_january_live is jan_area extend { dimension: pos is 0.5 * (n_values - 1) + 1 } -> {
+#(materialize)
+source: region_january_t is jan_area extend { dimension: pos is 0.5 * (n_values - 1) + 1 } -> {
   group_by: ski_region
   aggregate:
     jan_depth_cm is max(pick v when rn = floor(pos) else null) + (max(pos) - floor(max(pos))) * (max(pick v when rn = ceil(pos) else null) - max(pick v when rn = floor(pos) else null))
@@ -84,13 +86,13 @@ source: density_station is stations_t extend {
     n_days is coalesce(h.n, 0) + coalesce(r.n, 0)
     tenth_share is (coalesce(h.tenth, 0) + coalesce(r.tenth, 0)) / (coalesce(h.n, 0) + coalesce(r.n, 0))
 } -> { where: n_days >= 100 and tenth_share < 0.5; select: * }
-source: density_best is area_station_live extend {
+source: density_best is area_station_t extend {
   join_one: s is density_station on station_id = s.station_id
 } -> { where: s.station_id is not null; group_by: area_id; aggregate: best is min(`rank`) }
-source: density_area is area_station_live extend {
+source: density_area is area_station_t extend {
   join_one: b is density_best on area_id = b.area_id
   join_one: s is density_station on station_id = s.station_id
-  join_one: c is area_card_live on area_id = c.area_id
+  join_one: c is area_card_t on area_id = c.area_id
 } -> {
   where: `rank` = b.best and s.station_id is not null and c.ski_region !~ 'other%'
   select: area_id, ski_region is c.ski_region, density is s.density, n_days is s.n_days
@@ -101,7 +103,8 @@ source: density_ranked is density_area -> {
     rn is row_number() { partition_by: ski_region; order_by: density }
     n is sum_window(count()) { partition_by: ski_region }
 }
-source: region_density_live is density_ranked extend {
+#(materialize)
+source: region_density_t is density_ranked extend {
   dimension: pos is 0.5 * (n - 1) + 1
 } -> {
   group_by: ski_region
@@ -111,12 +114,3 @@ source: region_density_live is density_ranked extend {
     n_days is n_days.sum()
   having: n_areas >= 5
 }
-
-// The pages, each stored as its own table: the model reads the _live sources, so no join mixes a stored table with one
-// that is not (a query on such a join answers live)
-#(materialize)
-source: melt_trends_t is melt_trends_live extend { }
-#(materialize)
-source: region_january_t is region_january_live extend { }
-#(materialize)
-source: region_density_t is region_density_live extend { }
