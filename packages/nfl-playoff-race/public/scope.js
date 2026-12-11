@@ -4,8 +4,26 @@ export const SOURCE = 'teams' // one row per team
 // Overview runs its views bare, with no filter added here, so it says what the model says to anyone who asks.
 export const HEADLINE = 'swings'
 
+// Where every number comes from, said on the back of each card.
+export const SOURCES = 'nflverse-data schedules and teams releases (CC BY 4.0), played forward 100,000 times by this app’s simulation'
+
+// The words cards use, with what each means to a reader who does not follow the NFL's rules closely.
+export const TERMS = {
+  'Playoff chance': 'How often a team makes the playoffs when the rest of the season is played out many thousands of times on a computer. 57 in 100 means it got in 57 of every 100 times.',
+  'Play-through': 'One run of every game left in the season, and then the playoffs, on a computer. Each game is won by one side or the other, with the team that has played better so far winning more often. The app runs many thousands and counts what happens.',
+  'Playoff places that move': 'Add up how far every team’s playoff chance moves between a game’s two results, and halve it. 1.00 means one whole place in the playoffs changes hands on that game.',
+  Seed: 'A playoff team’s rank in its conference, 1 to 7. Seeds 1 to 4 are the four division winners; 5 to 7 are the best three of the rest.',
+  Bye: 'The #1 seed in each conference skips the first round of the playoffs. That week off is the bye.',
+  'Controls own fate': 'If the team wins every game it has left, it gets there whatever anyone else does.',
+  'Needs help': 'The team can still get there, but only if other games also go its way.',
+  'Wins the conference': 'The team wins every playoff game on its side of the draw and reaches the Super Bowl.',
+  'Wins the Super Bowl': 'The team wins every playoff game it plays, the final included.',
+  'First pick': 'The first choice of new players in next spring’s draft, which goes to the team with the worst record.',
+  'Top-five pick': 'One of the first five choices in the draft, which go to the five worst records among the teams that miss the playoffs.',
+}
+
 // ADAPT: the app's views. `entity` is the route of one entity's page; its id is the second part of the path.
-export const VIEWS = ['overview', 'explore', 'about']
+export const VIEWS = ['overview', 'explore', 'picks', 'about']
 // Team names come from the model at boot; until then a team reads as its abbreviation.
 export const NAMES = {}
 export const ENTITY = { view: 'team', field: 'team', label: (id) => NAMES[id] || id }
@@ -35,6 +53,8 @@ export const DEFAULT_SCOPE = Object.freeze(
 export const TILES = {
   standings: { view: 'standings', ignore: [] },
   fate: { view: 'control_own_fate', ignore: [] },
+  bracket: { view: 'bracket_odds', ignore: [] },
+  draft: { view: 'draft_odds', ignore: [] },
 }
 
 /** A Malloy string literal. Malloy escapes with a backslash; it does not accept SQL's doubled quote. */

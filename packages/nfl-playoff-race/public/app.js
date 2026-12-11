@@ -1,5 +1,6 @@
 import * as S from './scope.js'
 import * as C from './charts.js'
+import { cards } from './card.js'
 
 const $ = (sel, root = document) => root.querySelector(sel)
 
@@ -143,9 +144,10 @@ window.addEventListener('popstate', () => {
 })
 
 // ---- Tiles: a card that loads its queries when it comes near the screen ----
+// The card itself is card.js, shared and copied whole: never a tile() of the app's own.
+const { tile, shareView, askCredible, inCredible } = cards({ query, linkTo, state: () => ({ scope, route, known }), epoch: () => epoch })
 
 let epoch = 0
-let backs = 0
 const io = new IntersectionObserver(
   (entries) => {
     for (const e of entries) {
@@ -157,318 +159,6 @@ const io = new IntersectionObserver(
   // An automated browser (a full-page screenshot) never scrolls, so it loads every card at once.
   { rootMargin: navigator.webdriver ? '100000px' : '400px' }
 )
-
-/**
- * tile({ title, sub, cls, queries: () => [q...], explain: [what each query counts, in plain words],
- *        draw: (results, body) => void or a promise, finding: (results) => sentence or prose() parts,
- *        method: what the card leaves out and why, note })
- * Once loaded, a card is drawn again in place when the scope changes: its chart stays, dimmed, until the new rows
- * arrive, then its marks move, its numbers count, and its body eases to its new height.
- */
-function tile(spec) {
-  const { title, sub, cls = '', note } = spec
-  let current = spec
-  const body = h('div', { class: 'card__body' }, h('div', { class: 'state state--loading', text: 'Loading' }))
-  const found = h('p', { class: 'card__finding' })
-  const methodEl = h('p', { class: 'card__method', text: spec.method || '' })
-  let results = []
-  // The info mark turns the card over to how it is made: what it covers and leaves out, each query with what it
-  // counts and its rows, and, inside Credible, a question to Credible's agent about it.
-  const backId = `back-${++backs}`
-  const back = h('div', { class: 'card__back', id: backId, role: 'region', 'aria-label': `How “${title}” is made`, hidden: true })
-  const info = h('button', { type: 'button', class: 'card__info', 'aria-expanded': 'false', 'aria-controls': backId, 'aria-label': `How “${title}” is made`, title: 'How it’s made' }, infoIcon())
-  let status = 'loading' // 'loading', 'ok', or the error's message: what the back says about the rows
-  const fill = () => back.replaceChildren(...howMade(current, results, found.textContent, title, status))
-  // The back opens as a circle growing out of the info mark and closes back into it; the card keeps its height.
-  let turning = null
-  const flip = (open) => {
-    // Closing with focus inside the back would drop it to the page: it goes back to the info mark first.
-    if (!open && back.contains(document.activeElement)) info.focus()
-    const head = card.querySelector('.card__head')
-    const front = [...card.children].filter((el) => el !== head && el !== back)
-    turning?.cancel()
-    turning = null
-    if (open) {
-      const top = head.offsetTop + head.offsetHeight
-      back.style.setProperty('--back-top', `${top}px`)
-      back.classList.toggle('card__back--float', card.offsetHeight - top < 240)
-      fill()
-      back.hidden = false
-      back.scrollTop = 0
-    }
-    card.classList.toggle('card--back', open)
-    info.setAttribute('aria-expanded', String(open))
-    info.setAttribute('aria-label', open ? `Close how “${title}” is made` : `How “${title}” is made`)
-    info.title = open ? 'Close' : 'How it’s made'
-    for (const el of front) el.inert = open
-    const done = () => {
-      if (!open) back.hidden = true
-    }
-    if (!C.MOTION) return done()
-    const r = info.getBoundingClientRect()
-    const box = back.getBoundingClientRect()
-    const cx = r.left + r.width / 2 - box.left
-    const cy = r.top + r.height / 2 - box.top
-    const rad = Math.ceil(Math.hypot(Math.max(cx, box.width - cx), Math.max(cy, box.height - cy)))
-    const small = `circle(0px at ${cx}px ${cy}px)`
-    const big = `circle(${rad}px at ${cx}px ${cy}px)`
-    turning = back.animate({ clipPath: open ? [small, big] : [big, small] }, { duration: open ? 420 : 280, easing: open ? 'cubic-bezier(.2,.7,.3,1)' : 'cubic-bezier(.4,0,.7,.2)' })
-    turning.onfinish = () => {
-      turning = null
-      done()
-    }
-  }
-  const isOpen = () => info.getAttribute('aria-expanded') === 'true'
-  info.onclick = () => flip(!isOpen())
-  const card = h(
-    'article',
-    { class: `card ${cls}`, 'data-key': `${cls}|${title}` },
-    h('div', { class: 'card__head' }, h('h3', { class: 'card__title', text: title }), info),
-    back,
-    sub && h('p', { class: 'card__sub', text: sub }),
-    body,
-    found,
-    spec.method && methodEl,
-    note && h('div', { class: 'card__foot' }, h('span', { text: note }))
-  )
-  card.__spec = spec
-  card.addEventListener('keydown', (e) => e.key === 'Escape' && isOpen() && flip(false))
-  const run = (updating) => {
-    const mine = epoch
-    const s = current
-    card.__loaded = true
-    status = 'loading'
-    if (updating) card.classList.add('is-updating')
-    return Promise.all(s.queries().map(query))
-      .then((rs) => {
-        if (mine !== epoch) return
-        results = rs
-        const was = updating ? snapshot(body) : null
-        if (updating) {
-          // Emptying the body while a mark in it has focus lets the browser lay out a shorter page and move the
-          // scroll: the focus goes first, and the body keeps its height until the new chart is in.
-          if (body.contains(document.activeElement)) document.activeElement.blur()
-          body.style.minHeight = `${was.height}px`
-          body.__pool = [...body.querySelectorAll('.chart')]
-        }
-        body.replaceChildren()
-        if (!results[0]?.length) {
-          body.style.minHeight = ''
-          body.append(h('div', { class: 'state', text: 'Nothing matches these filters.' }))
-          return
-        }
-        // The chart first: a finding that cannot be written for this scope leaves its line empty, never the card.
-        const drawn = s.draw(results, body)
-        try {
-          if (s.finding) found.replaceChildren(...prose(s.finding(results)))
-        } catch (err) {
-          found.replaceChildren()
-          console.error(`[${title}] finding`, err)
-        }
-        return Promise.resolve(drawn).then(() => {
-          body.__pool = null
-          body.style.minHeight = ''
-          if (was) settleInPlace(body, was)
-        })
-      })
-      .then(() => {
-        if (mine !== epoch) return
-        status = 'ok'
-        card.dataset.loaded = '1'
-        if (!back.hidden) {
-          // Opened while loading: now it has the rows. Focus inside the back goes to the info mark first.
-          if (back.contains(document.activeElement)) info.focus()
-          fill()
-        }
-      })
-      .finally(() => mine === epoch && card.classList.remove('is-updating'))
-      .catch((err) => {
-        if (mine !== epoch) return
-        body.replaceChildren(h('div', { class: 'state state--error', text: `Could not load: ${err.message}` }))
-        status = err.message || 'an error'
-        results = []
-        if (!back.hidden) fill()
-        console.error(`[${title}]`, err)
-      })
-  }
-  card.__load = () => run(false)
-  const respec = (next) => {
-    current = card.__spec = next
-    if (next.method) methodEl.textContent = next.method
-  }
-  card.__respec = respec // not loaded yet: it draws with the new scope when it comes into view
-  card.__update = (next) => {
-    respec(next)
-    flip(false)
-    return run(true)
-  }
-  return card
-}
-
-/** What a card body showed before it is drawn again: its height, its headline numbers, where each ranked row sat. */
-function snapshot(body) {
-  const rows = new Map()
-  for (const tr of body.querySelectorAll('tr[data-id]')) {
-    const bar = tr.querySelector('.rt__bar i')
-    rows.set(tr.dataset.id, { top: tr.getBoundingClientRect().top, bar: bar?.getBoundingClientRect().width, num: tr.querySelector('.rt__bar span')?.textContent })
-  }
-  return { height: body.offsetHeight, numbers: [...body.querySelectorAll('.kpi__value')].map((n) => n.textContent), rows }
-}
-
-/** After a card is drawn again: its height eases to the new one, numbers count, rows slide to their new places. */
-function settleInPlace(body, was) {
-  if (!C.MOTION) return
-  const ease = { duration: C.DUR, easing: 'cubic-bezier(.2,.7,.3,1)' }
-  const height = body.offsetHeight
-  if (Math.abs(height - was.height) > 4) body.animate([{ height: `${was.height}px`, overflow: 'hidden' }, { height: `${height}px`, overflow: 'hidden' }], ease)
-  ;[...body.querySelectorAll('.kpi__value')].forEach((n, i) => was.numbers[i] !== undefined && C.countTo(n, was.numbers[i], n.textContent))
-  for (const tr of body.querySelectorAll('tr[data-id]')) {
-    const old = was.rows.get(tr.dataset.id)
-    if (!old) {
-      tr.animate([{ opacity: 0 }, { opacity: 1 }], ease)
-      continue
-    }
-    const dy = old.top - tr.getBoundingClientRect().top
-    if (Math.abs(dy) > 1) tr.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], ease)
-    const bar = tr.querySelector('.rt__bar i')
-    if (bar && old.bar !== undefined) bar.animate([{ width: `${old.bar}px` }, { width: `${bar.getBoundingClientRect().width}px` }], ease)
-    const num = tr.querySelector('.rt__bar span')
-    if (num && old.num) C.countTo(num, old.num, num.textContent)
-  }
-}
-
-function infoIcon() {
-  const ns = 'http://www.w3.org/2000/svg'
-  const svg = document.createElementNS(ns, 'svg')
-  svg.setAttribute('viewBox', '0 0 16 16')
-  svg.setAttribute('aria-hidden', 'true')
-  // The ring stays; inside it the i turns into a cross while the card shows its back (styles.css).
-  const glyph = (cls, parts) => {
-    const g = document.createElementNS(ns, 'g')
-    if (cls) g.setAttribute('class', cls)
-    for (const [tag, attrs] of parts) {
-      const el = document.createElementNS(ns, tag)
-      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
-      g.append(el)
-    }
-    return g
-  }
-  svg.append(
-    glyph(null, [['circle', { cx: 8, cy: 8, r: 6.5 }]]),
-    glyph('i', [['path', { d: 'M8 7.2v4' }], ['circle', { cx: 8, cy: 4.9, r: 0.6, class: 'dot' }]]),
-    glyph('x', [['path', { d: 'M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2' }]])
-  )
-  return svg
-}
-
-/** The back of a card: how it is made. */
-function howMade(spec, results, finding, title, status = 'ok') {
-  const part = (head, ...kids) => h('section', { class: 'back__part' }, h('h4', { text: head }), ...kids)
-  // What the card's own queries apply, read from the queries themselves: a filter whose clause is in none of them
-  // (the card ignores it, or always shows the whole) is said to be left out, never claimed.
-  const qs = spec.queries()
-  const keys = Object.keys(S.SCOPE || {})
-  const applied = (key) => {
-    const [clause] = S.scopeClauses(scope, known, keys.filter((k) => k !== key))
-    if (!clause) return false
-    // The clause as a whole expression, never part of a longer name or after a "not".
-    const re = new RegExp(`(?<!not\\s)(?<![\\w.])${clause.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.])`)
-    return qs.some((q) => re.test(q))
-  }
-  const set = S.scopeChips(scope)
-  const chips = set.filter((c) => applied(c.key)).map((c) => c.label)
-  // An entity's page, or Compare, narrows every query to its entities before any filter.
-  if (S.ENTITY && route.view === S.ENTITY.view && route.id != null) chips.unshift(S.ENTITY.label(route.id))
-  if (route.view === 'compare' && route.compare?.length) chips.unshift(route.compare.map((id) => (S.ENTITY ? S.ENTITY.label(id) : id)).join(' against '))
-  const ignored = set.filter((c) => !applied(c.key)).map((c) => c.label)
-  return [
-    spec.sub && part('What it shows', h('p', { text: spec.sub })),
-    part('What it covers', h('p', { text: `${chips.length ? `${chips.join(', ')}.` : 'All of the data.'}${ignored.length ? ` It does not apply the filter${ignored.length > 1 ? 's' : ''} ${ignored.join(', ')}.` : ''}` })),
-    spec.method && part('What it leaves out', h('p', { text: spec.method })),
-    part('How it is counted', working(qs, spec.explain || [], results, status)),
-    inCredible() && h('button', { type: 'button', class: 'btn back__ask', text: 'Ask Credible about this', onclick: () => askCredible(
-      `${document.title}, "${title}": ${finding ? `${finding} ` : ''}What is behind this, and what should I look at next?`,
-      { scope: { package: decodeURIComponent(location.pathname.match(/\/packages\/([^/]+)/)?.[1] || ''), model: S.MODEL }, view: { type: 'card', id: title, title },
-        entities: [{ kind: 'source', name: S.SOURCE }], items: [{ label: 'what it covers', value: chips.join(', ') || 'everything' }, ...qs.slice(0, 3).map((q, i) => ({ label: `query ${i + 1}`, value: q.slice(0, 900) }))] }) }),
-  ].filter(Boolean)
-}
-
-/** True inside Credible's viewer: in a frame, on a Credible data host ("data" or "<env>-data"). */
-function inCredible(loc = location) {
-  const parts = loc.host.split('.')
-  const plane = parts[1] || ''
-  return window.parent !== window && parts.length >= 3 && (plane === 'data' || plane.endsWith('-data'))
-}
-/** Credible's own address, the app host beside this data host: the only origin it accepts a message from us at. */
-function credibleOrigin() {
-  const parts = location.host.split('.')
-  parts[1] = parts[1].replace(/data$/, 'app')
-  return `${location.protocol}//${parts.join('.')}`
-}
-/** Tells Credible's agent what the reader is looking at: the view, its entity and the filters set. Credible keeps it
- *  for every question asked after it, typed into its own chat as well as sent from a card, until the next one. */
-let sharedView = ''
-function shareView() {
-  if (!inCredible()) return
-  const title = $('#main .view-title')?.textContent || document.title
-  const filters = S.scopeChips(scope, S.skipFor(route.view)).map((c) => c.label)
-  const c = { scope: { package: decodeURIComponent(location.pathname.match(/\/packages\/([^/]+)/)?.[1] || ''), model: S.MODEL },
-    view: { type: 'view', id: `${route.view}${route.id != null ? `/${route.id}` : ''}`.slice(0, 200), title: title.slice(0, 200) },
-    entities: [{ kind: 'source', name: S.SOURCE }],
-    items: [{ label: 'filters', value: (filters.join(', ') || 'none').slice(0, 900) },
-      ...(route.compare?.length ? [{ label: 'comparing', value: route.compare.join(', ').slice(0, 900) }] : [])] }
-  const text = JSON.stringify(c)
-  if (text === sharedView) return
-  sharedView = text
-  window.parent.postMessage({ type: 'credible:chat-context', context: c }, credibleOrigin())
-}
-/** Opens Credible's chat with `prompt`, after attaching `context`; Credible drops a context over 8,000 characters. */
-function askCredible(prompt, context) {
-  const text = String(prompt ?? '').trim().slice(0, 4000)
-  if (!text || !inCredible()) return false
-  const origin = credibleOrigin()
-  sharedView = ''
-  let c = context
-  while (JSON.stringify(c).length > 7800 && (c.items || []).length > 1) c = { ...c, items: c.items.slice(0, -1) }
-  if (JSON.stringify(c).length > 7800) c = { scope: c.scope, view: { ...c.view, id: String(c.view.id).slice(0, 200), title: String(c.view.title).slice(0, 200) } }
-  window.parent.postMessage({ type: 'credible:chat-context', context: c }, origin)
-  window.parent.postMessage({ type: 'credible:chat-message', prompt: text }, origin)
-  return true
-}
-
-/** The working behind a card: for each query, what it counts, the query itself, and the rows it returned. */
-function working(qs, explain, results, status = 'ok') {
-  // A date comes back as midnight UTC (2020-10-03T00:00:00.000Z): show the day; a time of day stays as it came.
-  const cell = (v) => (v === null || v === undefined ? '∅' : typeof v === 'number' ? String(Number.isInteger(v) ? v : Number(v.toPrecision(4))) : /^\d{4}-\d\d-\d\dT00:00:00(\.000)?Z$/.test(v) ? String(v).slice(0, 10) : String(v))
-  return h('div', { class: 'working' }, ...qs.map((q, i) => {
-    // Rows only from an answer to this query: while it loads, or when it failed, there are none to show.
-    const rows = status === 'ok' ? results[i] || [] : []
-    const cols = rows.length ? Object.keys(rows[0]) : []
-    const said = status === 'loading' ? 'Loading.' : status !== 'ok' ? `Could not load: ${status}` : `${rows.length} row${rows.length === 1 ? '' : 's'}${rows.length > 100 ? ', the first 100 shown' : ''}`
-    return h('div', { class: 'working__item' },
-      explain[i] && h('p', { text: explain[i] }),
-      h('pre', { text: q }),
-      h('span', { class: status !== 'ok' && status !== 'loading' ? 'state--error' : null, text: said }),
-      cols.length > 0 && h('button', { type: 'button', class: 'btn btn--small', text: 'Download CSV', onclick: () => downloadCsv(rows, cols, i) }),
-      cols.length > 0 && h('div', { class: 'working__rows' }, h('table', {},
-        h('thead', {}, h('tr', {}, ...cols.map((c) => h('th', { text: c })))),
-        h('tbody', {}, ...rows.slice(0, 100).map((r) => h('tr', {}, ...cols.map((c) => h('td', { class: typeof r[c] === 'number' ? 'num' : null, text: cell(r[c]) }))))))))
-  }))
-}
-
-/** Every row a query returned, as a CSV file the reader saves: the numbers behind a card, unrounded. */
-function downloadCsv(rows, cols, i) {
-  // Quoted where a spreadsheet would split or run it: commas, quotes, line breaks, a leading = + - @.
-  const cell = (v) => {
-    const t = v === null || v === undefined ? '' : String(v)
-    return /[",\n\r]|^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"` : t
-  }
-  const text = [cols, ...rows.map((r) => cols.map((c) => r[c]))].map((r) => r.map(cell).join(',')).join('\r\n')
-  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: `${document.title.replace(/\W+/g, '-').toLowerCase()}-${i + 1}.csv` })
-  document.body.append(a)
-  a.click()
-  setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 0)
-}
 
 /**
  * Prose with bold entities: prose(['', { b: 'Idaho' }, ' grew fastest']) or a plain string. A lede or a finding is a
@@ -493,7 +183,7 @@ const section = (title, sub, ...cards) =>
 
 // ---- The scope bar: shown on every view that the scope filters ----
 
-const SCOPED = new Set(['explore'])
+const SCOPED = new Set(['explore', 'picks'])
 
 function renderScope() {
   const bar = $('#scope')
@@ -627,7 +317,7 @@ function paint(toTop, same) {
   const anchor = !same ? null : here.includes(lastCard) && lastCard.getBoundingClientRect().bottom > 0 && lastCard.getBoundingClientRect().top < innerHeight ? lastCard : here.find((c) => c.getBoundingClientRect().bottom > 0)
   const want = anchor?.getBoundingClientRect().top
   renderScope()
-  const views = { overview, explore, records, compare, about, [S.ENTITY.view]: entity }
+  const views = { overview, explore, picks, records, compare, about, [S.ENTITY.view]: entity }
   const next = views[route.view]()
   // The same view: every card stays where it is in the page and is drawn again with its new spec. Moving a card out
   // of the document, even for a moment, drops the focus a click gave a mark and lets the browser move the scroll.
@@ -666,7 +356,8 @@ function paint(toTop, same) {
 
 async function selfCheck() {
   // Each number in bold in a first-screen sentence is checked against the view its data-query names, and each number
-  // in the lead chart's card (.lead) and the headline numbers card (cls: 'numbers') against that card's own views.
+  // in the lead chart's card (.lead), its "Read it like this" line included, and the headline numbers card
+  // (cls: 'numbers') against that card's own views.
   // Every wait has one deadline: a card or query that fails or has not answered in 20 s fails the check.
   const deadline = Date.now() + 20000
   const late = 'no answer in 20 s'
@@ -683,8 +374,8 @@ async function selfCheck() {
   })
   if (waiting().length) fails.push(`Not loaded in 20 s: ${waiting().join(', ')}`)
   const groups = [
-    ...[...document.querySelectorAll('#main [data-query]')].map((n) => ({ nodes: [...n.querySelectorAll('strong, b')], qs: [n.dataset.query] })),
-    ...checked.filter((c) => c.dataset.loaded).map((c) => ({ nodes: [...c.querySelectorAll('.kpi__value, .kpi__sub strong, .card__finding :is(strong, b)')], qs: c.__spec.queries() })),
+    ...[...document.querySelectorAll('#main [data-query]')].map((n) => ({ nodes: [...n.querySelectorAll('strong, b')], qs: n.dataset.query.split('\n') })),
+    ...checked.filter((c) => c.dataset.loaded).map((c) => ({ nodes: [...c.querySelectorAll('.kpi__value, .kpi__sub strong, .card__read :is(strong, b), .card__finding :is(strong, b)')], qs: c.__spec.queries() })),
   ]
   const qs = [...new Set(groups.flatMap((g) => g.qs))]
   // The answer's sentences name no view of their own: their numbers are checked against all of these.
@@ -720,6 +411,8 @@ async function selfCheck() {
   if (!$('#main .headline')) fails.push('The Overview has no .headline')
   else if (![...document.querySelectorAll('#main .headline :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The headline has no number from the model in bold')
   if (!$('#main .lead .chart')) fails.push('The Overview has no lead chart (a .lead card with a chart)')
+  // The first chart a stranger sees teaches its own reading: one real mark read aloud, with its number from the rows.
+  else if (![...document.querySelectorAll('#main .lead .card__read :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The lead chart has no "Read it like this" line with a number from its rows in bold (the card\'s `read`)')
   for (const [sel, what] of [['#main .headline', 'the headline'], ['#main .lead .chart', 'the lead chart'], ['#main .find', 'the find control']]) {
     const n = $(sel)
     if (n && n.getBoundingClientRect().bottom + scrollY > innerHeight) fails.push(`${what} ends ${Math.round(n.getBoundingClientRect().bottom + scrollY)} px down, below the first screen (${innerHeight} px)`)
@@ -735,9 +428,10 @@ function checkBanner(fails, passed) {
 async function boot() {
   wireSearch()
   try {
-    const [teams, season] = await Promise.all([
+    const [teams, season, run] = await Promise.all([
       query('run: teams -> { group_by: team, team_name, conference, division; order_by: team_name }'),
       query('run: games -> season_kpis'),
+      query('run: finished_runs -> latest'),
     ])
     const values = (rows, f) => [...new Set(rows.map((r) => r[f]).filter((v) => v !== null && v !== undefined))].sort()
     for (const r of teams) S.NAMES[r.team] = r.team_name
@@ -745,6 +439,7 @@ async function boot() {
     known.division = values(teams, 'division')
     known.entity = teams.map((r) => r.team)
     known.season = season[0]
+    known.run = run[0]
   } catch (err) {
     $('#main').replaceChildren(h('div', { class: 'wrap state state--error', text: `Could not reach the model: ${err.message}` }))
     if (new URLSearchParams(location.search).has('check')) checkBanner([`Could not reach the model: ${err.message}`])
@@ -753,7 +448,7 @@ async function boot() {
   ;({ route, scope } = S.parseHash(location.hash, known))
   history.replaceState(null, '', S.buildHash(route, scope))
   $('#footer').replaceChildren(footer())
-  $('#data-through').textContent = `Results through week ${known.season.through_week}`
+  $('#data-through').textContent = `Data through ${known.run.data_through}`
   render()
   if (new URLSearchParams(location.search).has('check')) selfCheck()
 }
@@ -767,13 +462,26 @@ function viewHead(title, lede, crumbs) {
 }
 
 const nick = (name) => String(name || '').split(' ').slice(-1)[0]
-const pts = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 100)} pts`
+/** A team by the name a fan says: SEA -> Seahawks. */
+const teamOf = (code) => nick(S.ENTITY.label(code))
+/** A game as a reader says it: "NYG @ SEA" -> "Giants at Seahawks". The team at home is second. */
+const gameName = (matchup) => String(matchup || '').split(' @ ').map(teamOf).join(' at ')
+const sides = (matchup) => { const [away, home] = String(matchup || '').split(' @ '); return { away, home } }
+const DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+/** A date as a reader says it: 2026-12-13 -> Sun, Dec 13. */
+const day = (iso) => DAY.format(new Date(`${String(iso).slice(0, 10)}T00:00:00Z`))
+/** A change in a chance, as times in 100: 0.27 -> "+27". */
+const moved = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 100)}`
+/** The row a reading line teaches with: the one nearest an even chance, where the number takes some judging. */
+const nearEven = (rows, k) => rows.reduce((a, r) => (Math.abs(r[k] - 0.5) < Math.abs(a[k] - 0.5) ? r : a))
 const odds = (v) => (v >= 0.9995 ? '>99.9%' : v > 0 && v < 0.0005 ? '<0.1%' : C.pct(v, 1))
 const STATUS = { Clinched: 'clinched', Eliminated: 'out', 'Controls own fate': 'controls', 'Needs help': 'help' }
 const SHORT = { Clinched: 'In', Eliminated: 'Out', 'Controls own fate': 'Controls', 'Needs help': 'Help' }
 const badge = (s, short = false) => h('span', { class: `status status--${STATUS[s] || 'help'}`, text: short ? SHORT[s] || s : s, title: s })
 
 /** The scope as filters on a source joined to teams as `t` (swings, seeds). */
+/** The side a team needs to win a game: the one that leaves it the better playoff chance. */
+const good = (r) => teamOf(sides(r.matchup)[r.p_playoffs_if_home_wins >= r.p_playoffs_if_away_wins ? 'home' : 'away'])
 const tScope = (ignore = []) => S.scopeClauses(scope, known, ignore).map((c) => `t.${c}`)
 const where = (clauses) => (clauses.length ? `where: ${clauses.join(' and ')}; ` : '')
 
@@ -816,6 +524,7 @@ function overview() {
   // box that finds the reader's team. Every number comes from bare views named in data-query.
   const qTop = `run: ${S.HEADLINE} -> top_game_swings`
   const qSeason = 'run: games -> season_kpis'
+  const qSims = 'run: picks -> matching'
   const headline = h('h1', { class: 'headline', 'data-query': qTop })
   const dek = h('p', { class: 'dek', 'data-query': qSeason })
   const changed = h('p', { class: 'changed', 'data-query': qTop })
@@ -825,29 +534,43 @@ function overview() {
     const home = own.team === g.home_team
     const win = home ? own.p_playoffs_if_home_wins : own.p_playoffs_if_away_wins
     const lose = home ? own.p_playoffs_if_away_wins : own.p_playoffs_if_home_wins
-    headline.replaceChildren(...prose([`Week ${g.week}'s biggest game is ${g.matchup}: the ${nick(own.team_name)} make the playoffs `, { b: C.pct(win, 0) }, ' of the time with a win, ', { b: C.pct(lose, 0) }, ' with a loss.']))
-    changed.replaceChildren(...prose(['Across all 32 teams, ', { b: C.fmt(Math.round(g.game_swing * 100) / 100) }, ' playoff spots change hands on its result, more than any other game this week.']))
+    headline.replaceChildren(...prose([`Week ${g.week}'s biggest game is ${gameName(g.matchup)}: the ${nick(own.team_name)} make the playoffs `, { b: C.outOf(win) }, ' times with a win, ', { b: C.outOf(lose) }, ' with a loss.']))
+    changed.replaceChildren(...prose('No other game this week moves the playoff race as much.'))
   })
-  query(qSeason).then(([k]) => {
-    dek.replaceChildren(...prose(['Every team’s chances from 21,000 simulations of the rest of the 2026 season, with results through week ', { b: String(k.through_week) }, ': ', { b: C.fmt(k.played_count) }, ' of ', { b: C.fmt(k.game_count) }, ' games played.']))
+  dek.dataset.query = `${qSeason}\n${qSims}`
+  Promise.all([query(qSeason), query(qSims)]).then(([[k], [n]]) => {
+    dek.replaceChildren(...prose(['The rest of the season, played out ', { b: C.fmt(n.seasons) }, ' times on a computer, with ', { b: C.fmt(k.played_count) }, ' of ', { b: C.fmt(k.game_count) }, ' games already in.']))
   })
   const find = h('div', { class: 'find', role: 'search' },
     h('label', { for: 'find', text: 'Find your team' }),
     h('input', { id: 'find', type: 'search', placeholder: 'Type a team, e.g. Bears', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'find-list', 'aria-autocomplete': 'list' }),
     h('ul', { id: 'find-list', role: 'listbox', hidden: true }))
   wireSearch($('input', find), $('ul', find))
-  const few = 6
+  const few = innerWidth < 640 ? 4 : 6
   return h('div', { class: 'view wrap' },
     h('div', { class: 'first' }, headline, dek, changed,
       tile({
         title: 'What rides on this week’s biggest game', cls: 'lead',
         queries: () => [qTop],
-        explain: ['For the next week’s game with the largest total swing, each team’s playoff chance in the simulated seasons where the home team won, minus where the away team won.'],
+        explain: ['For the next week’s game that moves the most, each team’s playoff chance in the play-throughs the team at home won, minus those the visiting team won, as times in 100. Bold names play in the game.'],
         draw: ([rows], body) => {
           const top = [...rows].sort((a, b) => Math.abs(b.playoff_swing) - Math.abs(a.playoff_swing)).slice(0, few).sort((a, b) => b.playoff_swing - a.playoff_swing)
-          return C.divergingBars(chartBox(body), top.map((r) => ({ id: r.team, label: innerWidth < 640 ? nick(r.team_name) : r.team_name, value: r.playoff_swing, strong: r.plays_in_game })), { format: pts, label: 'Change in playoff chance', onPick: openEntity, rowH: innerWidth < 640 ? 18 : 20 })
+          return C.divergingBars(chartBox(body), top.map((r) => ({ id: r.team, label: innerWidth < 640 ? nick(r.team_name) : r.team_name, value: r.playoff_swing, strong: r.plays_in_game })), { format: moved, label: 'Times in 100 it makes the playoffs, more or fewer', onPick: openEntity, rowH: innerWidth < 640 ? 16 : 20 })
         },
-        method: 'Change in playoff chance if the home team wins rather than the visitors, in points. Bold: in the game.',
+        read: ([rows]) => {
+          // The headline reads the team in the game, so this reads the bar that needs explaining: a team that is not playing.
+          const g = rows[0]
+          const r = rows.filter((x) => !x.plays_in_game).sort((a, b) => Math.abs(b.playoff_swing) - Math.abs(a.playoff_swing))[0]
+          const winner = teamOf(r.playoff_swing > 0 ? g.home_team : g.away_team)
+          return [`Bars to the right gain if the ${teamOf(g.home_team)} win, to the left if the ${teamOf(g.away_team)} do. The `, { b: nick(r.team_name) }, ' are not playing, yet a ', winner, ' win gets them in ', { b: `${Math.round(Math.abs(r.playoff_swing) * 100)} more` }, ' times in 100.']
+        },
+        say: (lines, d, [rows]) => {
+          const r = rows.find((x) => x.team === d.id)
+          return r && `${r.team_name}: in the playoffs ${C.outOf(r.p_playoffs_if_home_wins)} times if the ${teamOf(r.home_team)} win this game, ${C.outOf(r.p_playoffs_if_away_wins)} if the ${teamOf(r.away_team)} do.`
+        },
+        terms: ['Playoff chance', 'Play-through'],
+        matters: 'One game can move several teams at once, including teams that are not playing in it.',
+        method: 'The chances come from results so far, not injuries, trades or betting lines, so a surprise on the field moves them. Teams in bold are playing in the game.',
       }),
       find),
     tile({
@@ -857,23 +580,49 @@ function overview() {
       draw: ([[k]], body) => body.append(h('div', { class: 'kpis' },
         ...[['Control their own fate', k.controls_count, 'win out and they are in'], ['Need help', k.needs_help_count, 'can still make it'], ['Eliminated', k.eliminated_count, 'out in every scenario'], ['Clinched', k.clinched_count, 'in whatever happens']].map(([l, v, sub]) =>
           h('div', { class: 'kpi' }, h('div', { class: 'kpi__label', text: l }), h('div', { class: 'kpi__value', text: C.fmt(v) }), h('div', { class: 'kpi__sub', text: sub }))))),
-      method: '“Controls own fate” and “Eliminated” are tested by simulation (4,000 runs per team), not proven: see About.',
+      method: '“Control their own fate” and “Eliminated” come from playing the season out 4,000 times per team, not from a proof: a path the computer never drew could exist.',
+      terms: ['Controls own fate', 'Needs help', 'Play-through'],
+      matters: 'A team that controls its fate needs nothing from anyone else; a team that needs help is watching other games too.',
     }),
     section('Who is going to make it?', 'Each team’s chance of a playoff spot, best first. Open a team for its deciding games.',
       tile({
-        title: 'Playoff chances, all 32 teams', cls: 'span-2',
+        title: 'Every team’s chance of making the playoffs', cls: 'span-2',
         queries: () => [S.viewQuery('standings', S.DEFAULT_SCOPE, known)],
-        explain: ['Every team’s share of simulated seasons ending in seeds 1–7.'],
+        explain: ['Every team’s share of the play-throughs that end with it in seeds 1 to 7.'],
         draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.team, name: r.team_name, sub: `${r.record} · ${r.playoff_status}`, value: r.playoff_odds })), { valueLabel: 'Playoff chance', format: odds, limit: 14, onOpen: openEntity }),
-        finding: ([rows]) => [{ b: rows[0].team_name }, ` lead at ${odds(rows[0].playoff_odds)}; ${rows.filter((r) => r.playoff_odds > 0.05 && r.playoff_odds < 0.95).length} teams sit between 5% and 95%.`],
+        finding: ([rows]) => ['The ', { b: nick(rows[0].team_name) }, ' are all but in, and ', { b: String(rows.filter((r) => r.playoff_odds > 0.05 && r.playoff_odds < 0.95).length) }, ' teams are still in real doubt, between 5 and 95 times in 100.'],
+        read: ([rows]) => { const r = nearEven(rows, 'playoff_odds'); return ['A longer bar is a better chance. The ', { b: r.team_name }, ' sit nearest the middle: they make the playoffs ', { b: C.outOf(r.playoff_odds) }, ` times, ${C.chanceWord(r.playoff_odds)}.`] },
+        terms: ['Playoff chance', 'Play-through', 'Controls own fate', 'Needs help'],
+        matters: 'Fourteen of the 32 teams make the playoffs. A record alone hides who a team still has to play, and who it is competing with for a place.',
+        method: 'The chances come from results so far, not injuries, trades or betting lines.',
       })),
-    section('Which game this weekend matters most?', 'This week’s games by the total change in playoff chances across all 32 teams between the two results.',
+    section('Who can win it all?', 'Every play-through of the season goes on through the playoffs, so each team also has a chance of winning its conference and the Super Bowl.',
       tile({
-        title: `Week ${known.season.next_week} games, by what they decide`, cls: 'span-2',
+        title: 'Who wins the conference, and the Super Bowl', cls: 'span-2',
+        queries: () => [S.viewQuery('bracket_odds', S.DEFAULT_SCOPE, known)],
+        explain: ['Every team’s share of the play-throughs in which it makes the playoffs, wins its conference and wins the Super Bowl. The first round is seed 2 against 7, 3 against 6 and 4 against 5, at the higher seed’s ground, while seed 1 rests; the next round pairs the best seed left with the worst; the Super Bowl is on neutral ground.'],
+        draw: ([rows], body) => table(body, rows.filter((r) => r.playoff_odds > 0), [
+          ['Team', (r) => h('span', {}, h('strong', { text: r.team_name }), h('small', { text: ` ${r.record}` }))],
+          ...(innerWidth < 600 ? [] : [['Playoffs', (r) => odds(r.playoff_odds), 'num']]),
+          ['Wins conference', (r) => odds(r.conference_odds), 'num'],
+          ['Wins Super Bowl', (r) => odds(r.super_bowl_odds), 'num']], 10),
+        read: ([rows]) => { const r = rows[1] || rows[0]; return ['Each row is one team; read it left to right. The ', { b: r.team_name }, ' win their conference ', { b: C.outOf(r.conference_odds) }, ' times and the Super Bowl ', { b: C.outOf(r.super_bowl_odds) }, '.'] },
+        finding: ([rows]) => ['Even the favourite, the ', { b: nick(rows[0].team_name) }, ', win it all fewer than ', { b: `${Math.ceil(rows[0].super_bowl_odds * 10)} in 10` }, ' times: in the playoffs one loss ends a season.'],
+        terms: ['Wins the conference', 'Wins the Super Bowl', 'Seed', 'Bye'],
+        matters: 'Making the playoffs is the first step. This says who is likely to go far once there.',
+        method: 'Playoff games are played out from the same team ratings as the season, with nothing for injuries or a week of rest. Teams that never made the playoffs in any play-through are left off.',
+      })),
+    section('Which game this weekend matters most?', 'This week’s games, by how far each one moves the playoff race.',
+      tile({
+        title: `Week ${known.season.next_week}’s games, by how much rides on each`, cls: 'span-2',
         queries: () => ['run: swings -> this_week'],
-        explain: ['Each of the next week’s games: the sum over all teams of the change in playoff chance between its two results, in playoff spots.'],
-        draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: `${r.matchup} · ${r.gameday.slice(5, 10)}`, value: r.total_playoff_swing })), { horizontal: true, direct: true, format: (v) => v.toFixed(2), label: 'Playoff spots that swing' }),
-        method: 'A swing of 1.00 means a full playoff spot moves between teams on the result. Games already played this week drop out at the next rebuild.',
+        explain: ['Each of the next week’s games: add up how far every team’s playoff chance moves between its two results, and halve it.'],
+        draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: `${gameName(r.matchup)} · ${day(r.gameday)}`, value: r.total_playoff_swing })), { horizontal: true, direct: true, format: (v) => v.toFixed(2), label: 'Playoff places that move on the result' }),
+        read: ([rows]) => { const r = rows[Math.min(2, rows.length - 1)]; return ['Each bar is one game, and a longer bar means more rides on it. ', { b: gameName(r.matchup) }, ' is worth ', { b: r.total_playoff_swing.toFixed(2) }, ' of a playoff place, where 1 is one whole place changing hands.'] },
+        say: ([game, value]) => `${game}: ${value} of a playoff place moves between teams on who wins.`,
+        terms: ['Playoff places that move', 'Playoff chance'],
+        matters: 'It tells you which games to watch this weekend, even when your own team is not playing. Choose their results yourself under Pick the winners.',
+        method: 'It says how much a game matters, not who wins it. Games already played this week drop out at the next refresh.',
       })),
     h('p', { class: 'more' }, h('a', { href: linkTo('explore'), text: 'Explore by conference and division, fate and seeds →' })))
 }
@@ -882,43 +631,72 @@ function explore() {
   const conf = scope.conference ? `the ${scope.conference}` : 'the league'
   return h('div', { class: 'view wrap' },
     ...viewHead('Explore the race', 'Pick a conference or division to narrow every card; the address keeps the view.'),
-    section('Every team’s chances', `Playoffs, division title and the #1 seed (the only bye) in ${conf}, with each team’s status.`,
+    section('Every team’s chances', `Making the playoffs, winning the division and taking the #1 seed in ${conf}, and whether each team can get there on its own.`,
       tile({
-        title: 'Odds and status', cls: 'span-2',
+        title: 'Each team’s three goals, and whether it controls them', cls: 'span-2',
         sub: 'Controls own fate: wins out and reaches it whatever else happens. Needs help: can still reach it, but not on its own.',
         queries: () => [S.tileQuery('standings', scope, known)],
         explain: ['Every team in scope with its record, its three chances and its status for each.'],
         draw: ([rows], body) => table(body, rows, oddsCols, innerWidth < 640 ? 12 : 16),
-        finding: ([rows]) => [{ b: rows[0].team_name }, ` lead ${conf} at ${odds(rows[0].playoff_odds)} to make the playoffs.`],
+        finding: ([rows]) => ['The ', { b: nick(rows[0].team_name) }, ` have the best playoff chance in ${conf}, `, { b: C.outOf(rows[0].playoff_odds) }, '.'],
+        read: ([rows]) => { const r = nearEven(rows, 'playoff_odds'); return ['Each row is one team. The ', { b: r.team_name }, ' make the playoffs ', { b: C.outOf(r.playoff_odds) }, ' times and win their division ', { b: C.outOf(r.division_odds) }, '. The tag beside a number says whether the team can get there by winning its own games.'] },
+        terms: ['Playoff chance', 'Seed', 'Bye', 'Controls own fate', 'Needs help'],
+        matters: 'A division title guarantees a home playoff game; the #1 seed adds a week off.',
       })),
     section('Who controls their own fate?', 'Teams that reach a goal by winning every game left, whatever else happens.',
       tile({
-        title: 'In control of at least one goal', cls: 'span-2',
+        title: 'Teams that only need to keep winning', cls: 'span-2',
         queries: () => [S.tileQuery('fate', scope, known)],
-        explain: ['Teams flagged as controlling their playoff, division or bye fate in the win-out simulations.'],
+        explain: ['Teams tagged as controlling their playoff, division or #1 seed fate: they reached it in every one of 4,000 play-throughs in which they won every game left.'],
         draw: ([rows], body) => table(body, rows, [
           ['Team', (r) => h('span', {}, h('strong', { text: r.team_name }), h('small', { text: ` ${r.record}` }))],
           ...(innerWidth < 600 ? [] : [['Games left', (r) => r.games_left, 'num']]),
           ['Playoffs', (r) => badge(r.playoff_status, innerWidth < 600)], ['Division', (r) => badge(r.division_status, innerWidth < 600)], [innerWidth < 600 ? 'Bye' : '#1 seed', (r) => badge(r.bye_status, innerWidth < 600)]]),
-        method: (innerWidth < 600 ? 'Controls: controls own fate. Help: needs help. ' : '') + 'Each team’s flag comes from 4,000 simulations in which it wins every remaining game: in all of them, it reached the goal. A test, not a proof.',
+        method: (innerWidth < 600 ? 'Controls: controls own fate. Help: needs help. ' : '') + 'Each tag comes from playing the season out 4,000 times with that team winning every game it has left: it reached the goal every time. A test, not a proof.',
+        terms: ['Controls own fate', 'Needs help', 'Seed', 'Bye'],
+        matters: 'These teams need only to keep winning.',
       })),
-    section('Which remaining games decide it?', `Every game left, by the change in playoff chances it causes across ${conf}.`,
+    section('Which remaining games decide it?', `Every game left, by how far it moves the playoff race in ${conf}.`,
       tile({
         title: 'The biggest games left', cls: 'span-2',
         queries: () => [`run: swings -> biggest_games + { ${where(tScope())}order_by: total_playoff_swing desc; limit: 12 }`],
-        explain: ['Each remaining game: the sum over the teams in scope of the change in playoff chance between its two results.'],
-        sub: 'Click a game to open the home team’s page.',
-        draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: `Wk ${r.week} · ${r.matchup}`, value: r.total_playoff_swing })), { horizontal: true, direct: true, format: (v) => v.toFixed(2), label: 'Playoff spots that swing', onPick: (label) => openEntity(rows.find((r) => `Wk ${r.week} · ${r.matchup}` === label)?.home_team) }),
-        finding: ([rows]) => [{ b: rows[0].matchup }, ` in week ${rows[0].week} moves ${rows[0].total_playoff_swing.toFixed(2)} playoff spots.`],
+        explain: ['Each remaining game: add up how far the playoff chance of every team shown moves between its two results, and halve it.'],
+        sub: 'Click a game to open the page of the team playing at home.',
+        draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: `Week ${r.week} · ${gameName(r.matchup)}`, value: r.total_playoff_swing })), { horizontal: true, direct: true, format: (v) => v.toFixed(2), label: 'Playoff places that move on the result', onPick: (label) => openEntity(rows.find((r) => `Week ${r.week} · ${gameName(r.matchup)}` === label)?.home_team) }),
+        finding: ([rows]) => [{ b: gameName(rows[0].matchup) }, ` in week ${rows[0].week} matters most: `, { b: rows[0].total_playoff_swing.toFixed(2) }, ' of a playoff place moves on it.'],
+        read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['Each bar is one game still to be played, and a longer bar means more rides on it. ', { b: gameName(r.matchup) }, ` in week ${r.week} is worth `, { b: r.total_playoff_swing.toFixed(2) }, ' of a playoff place, where 1 is one whole place changing hands.'] },
+        say: ([game, value]) => `${game}: ${value} of a playoff place moves between teams on who wins.`,
+        terms: ['Playoff places that move', 'Playoff chance'],
+        method: 'It says how much a game matters, not who wins it.',
+        matters: 'The schedule is not even: a few late games decide more than whole weeks of others.',
       })),
-    section('Where they could finish', 'Share of simulated seasons ending in each seed. Seed 1 is the bye; 2–4 are division winners, 5–7 wild cards.',
+    section('Where they could finish', 'How often each team ends in each playoff seed. Seed 1 skips the first round; 2 to 4 are the other division winners, 5 to 7 the best of the rest.',
       tile({
-        title: 'Seed distribution', cls: 'span-2',
+        title: 'Which seed each team gets', cls: 'span-2',
         sub: 'Click a team’s row to open its page.',
         queries: () => [`run: seeds -> seed_grid + { ${where(tScope())}order_by: team, seed }`, S.tileQuery('standings', scope, known)],
-        explain: ['Each team’s share of simulated seasons by playoff seed.', 'Teams in scope by playoff chance, for the row order.'],
-        draw: ([cells, order], body) => C.heatmap(chartBox(body), order.filter((r) => r.playoff_odds > 0).map((r) => S.ENTITY.label(r.team)), ['1', '2', '3', '4', '5', '6', '7'], cells.map((c) => ({ row: S.ENTITY.label(c.team), col: String(c.seed), value: c.seed_share })), { format: (v) => C.pct(v, 0), label: 'Seed distribution', onPick: (name) => openEntity(Object.keys(S.NAMES).find((k) => S.NAMES[k] === name)) }),
-        method: 'Teams with no simulated playoff season are left off.',
+        explain: ['Each team’s share of the play-throughs that end with it in each playoff seed.', 'The teams shown, by playoff chance, for the order of the rows.'],
+        draw: ([cells, order], body) => C.heatmap(chartBox(body), order.filter((r) => r.playoff_odds > 0).map((r) => S.ENTITY.label(r.team)), ['1', '2', '3', '4', '5', '6', '7'], cells.map((c) => ({ row: S.ENTITY.label(c.team), col: String(c.seed), value: c.seed_share })), { format: (v) => C.pct(v, 0), label: 'How often each team ends in each seed', onPick: (name) => openEntity(Object.keys(S.NAMES).find((k) => S.NAMES[k] === name)) }),
+        read: ([cells]) => { const c = nearEven(cells, 'seed_share'); return ['Each row is a team and each column a seed; a darker square is a likelier finish. The ', { b: teamOf(c.team) }, ' end as seed ', { b: String(c.seed) }, ' ', { b: C.outOf(c.seed_share) }, ' times.'] },
+        say: ([where, value]) => { const [team, seed] = where.split(', '); return `${team} finish as seed ${seed} in ${value} of the play-throughs.` },
+        method: 'Teams that never made the playoffs in any play-through are left off.',
+        terms: ['Seed', 'Bye', 'Play-through'],
+        matters: 'A higher seed means home games in the playoffs; only the #1 seed skips the first round.',
+      })),
+    section('Who is racing for the first pick?', 'For the teams out of the race, the same play-throughs settle next spring’s draft order: the worst record picks first.',
+      tile({
+        title: 'Who gets the first pick in the draft', cls: 'span-2',
+        queries: () => [S.tileQuery('draft', scope, known)],
+        explain: ['Teams with at least a 0.1% chance of a top-five pick: their chance of the first pick, of a top-five pick, and their average pick.'],
+        draw: ([rows], body) => table(body, rows, [
+          ['Team', (r) => h('span', {}, h('strong', { text: r.team_name }), h('small', { text: ` ${r.record}` }))],
+          ['First pick', (r) => odds(r.first_pick_odds), 'num'],
+          ['Top-five pick', (r) => odds(r.top5_pick_odds), 'num'],
+          ...(innerWidth < 600 ? [] : [['Average pick', (r) => r.avg_draft_pick.toFixed(1), 'num']])], 10),
+        read: ([rows]) => { const r = nearEven(rows, 'first_pick_odds'); return ['Each row is one team near the bottom. The ', { b: r.team_name }, ' get the first pick ', { b: C.outOf(r.first_pick_odds) }, ' times and one of the first five ', { b: C.outOf(r.top5_pick_odds) }, '.'] },
+        terms: ['First pick', 'Top-five pick', 'Play-through'],
+        matters: 'For a team out of the race, where it picks next spring is what the rest of its season decides.',
+        method: 'Teams level on record are split by who had the easier schedule, then a coin flip. The NFL’s finer tie rules are left out, so teams close together can swap places in the real order.',
       })))
 }
 
@@ -930,34 +708,161 @@ function entity() {
     ...viewHead(name, null, [h('a', { href: linkTo('explore'), text: 'Explore' }), ` / ${name}`]),
     h('div', { class: 'grid-2' },
       tile({
-        title: 'Chances and status', cls: 'span-2',
+        title: 'Where the season stands', cls: 'span-2',
         queries: () => [S.entityQuery('standings', id, S.DEFAULT_SCOPE, known)],
         explain: ['This team’s record, its three chances and its status for each.'],
         draw: ([[r]], body) => body.append(h('div', { class: 'kpis kpis--3' },
           ...[['Playoffs', r.playoff_odds, r.playoff_status], ['Division title', r.division_odds, r.division_status], ['#1 seed (bye)', r.bye_odds, r.bye_status]].map(([l, v, st]) =>
-            h('div', { class: 'kpi' }, h('div', { class: 'kpi__label', text: l }), h('div', { class: 'kpi__big', text: odds(v) }), h('div', { class: 'kpi__sub' }, badge(st)))))),
-        finding: ([[r]]) => [`${r.record} with ${r.games_left} games left, in the ${r.division}; expected to finish with `, { b: r.expected_wins.toFixed(1) }, ' wins.'],
+            h('div', { class: 'kpi' }, h('div', { class: 'kpi__label', text: l }), h('div', { class: 'kpi__big', text: odds(v === 0 && st !== 'Eliminated' ? 0.0001 : v) }), h('div', { class: 'kpi__sub' }, badge(st)))))),
+        finding: ([[r]]) => [`${r.record} with ${r.games_left} games left, in the ${r.division}, and on course for about `, { b: r.expected_wins.toFixed(1) }, ' wins. It wins its conference ', { b: C.outOf(r.conference_odds) }, ' times and the Super Bowl ', { b: C.outOf(r.super_bowl_odds) }, '.'],
+        terms: ['Playoff chance', 'Bye', 'Controls own fate', 'Needs help', 'Wins the conference', 'Wins the Super Bowl'],
+        matters: 'The three goals a team plays for in the regular season, and whether it holds its own fate for each.',
+      }),
+      tile({
+        title: 'Its playoff chance, week by week', cls: 'span-2',
+        sub: 'Each point uses only the games played up to that week, with the rest of the season played out from there.',
+        queries: () => [`run: team_history -> by_week + { where: team = ${q}; order_by: as_of_week }`],
+        explain: ['This team’s chances as they stood after each completed week, each recomputed from only the games played by then.'],
+        draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => `Week ${r.as_of_week}`), [
+          { name: 'Playoffs', values: rows.map((r) => r.playoff_odds), width: 3, color: '--c1' },
+          { name: 'Division', values: rows.map((r) => r.division_odds), color: '--c2' },
+          { name: 'Super Bowl', values: rows.map((r) => r.super_bowl_odds), dashed: true, color: '--c3' }], { format: (v) => C.pct(v, 0), label: 'Chance by week' }),
+        read: ([rows]) => {
+          // The week that moved it most: the step that teaches what a rise or a fall in the line means.
+          let k = 1
+          for (let i = 2; i < rows.length; i++) if (Math.abs(rows[i].playoff_odds - rows[i - 1].playoff_odds) > Math.abs(rows[k].playoff_odds - rows[k - 1].playoff_odds)) k = i
+          if (rows.length < 2) return ['The thick line is its playoff chance after each week: ', { b: C.outOf(rows[0].playoff_odds) }, ' times so far.']
+          return ['The thick line is its playoff chance after each week. Its biggest move came in week ', { b: String(rows[k].as_of_week) }, ': from ', { b: C.outOf(rows[k - 1].playoff_odds) }, ' times to ', { b: C.outOf(rows[k].playoff_odds) }, '.']
+        },
+        say: (lines, d) => `After ${String(d.label).replace('Week', 'week')}: it makes the playoffs ${C.outOf(d.values[0])} times, wins the division ${C.outOf(d.values[1])} and the Super Bowl ${C.outOf(d.values[2])}.`,
+        terms: ['Playoff chance', 'Play-through'],
+        matters: 'It shows which weeks made or broke the season, without hindsight: each point uses only what was known then.',
       }),
       tile({
         title: 'The games that decide it', cls: 'span-2',
-        sub: 'Its playoff chance if the home team wins (blue) and if the visitors win (grey), for the games that move it most, its own and others’.',
+        sub: `For the games that matter most to the ${nick(name)}, their own and other teams’: their playoff chance if the game goes their way (blue) and if it does not (grey).`,
         queries: () => [`run: swings -> deciding_games + { where: team = ${q}; order_by: playoff_swing_abs desc; limit: 10 }`],
-        explain: ['The remaining games that move this team’s playoff chance most, with its chance under each result.'],
-        draw: ([rows], body) => C.dumbbell(chartBox(body), rows.map((r) => ({ id: r.matchup, label: `Wk ${r.week} · ${r.matchup}${r.plays_in_game ? ' (own)' : ''}`, a: r.p_playoffs_if_away_wins, b: r.p_playoffs_if_home_wins })), { aName: 'Visitors win', bName: 'Home team wins', format: (v) => C.pct(v, 0), diff: (r) => pts(r.b - r.a), label: 'Playoff chance by result' }),
-        finding: ([rows]) => [{ b: `${rows[0].matchup}` }, ` in week ${rows[0].week} moves it most: ${C.pct(rows[0].p_playoffs_if_home_wins, 0)} if the home team wins, ${C.pct(rows[0].p_playoffs_if_away_wins, 0)} if not.`],
-        method: '(own) marks its own games. Games that move its chance by less than half a point are left out.',
+        explain: ['The remaining games that move this team’s playoff chance most, with its chance under each of the game’s two results.'],
+        draw: ([rows], body) => C.dumbbell(chartBox(body), rows.map((r) => ({ id: r.matchup, label: `Week ${r.week} · ${gameName(r.matchup)}`, a: Math.min(r.p_playoffs_if_away_wins, r.p_playoffs_if_home_wins), b: Math.max(r.p_playoffs_if_away_wins, r.p_playoffs_if_home_wins) })), { aName: 'If it goes against them', bName: 'If it goes their way', format: (v) => C.pct(v, 0), diff: (r) => `${Math.round((r.b - r.a) * 100)} in 100`, label: 'Playoff chance under each result' }),
+        finding: ([rows]) => { const r = rows[0]; const w = good(r); return [{ b: gameName(r.matchup) }, ` in week ${r.week} matters most: `, { b: C.outOf(Math.max(r.p_playoffs_if_home_wins, r.p_playoffs_if_away_wins)) }, ` times if the ${w} win, `, { b: C.outOf(Math.min(r.p_playoffs_if_home_wins, r.p_playoffs_if_away_wins)) }, ' if they lose.'] },
+        read: ([rows]) => {
+          const r = rows.find((x) => !x.plays_in_game) || rows[rows.length - 1]
+          return ['Each row is one game. The two dots are the team’s chance under the game’s two results, and the wider the gap, the more the game matters. ', { b: gameName(r.matchup) }, r.plays_in_game ? ' is worth ' : ' is a game it does not play in, yet it is worth ', { b: `${Math.round(r.playoff_swing_abs * 100)} in 100` }, `: it needs the ${good(r)} to win.`]
+        },
+        say: (lines, d, [rows]) => { const r = rows.find((x) => x.matchup === d.id); const w = r && good(r); const l = r && teamOf(sides(r.matchup)[w === teamOf(sides(r.matchup).home) ? 'away' : 'home']); return r && `${gameName(r.matchup)}, week ${r.week}: the ${nick(name)} get in ${C.outOf(d.b)} times if the ${w} win, ${C.outOf(d.a)} if the ${l} do.` },
+        terms: ['Playoff chance', 'Play-through'],
+        matters: 'Some of the games that matter most to a team are ones it does not play in.',
+        method: 'It says which games matter, not who wins them. Games that move the chance by less than half a time in 100 are left out.',
       }),
       tile({
         title: 'Where it could finish',
         queries: () => [`run: seeds -> { where: team = ${q}; group_by: seed; aggregate: seed_share; order_by: seed }`],
-        explain: ['Share of simulated seasons ending in each seed; “Out” is no playoff spot.'],
-        draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: r.seed === 0 ? 'Out' : `Seed ${r.seed}`, value: r.seed_share })), { horizontal: true, direct: true, format: (v) => C.pct(v, 1), label: 'Seed distribution' }),
+        explain: ['The share of play-throughs that end with the team in each seed; “Out” is no playoff place.'],
+        draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: r.seed === 0 ? 'Out' : `Seed ${r.seed}`, value: r.seed_share })), { horizontal: true, direct: true, format: (v) => C.pct(v, 1), label: 'How often the season ends here' }),
+        read: ([rows]) => { const r = rows.reduce((a, x) => (x.seed_share > a.seed_share ? x : a)); return ['Each bar is one way the season can end for this team. The longest is ', { b: r.seed === 0 ? 'Out' : `Seed ${r.seed}` }, ': ', { b: C.outOf(r.seed_share) }, ' play-throughs end there.'] },
+        say: ([where, value]) => `${where}: ${value} of the play-throughs end there.`,
+        terms: ['Seed', 'Bye', 'Play-through'],
+        matters: 'The seed decides who it plays and where.',
+      }),
+      tile({
+        title: 'Its place in the draft',
+        queries: () => [S.entityQuery('draft_odds', id, S.DEFAULT_SCOPE, known)],
+        explain: ['This team’s chance of the first pick and of a top-five pick next spring, if it has at least a 0.1% chance of a top-five pick.'],
+        draw: ([rows], body) => rows.length
+          ? body.append(h('div', { class: 'kpis' }, ...[['First pick', odds(rows[0].first_pick_odds)], ['Top-five pick', odds(rows[0].top5_pick_odds)], ['Average pick', rows[0].avg_draft_pick.toFixed(1)]].map(([l, v]) =>
+            h('div', { class: 'kpi' }, h('div', { class: 'kpi__label', text: l }), h('div', { class: 'kpi__value', text: v })))))
+          : body.append(h('p', { class: 'note', text: `The ${nick(name)} are not in the race for a top draft pick.` })),
+        empty: `The ${nick(name)} are not in the race for a top draft pick: they finish among the five worst records in fewer than 1 in 1,000 play-throughs.`,
+        terms: ['First pick', 'Top-five pick'],
+        matters: 'For a team out of the race, this is what the rest of its season decides.',
+        method: 'Teams level on record are split by who had the easier schedule, then a coin flip; the NFL’s finer tie rules are left out.',
       }),
       tile({
         title: 'Schedule and results',
         queries: () => [`run: games -> { where: home_team = ${q} or away_team = ${q}; group_by: \`week\`, gameday, matchup, away_score, home_score, winner; order_by: \`week\` }`],
         explain: ['This team’s games, with the score once played.'],
-        draw: ([rows], body) => table(body, rows, [['Wk', (r) => r.week, 'num'], ['Game', (r) => r.matchup], ['Result', (r) => (r.winner === null ? r.gameday.slice(0, 10) : `${r.winner === id ? 'W' : r.winner === 'TIE' ? 'T' : 'L'} ${r.away_score}–${r.home_score}`)]]),
+        draw: ([rows], body) => table(body, rows, [['Week', (r) => r.week, 'num'], ['Game', (r) => gameName(r.matchup)], ['Result', (r) => { const home = sides(r.matchup).home === id; return r.winner === null ? day(r.gameday) : `${r.winner === id ? 'Won' : r.winner === 'TIE' ? 'Tied' : 'Lost'} ${home ? r.home_score : r.away_score}–${home ? r.away_score : r.home_score}` }]]),
+      })))
+}
+
+// ---- Pick the winners: the reader settles up to five of this week's games; every chance is read again, live, from
+// only the stored simulated seasons in which those games went that way. Picks live in memory, keyed by slot column. ----
+const MAX_PICKS = 5
+const FEW_SEASONS = 1000
+const chosen = new Map() // slot_col -> 1 (home won) | 0 (away won)
+let pickable = null
+
+function setPick(col, v) {
+  if (chosen.get(col) === v) chosen.delete(col)
+  else if (chosen.has(col) || chosen.size < MAX_PICKS) chosen.set(col, v)
+  render()
+}
+
+const pickWhere = () => [...chosen].filter(([c]) => /^g\d\d$/.test(c)).map(([c, v]) => `${c} = ${v ? 1 : 0}`)
+
+function picker() {
+  const box = h('div', { class: 'picker', 'data-redraw': 'picker' })
+  const draw = (rows) => {
+    const full = chosen.size >= MAX_PICKS
+    box.replaceChildren(
+      h('p', { class: 'picker__count' }, ...prose([{ b: `${chosen.size} of ${MAX_PICKS}` }, ' games picked. Tap a team to make it the winner; tap again to undo.'])),
+      h('ul', { class: 'picker__games' }, ...rows.map((g) => {
+        const pick = chosen.get(g.slot_col)
+        const btn = (team, v, p) => {
+          const b = h('button', { type: 'button', class: `btn pick${pick === v ? ' is-on' : ''}`, 'aria-pressed': String(pick === v), text: `${S.ENTITY.label(team)} ${C.pct(p, 0)}` })
+          b.disabled = full && pick === undefined
+          b.onclick = () => setPick(g.slot_col, v)
+          return b
+        }
+        return h('li', { class: 'picker__game' }, h('small', { text: day(g.gameday) }), btn(g.away_team, 0, 1 - g.p_home_win), h('span', { class: 'at', text: 'at' }), btn(g.home_team, 1, g.p_home_win))
+      })),
+      chosen.size ? Object.assign(h('button', { type: 'button', class: 'btn', text: 'Clear picks' }), { onclick: () => { chosen.clear(); render() } }) : '')
+  }
+  if (pickable) draw(pickable)
+  else query('run: week_games -> pickable').then((rows) => { pickable = rows; draw(rows) })
+  return box
+}
+
+function picks() {
+  const w = pickWhere()
+  const team = S.scopeClauses(scope, known)
+  const qPicked = `run: picks -> team_chances${w.length || team.length ? ` + { where: ${[...w, ...team].join(' and ')} }` : ''}`
+  const qBase = `run: picks -> team_chances${team.length ? ` + { where: ${team.join(' and ')} }` : ''}`
+  const qMatch = `run: picks -> matching${w.length ? ` + { where: ${w.join(' and ')} }` : ''}`
+  const delta = (r, base, k) => {
+    const b = base.get(r.team)?.[k] ?? r[k]
+    const d = r[k] - b
+    return h('span', {}, odds(r[k]), Math.abs(d) >= 0.005 ? h('small', { class: d > 0 ? 'up' : 'down', text: ` ${moved(d)}` }) : '')
+  }
+  return h('div', { class: 'view wrap' },
+    ...viewHead('Pick the winners', 'Choose the result of up to five of this week’s games. Every team’s chances are counted again from only the play-throughs of the season where your picks came true.'),
+    h('section', { class: 'section' }, h('div', { class: 'section__head' }, h('h2', { text: 'This week’s games' }), h('p', { text: 'The number beside each team is how often it wins this game, out of 100.' })), picker()),
+    section('What your picks do', 'Every team’s chances if your picks come true, with how far they moved beside them.',
+      tile({
+        title: 'Chances after your picks', cls: 'span-2',
+        queries: () => [qPicked, qBase, qMatch],
+        explain: ['Every team’s chances over the stored seasons that match the picks.', 'The same over all stored seasons, for the change.', 'How many stored seasons match the picks.'],
+        draw: ([rows, baseRows, [m]], body) => {
+          const base = new Map(baseRows.map((r) => [r.team, r]))
+          if (m.seasons < FEW_SEASONS) body.append(h('p', { class: 'warn', role: 'status' }, ...prose(['Only ', { b: C.fmt(m.seasons) }, ` play-throughs match these picks: fewer than ${C.fmt(FEW_SEASONS)}, so these chances are rough. Undo a pick to widen them.`])))
+          table(body, rows, [
+            ['Team', (r) => h('strong', { text: r.team_name })],
+            ['Playoffs', (r) => delta(r, base, 'p_playoffs'), 'num'],
+            ['Division', (r) => delta(r, base, 'p_division'), 'num'],
+            ...(innerWidth < 600 ? [] : [['#1 seed', (r) => delta(r, base, 'p_bye'), 'num'], ['Super Bowl', (r) => delta(r, base, 'p_super_bowl'), 'num']])], 16)
+        },
+        read: ([rows, baseRows]) => {
+          // The team the picks moved most: the row that shows what the small number means.
+          const base = new Map(baseRows.map((r) => [r.team, r.p_playoffs]))
+          const r = rows.reduce((a, x) => (Math.abs(x.p_playoffs - (base.get(x.team) ?? x.p_playoffs)) > Math.abs(a.p_playoffs - (base.get(a.team) ?? a.p_playoffs)) ? x : a))
+          const d = r.p_playoffs - (base.get(r.team) ?? r.p_playoffs)
+          if (!chosen.size || Math.abs(d) < 0.005) { const e = nearEven(rows, 'p_playoffs'); return ['Each row is one team. With no picks made, the ', { b: e.team_name }, ' make the playoffs ', { b: C.outOf(e.p_playoffs) }, ' times. Pick a winner above and a small number appears beside each chance your pick moved.'] }
+          return ['Each row is one team, and the small number is how far your picks moved it. They moved the ', { b: r.team_name }, ' most: ', { b: C.outOf(r.p_playoffs) }, ` times now, ${Math.round(Math.abs(d) * 100)} ${d > 0 ? 'more' : 'fewer'} in 100 than before.`]
+        },
+        finding: ([, , [m]]) => (chosen.size ? ['Your ', chosen.size > 1 ? `${chosen.size} picks` : 'pick', ' came true in ', { b: C.fmt(m.seasons) }, ' of the play-throughs.'] : ['No picks yet: these are the chances over every play-through.']),
+        terms: ['Play-through', 'Playoff chance', 'Bye', 'Wins the Super Bowl'],
+        matters: 'It answers “what if my team wins and that rival loses?” from the same play-throughs as every other number here.',
+        method: 'It counts the stored play-throughs again and plays nothing new. Picks the teams’ form makes unlikely came true in few of them, and then the chances are rough.',
       })))
 }
 
@@ -971,28 +876,34 @@ function compare() {
 
 function about() {
   const p = (t) => h('p', {}, ...prose(t))
-  return h('div', { class: 'view wrap' }, ...viewHead('How the odds are made', 'Sources, the simulation, its seed, and what it leaves out.'),
+  const k = known.season
+  return h('div', { class: 'view wrap' }, ...viewHead('How the chances are made', 'The sources, how the season is played out, and what that leaves out.'),
     h('div', { class: 'prose' },
+      h('h2', { text: 'What the words mean' }),
+      h('dl', { class: 'back__terms' }, ...Object.entries(S.TERMS).flatMap(([word, means]) => [h('dt', { text: word }), h('dd', { text: means })])),
       h('h2', { text: 'The data' }),
-      p(`Every 2026 regular-season game, played and scheduled, from nflverse's schedules release, with results through week ${known.season.through_week} (${known.season.played_count} of ${known.season.game_count} games). Conferences and divisions from nflverse's teams release. Both are licensed CC BY 4.0; data reshaped.`),
+      p(`Every 2026 regular-season game, played and scheduled, from nflverse's schedules release, with results through ${known.run.data_through} (${k.played_count} of ${k.game_count} games). Conferences and divisions from nflverse's teams release. Both are licensed CC BY 4.0; data reshaped. Last rebuilt ${day(known.run.built_at)}.`),
       h('h2', { text: 'The simulation' }),
-      p('Each team gets a rating, in points against an average team on a neutral field, from a ridge regression of every 2026 game margin so far (penalty 5, so early-season blowouts don’t dominate), with a home-field edge fitted at 0.81 points. A game’s chance is the normal curve of the rating gap over a spread of 13.5 points.'),
-      p('The rest of the season is played out 21,000 times with random seed 20261211. In each, every remaining game is decided by its chance, the standings are ranked with the NFL’s tiebreakers, and seeds 1–7 are given in each conference. A team’s chance is its share of those seasons. Run again with the same seed, the numbers come out the same.'),
-      p('A game’s swing splits the 21,000 seasons by its result and compares each team’s playoff chance between the two halves. The week’s biggest game is the one whose swings, summed over all 32 teams, are largest.'),
-      p('“Controls own fate” comes from 4,000 more simulations per team in which it wins every remaining game: if it reaches the goal in all of them, it controls its fate. “Clinched” means it reached the goal in every one of the 21,000 seasons and in the win-out runs of every rival; “Eliminated” means it never did, even winning out.'),
+      p('Each team gets a rating, in points against an average team on a neutral field, from a ridge regression of every 2026 game margin so far, with a fitted home-field edge. Each simulated season draws its ratings from the regression’s uncertainty, so a team that might be better or worse than its record says gets both. A game’s chance is the normal curve of the rating gap.'),
+      p('The rest of the season is played out 100,000 times with a fixed random seed. In each, every remaining game is decided by its chance, the standings are ranked with the NFL’s tiebreakers, and seeds 1–7 are given in each conference. Then the bracket is played: wild card 2 v 7, 3 v 6 and 4 v 5 at the higher seed, the #1 seed resting; the divisional round reseeds; the conference finals at the higher seed; the Super Bowl on a neutral field. A team’s chance is its share of those seasons.'),
+      p('The 18 teams that miss the playoffs get the draft’s first 18 picks, worst record first, ties broken by lower strength of schedule and then a coin flip.'),
+      p('A game’s swing splits the seasons by its result and compares each team’s playoff chance between the two halves. Pick the winners does the same for up to five games at once: it keeps only the stored seasons in which your picks came true and reads every chance again from them.'),
+      p('The week-by-week line on each team’s page is recomputed for each completed week: the ratings refitted on only the games played by then and 20,000 seasons played from there, so it shows what was knowable at the time.'),
+      p('“Controls own fate” comes from 4,000 more simulations per team in which it wins every remaining game: if it reaches the goal in all of them, it controls its fate. “Clinched” means it reached the goal in every simulated season and in the win-out runs of every rival; “Eliminated” means it never did, even winning out.'),
       h('h2', { text: 'Caveats' }),
       h('ul', {},
         h('li', { text: 'Fate, clinch and elimination flags are simulation tests, not proofs: a path in fewer than about 1 in 4,000 seasons can be missed. A team at 0.0% that still shows “Needs help” has a path the simulation never drew.' }),
         h('li', { text: 'Tiebreakers follow the NFL order: head-to-head, division record, common games (four or more), conference record, strength of victory, strength of schedule. Net points and touchdowns are skipped, and a coin flip settles what is left.' }),
+        h('li', { text: 'The draft order skips the NFL’s division and conference draft tiebreaks, so near-ties for a pick can come out differently from the real order.' }),
         h('li', { text: 'No ties are simulated in remaining games; ties already played count as half a win.' }),
-        h('li', { text: 'Ratings are fixed for the rest of the season: no injuries, rest or weather.' }),
-        h('li', { text: 'Thursday’s game in week 14 (MIN @ NE) had no result in the data when it was fetched, so it counts as unplayed and as part of “this week”.' })),
-      h('h2', { text: 'Rebuild' }),
-      p('pipeline/fetch.sh downloads the nflverse files; shape_games.py and simulate.py write four tables: games (272 rows), team odds (32), seed odds (256) and game swings (2,528).')))
+        h('li', { text: 'Ratings do not move within a simulated season: no injuries, rest or weather.' }),
+        h('li', { text: 'A game with no result in the data when it was fetched counts as unplayed, and as part of “this week” if it is in the next week.' })),
+      h('h2', { text: 'Refresh' }),
+      p('The app rebuilds itself on Monday, Tuesday and Friday at 15:00 UTC: after Sunday’s games, after Monday night, and after Thursday night. Each run fetches the nflverse files, refits the ratings, plays the season out again and writes a new set of tables; the app reads the newest run.')))
 }
 
 function footer() {
-  return h('div', {}, h('h2', { text: 'NFL playoff race 2026' }), h('p', { text: 'Data: nflverse schedules and teams (CC BY 4.0), reshaped. Odds from a simulation, seed 20261211, 21,000 seasons. An independent app, not affiliated with the NFL.' }))
+  return h('div', {}, h('h2', { text: 'NFL playoff race 2026' }), h('p', { text: 'Data: nflverse schedules and teams (CC BY 4.0), reshaped. Chances from playing the season and its playoffs out 100,000 times on a computer. An independent app, not affiliated with the NFL.' }))
 }
 
 boot()

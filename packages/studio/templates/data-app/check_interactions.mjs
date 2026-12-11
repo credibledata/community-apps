@@ -5,29 +5,70 @@
 // entity opens its page; and the page follows the reader's light or dark mode. On a card built on the frame that
 // explains itself to a stranger (reference/reader.md), it also checks what a reader who does not read charts for a
 // living needs: a "Read it like this" line under every chart, a tooltip that is a sentence, a meaning for every
-// statistics word the card uses, and an info mark that opens on how to read it. Works on apps built from the
-// community template and from Publisher's data app kit.
+// statistics word the card uses, and an info mark that opens on how to read it; that no side is named by its role in
+// the data ("home team"), no reading line gives a chance as a bare percentage or repeats its card's finding, no title
+// names a table or a statistic, no date is shown raw, and no card is empty without saying why. It follows the first
+// link to an entity and checks that page too, and it runs the headline check (?check=1) at a desktop and a phone size.
+// Works on apps built from the community template and from Publisher's data app kit.
 //
 //   node check_interactions.mjs <package>/<path under public/ | http(s)://...> [--viewport 1280x900] [--views a,b]
+//                               [--receipt checks/interaction.json]
+//
+// --receipt, run from the package's root, writes what this run found beside a digest of every file under public/.
+// The pull request's check reads it: a receipt whose digest is not the files' own was made before the last edit.
 //
 // In the agent's box it finds the Publisher and the browser as box-shot does. Elsewhere, point PLAYWRIGHT_CORE at a
 // playwright-core install and CHROMIUM at a Chromium. Prints each finding and exits 1 when there are any: fix each,
 // or name it in the hand-over with its reason (a card that is meant to ignore a filter says so in its method note).
 import { createRequire } from 'node:module'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || '/opt/box-tools/node_modules/playwright-core')
 const usage = () => {
-  console.error('usage: check_interactions.mjs <package/path | http(s)://...> [--viewport 1280x900] [--views explore,overview]')
+  console.error('usage: check_interactions.mjs <package/path | http(s)://...> [--viewport 1280x900] [--views explore,overview] [--receipt checks/interaction.json]')
   process.exit(2)
 }
 const [target, ...rest] = process.argv.slice(2)
 if (!target) usage()
 let viewport = '1280x900'
 let only = null
+let receipt = null
 for (let i = 0; i < rest.length; i++) {
   if (rest[i] === '--viewport' && rest[i + 1]) viewport = rest[++i]
   else if (rest[i] === '--views' && rest[i + 1]) only = rest[++i].split(',')
+  else if (rest[i] === '--receipt' && rest[i + 1]) receipt = rest[++i]
   else usage()
+}
+if (receipt && only) {
+  console.error('A receipt covers the whole app: run it without --views.')
+  process.exit(2)
+}
+
+/** One digest of every file under a directory: each path with its own SHA-256, in path order. scripts/app_lint.py computes the same. */
+function digestOf(dir) {
+  const files = []
+  const walk = (d, rel) => {
+    for (const name of readdirSync(d).sort()) {
+      const full = join(d, name)
+      if (statSync(full).isDirectory()) walk(full, `${rel}${name}/`)
+      else files.push(`${rel}${name}`)
+    }
+  }
+  walk(dir, '')
+  const all = createHash('sha256')
+  for (const f of files.sort()) all.update(`${f}\0${createHash('sha256').update(readFileSync(join(dir, f))).digest('hex')}\n`)
+  return all.digest('hex')
+}
+let publicDigest = null
+if (receipt) {
+  try {
+    publicDigest = digestOf('public')
+  } catch (e) {
+    console.error(`--receipt is run from the package's root, where public/ is: ${e.message}`)
+    process.exit(2)
+  }
 }
 const host = process.env.PUBLISHER_HOST || '127.0.0.1'
 const port = process.env.PUBLISHER_PORT || '4000'
@@ -51,7 +92,16 @@ const STATS = [
   ['basis points', /\bbasis points?\b|\d\s?bps\b/i], ['log scale', /\blog(arithmic)? scale\b/i],
   ['standard deviation', /\bstandard deviations?\b|\bz-scores?\b/i], ['margin of error', /\bconfidence interval\b|\bmargin of error\b/i],
 ].map(([word, used, given = used]) => [word, used.source, used.flags, given.source, given.flags])
+// A side, a group or a period named by its role in the data, where the reader would say its name.
+const ROLES = /\b(home team|away team|visitors|visiting team|prior period|previous period|base(line)? period|control group|treatment group)\b/i
+// A title that names a table or a statistic, not what the card answers.
+const TITLE_WORDS = /\b(distribution|breakdown|statistics|metrics|summary|analysis|status|odds and)\b/i
+// A date as the data holds it.
+const RAW_DATE = /\b(19|20)\d\d-\d\d-\d\d\b/
+// Words that say a percentage in a reading line is a change, which may stay a percentage; a share or a chance is a count.
+const CHANGE = /\b(rose|rise|fell|fall|grew|growth|dropped|drop|up|down|more|fewer|less|higher|lower|change|faster|slower)\b/i
 const findings = []
+let entityView = null // the first entity page a link opened: checked like a view, once
 const notes = []
 const errors = []
 const find = (view, card, what) => findings.push(`${view} | ${card} | ${what}`)
@@ -124,6 +174,20 @@ async function checkView(page, view) {
   if (!cardNames.length) return only ? find(label, 'view', 'no cards after 30 s') : notes.push(`${label}: no cards`)
   // A view with scope controls is one a reader filters: there, a chart that takes no click or drag is a finding.
   const filterable = (await page.locator('select:visible').count()) > 0
+  // Whether a filter is set as the view loads: an empty card may blame the filters only then.
+  const filtered = /[?&][a-z_]+=/.test(await route(page))
+  // Outside the cards: a date as the data holds it, and on the first screen the same words a card may not use bare.
+  const page_ = await page.evaluate((stats) => {
+    const text = (sel) => [...document.querySelectorAll(sel)].map((n) => n.innerText || n.textContent).join(' \n ')
+    const first = text('#main .headline, #main .dek, #main .changed')
+    const given = (document.querySelector('#main .lead')?.__spec?.terms || []).map((t) => String(Array.isArray(t) ? t[0] : t))
+    return { main: text('#main'), first, bare: stats.filter(([, src, flags, gsrc, gflags]) => new RegExp(src, flags).test(first) && !given.some((g) => new RegExp(gsrc, gflags).test(g))).map(([word]) => word) }
+  }, STATS)
+  const raw = RAW_DATE.exec(page_.main)
+  if (raw) find(label, 'view', `shows a date as the data holds it (${raw[0]}): write it as a reader says it`)
+  for (const word of page_.bare) find(label, 'first screen', `uses "${word}" and the lead chart's terms give no meaning for it`)
+  const firstRole = ROLES.exec(page_.first)
+  if (firstRole) find(label, 'first screen', `names a side by its role in the data ("${firstRole[0]}")`)
   let clickable = 0
   let older = 0
   for (let i = 0; i < cardNames.length; i++) {
@@ -138,10 +202,24 @@ async function checkView(page, view) {
       while (walk.nextNode()) front.push(walk.currentNode.nodeValue)
       const given = (c.__spec?.terms || []).map((t) => String(Array.isArray(t) ? t[0] : t))
       const bare = stats.filter(([, src, flags, gsrc, gflags]) => front.some((t) => new RegExp(src, flags).test(t)) && !given.some((g) => new RegExp(gsrc, gflags).test(g))).map(([word]) => word)
-      return { read: read.textContent.trim(), bare }
+      const bold = (sel) => [...c.querySelectorAll(`:scope > ${sel} :is(strong, b)`)].map((n) => n.textContent.trim()).filter(Boolean)
+      const state = c.querySelector(':scope > .card__body > .state:not(.state--loading):not(.state--error)')
+      return { read: [...read.childNodes].slice(1).map((n) => n.textContent).join('').trim(), bare, front: front.join(' \n '), title: c.querySelector('.card__title')?.textContent || '',
+        readBold: bold('.card__read'), foundBold: bold('.card__finding'), empty: state ? state.textContent.trim() : null }
     }, STATS)
     if (!reader) older++
-    else for (const word of reader.bare) find(label, cardNames[i], `uses "${word}" and gives no meaning for it (the card's terms)`)
+    else {
+      for (const word of reader.bare) find(label, cardNames[i], `uses "${word}" and gives no meaning for it (the card's terms)`)
+      const role = ROLES.exec(reader.front)
+      if (role) find(label, cardNames[i], `names a side by its role in the data ("${role[0]}"): name it as the reader would`)
+      const named = TITLE_WORDS.exec(reader.title)
+      if (named) find(label, cardNames[i], `its title names a table or a statistic ("${named[0]}"), not what the card answers`)
+      if (/\d%/.test(reader.read) && !CHANGE.test(reader.read)) find(label, cardNames[i], 'its reading line gives a share or a chance as a percentage: write it as a count (C.outOf)')
+      // The mark a reading line names is in bold, and so is the one a finding names: the same name in both is one mark read twice.
+      const names = reader.readBold.filter((t) => !/^[\d\s.,%<>+−-]+$/.test(t) && !/\d in \d/.test(t))
+      if (names.length && names.every((t) => reader.foundBold.includes(t))) find(label, cardNames[i], 'its reading line and its finding name the same thing: read a different mark, one that teaches the chart')
+      if (reader.empty === 'Nothing to show here.' || (reader.empty === 'Nothing matches these filters.' && !filtered)) find(label, cardNames[i], `is empty and says only "${reader.empty}": give the card's empty a reason in the reader's words, or leave the card out`)
+    }
     // A chart, not a sparkline or an icon: an svg drawing more than a handful of shapes.
     const charted = await card().evaluate((c) => [...c.querySelectorAll('svg')].some((s) => s.querySelectorAll('rect, circle, path, line').length > 8 && s.getBoundingClientRect().height > 80))
     if (!charted) continue
@@ -195,6 +273,10 @@ async function checkView(page, view) {
     }
     if (!tip) find(label, cardNames[i], 'no tooltip on hover')
     else if (reader && !(await page.locator('.fx-tip--said').count())) find(label, cardNames[i], 'the tooltip lists values and is not a sentence (the card\'s say)')
+    else if (reader) {
+      const said = ROLES.exec(await page.locator(TIP).first().innerText().catch(() => ''))
+      if (said) find(label, cardNames[i], `its tooltip names a side by its role in the data ("${said[0]}")`)
+    }
     await page.mouse.move(0, 0)
 
     const before = await signatures(page)
@@ -228,6 +310,7 @@ async function checkView(page, view) {
     const nowView = after.replace(/^#\/?/, '').split('?')[0]
     if (nowView !== view && after !== hash) {
       notes.push(`${label} | ${cardNames[i]} | ${what} opens ${nowView || 'the overview'}`)
+      if (nowView.includes('/')) entityView = entityView || nowView
       await open(page, view)
       continue
     }
@@ -290,7 +373,10 @@ async function checkView(page, view) {
     await settle(page, { scroll: true })
     const cards = await page.locator(CARDS).count()
     if (!(await route(page)).startsWith(href.split('?')[0]) || !cards) find(label, `link ${href}`, 'did not open a page with cards')
-    else notes.push(`${label} | link ${href} | opened, ${cards} cards`)
+    else {
+      notes.push(`${label} | link ${href} | opened, ${cards} cards`)
+      entityView = entityView || href.replace(/^#\/?/, '').split('?')[0]
+    }
   }
 }
 
@@ -315,6 +401,27 @@ async function checkMode() {
   else notes.push(`page | light and dark | follows the reader's mode (${light}, ${dark})`)
 }
 
+// The headline check the frame carries (?check=1#/), at a desktop and a phone first screen.
+const headline = {}
+async function checkHeadline(size) {
+  const [w, h] = size.split('x').map(Number)
+  const p = await browser.newPage({ viewport: { width: w, height: h } })
+  try {
+    await p.goto(`${base}?check=1#/`, { waitUntil: 'load' })
+    const banner = await p.waitForSelector('.self-check', { timeout: 45000 }).then((n) => n.textContent(), () => null)
+    if (banner === null) {
+      notes.push(`page | headline check ${size} | the app has no headline check`)
+      return 'none'
+    }
+    const ok = (await p.evaluate(() => document.body.dataset.check)) === 'ok'
+    if (ok) notes.push(`page | headline check ${size} | passed`)
+    else find('page', `headline check ${size}`, banner.replace(/\s*\n\s*/g, '; ').slice(0, 300))
+    return ok ? 'ok' : 'fail'
+  } finally {
+    await p.close()
+  }
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--disable-gpu'] })
 try {
   await checkMode()
@@ -332,6 +439,8 @@ try {
   }
   const list = only || (await views(page))
   for (const view of list.length ? list : ['']) await checkView(page, view)
+  if (!only && entityView && !list.includes(entityView)) await checkView(page, entityView)
+  if (!only) for (const size of ['1280x800', '390x844']) headline[size] = await checkHeadline(size)
 } finally {
   await browser.close()
 }
@@ -340,4 +449,9 @@ for (const n of notes) console.log(`ok   ${n}`)
 for (const e of [...new Set(errors)].slice(0, 10)) console.log(`err  ${e}`)
 for (const f of findings) console.log(`FIND ${f}`)
 console.log(findings.length ? `\n${findings.length} finding(s): fix each, or name it in the hand-over with its reason.` : '\nNo findings.')
+if (receipt) {
+  mkdirSync(dirname(receipt), { recursive: true })
+  writeFileSync(receipt, `${JSON.stringify({ check: 'check_interactions', public: publicDigest, viewport, entity: entityView, headline, findings }, null, 1)}\n`)
+  console.log(`Receipt written to ${receipt}. Any edit under public/ after this makes it stale: run the check again.`)
+}
 process.exit(findings.length ? 1 : 0)

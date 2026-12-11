@@ -102,6 +102,18 @@ class AlertTest(unittest.TestCase):
         self.assertIn("Listed: already on the site.", self.text(live_message(self.pkg, self.app, {"version": "0.0.1", "public": True, "already_listed": True})))
         self.assertNotIn("Listed", self.text(live_message(self.pkg, self.app, {"version": "0.0.1", "public": True})))
 
+    def test_the_opened_message_says_what_the_gate_finds(self):
+        templates = Path(__file__).resolve().parent.parent / "packages" / "studio" / "templates" / "data-app"
+        public = self.pkg / "public"
+        public.mkdir()
+        (public / "app.js").write_text("import { cards } from './card.js'\n")
+        (public / "card.js").write_text("// an edited card\n")
+        text = self.text(opened_message(self.pkg, self.app, self.site, templates=templates))
+        self.assertIn("*Checks failed:* public/card.js is not the templates' card.js", text)
+        (public / "card.js").unlink()
+        self.assertIn("Checks: coffee-prices is on a card from before the shared files", self.text(opened_message(self.pkg, self.app, self.site, templates=templates)))
+        self.assertNotIn("Checks", self.text(opened_message(self.pkg, self.app, self.site)))
+
     def refreshing(self, flow):
         (self.pkg / "publisher.json").write_text(json.dumps({"name": "coffee-prices", "workflows": {"refresh": flow}}))
 

@@ -167,7 +167,8 @@ under about 5,000 px at desktop width, so a long Explore splits a section into i
 - **Cards load lazily** and drop a stale answer; each has a loading, an empty and an error state, as the frame's
   `tile()` does, and has an info mark (ⓘ) in its corner that turns it over to the card explained for its reader: how to read it (`read`, `sub`), what its words mean (`terms`), why it matters (`matters`), what it cannot tell them (`method`) and where the numbers come from; then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this".
   A new scope on the same view draws every card again in place: marks move, numbers count, and the card the reader
-  clicked holds still. Keep the frame's `tile()`, `chartBox()` and `paint()` as they are; they do this.
+  clicked holds still. `tile()` comes from the shared `card.js`; keep it and the frame's `chartBox()` and `paint()`
+  as they are; they do this.
 - **Charts:** one d3 chart module, vendored and copied whole, never read, as `reference/charts.md` says; choose each
   chart with its table. Nearly every mark filters the page or opens a page, so pass `onPick` and `selected` to every
   chart that takes them. `onBrush(from, to)` is called with `(null, null)` when the reader clears the span: clear
@@ -225,10 +226,15 @@ On top of the checks in `data-app-page`:
 - The app names its theme on `<html>`, and every view reads well with `?mode=dark` too; after any colour override,
   `reference/palette-check.md` prints `palette ok` in both modes.
 - Every scope control changes every card that should respond; a card that ignores a key says so.
-- The interaction check prints no `FIND` line, or each one is named in the hand-over with its reason:
-  `node "$T/check_interactions.mjs" <package>/index.html`, with `$T` the templates folder from `reference/app-frame.md`.
-  It clicks a mark in every chart, drags across a chart that takes a span, hovers for the tooltip and tries every
-  control, on every view.
+- The polish list in `reference/reader.md` is gone through against every final shot, item by item.
+- The interaction check prints no `FIND` line. Run it last, from the package's root, so it leaves its receipt:
+  `node "$T/check_interactions.mjs" <package>/index.html --receipt checks/interaction.json`, with `$T` the templates
+  folder from `reference/app-frame.md`. It clicks a mark in every chart, drags across a chart that takes a span,
+  hovers for the tooltip and tries every control, on every view and on one entity's page, reads every card as
+  `reference/reader.md` "Check it" lists, and runs the headline check at both sizes. Any edit under `public/` after
+  it makes the receipt stale: run it again. The pull request's check in GitHub reads the receipt and fails without a
+  clean one, so a finding is fixed, not explained; the rare one that does not apply goes in `checks/accepted.md`
+  with its reason, as `reference/reader.md` says.
 - A link opened from low on a view lands at the top of the next view.
 - Search finds an entity by part of its name and opens its page; Back returns to where the reader was.
 - Clearing every chip returns Explore to how it loads.

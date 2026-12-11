@@ -1,0 +1,11 @@
+{
+ "check": "check_interactions",
+ "public": "a33d2409590e4616cabd3631c8c341e78bd8e44ca4611af82ec274ca11963986",
+ "viewport": "1280x900",
+ "entity": "team/SEA",
+ "headline": {
+  "1280x800": "ok",
+  "390x844": "ok"
+ },
+ "findings": []
+}

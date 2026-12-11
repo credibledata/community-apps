@@ -98,7 +98,7 @@ jobs:
           APP_PR: ${{ github.event.pull_request.html_url }}
           LISTING_PR: ${{ steps.listing.outputs.url }}
           SHARE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.pull_request.head.sha }}/packages/${{ matrix.package }}/share.md
-        run: python3 main/scripts/app_alert.py opened "pr/packages/$PACKAGE" --app-pr "$APP_PR" --listing-pr "$LISTING_PR" --share-url "$SHARE_URL"
+        run: python3 main/scripts/app_alert.py opened "pr/packages/$PACKAGE" --app-pr "$APP_PR" --listing-pr "$LISTING_PR" --share-url "$SHARE_URL" --templates main/packages/studio/templates/data-app
 
       - name: Close its listing
         if: github.event.action == 'closed'
