@@ -94,6 +94,10 @@ class AlertTest(unittest.TestCase):
             self.assertEqual(main(["opened", str(self.pkg), "--app-pr", self.app]), 1)
             sent.assert_not_called()
 
+    def test_live_without_a_pull_request_links_none(self):
+        text = self.text(live_message(self.pkg, "", {"version": "0.1.0", "public": True, "problems": []}))
+        self.assertTrue(text.startswith("*Coffee prices is live*\n"))
+
     def test_without_a_webhook_nothing_is_posted_and_the_run_passes(self):
         with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": ""}), mock.patch("urllib.request.urlopen") as sent:
             self.assertEqual(main(["opened", str(self.pkg), "--app-pr", self.app]), 0)

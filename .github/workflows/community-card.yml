@@ -76,6 +76,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          # The whole history, so the alert can find the commit that added the app's card.
+          fetch-depth: 0
 
       - uses: actions/checkout@v4
         with:
@@ -135,14 +137,18 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           PACKAGE: ${{ matrix.package }}
           GH_TOKEN: ${{ github.token }}
-          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           LIST_OUTCOME: ${{ steps.list.outcome }}
         run: |
-          # The app's pull request, from the merge commit; the commit itself when it came another way.
-          app_pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" -q '.[0].html_url' 2>/dev/null || true)
+          # The app's own pull request: the merged one that brought the commit first adding its card. The same on a
+          # merge, a run by hand or a rerun; none when the card reached main another way.
+          added=$(git log --diff-filter=A --format=%H -- "packages/$PACKAGE/community-card.json" | tail -1)
+          app_pr=""
+          if [ -n "$added" ]; then
+            app_pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$added/pulls" -q '[.[] | select(.merged_at != null)][0].html_url // ""' 2>/dev/null || true)
+          fi
           r="$RUNNER_TEMP/result.json"
           [ -f "$r" ] || echo '{"problems": ["the publish step did not finish"]}' > "$r"
           if [ "$LIST_OUTCOME" = failure ]; then
             python3 -c 'import json, sys; p = sys.argv[1]; r = json.load(open(p)); r.setdefault("problems", []).append("the listing was not merged: see this run"); json.dump(r, open(p, "w"))' "$r"
           fi
-          python3 scripts/app_alert.py live "packages/$PACKAGE" --app-pr "${app_pr:-$COMMIT_URL}" --result "$r"
+          python3 scripts/app_alert.py live "packages/$PACKAGE" --app-pr "$app_pr" --result "$r"
