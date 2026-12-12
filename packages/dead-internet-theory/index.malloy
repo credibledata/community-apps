@@ -1,0 +1,3 @@
+import { wikimedia, monthly, reported, pubmed, stackoverflow, gharchive, article_views, projects } from "dead-internet-theory.malloy"
+
+export { wikimedia, monthly, reported, pubmed, stackoverflow, gharchive, article_views, projects }
