@@ -212,8 +212,8 @@ source: gharchive is community.table('dead_internet_theory__gharchive') extend {
   dimension: month_start is `month`
   #(doc) The hour sampled, YYYY-MM-15-12 (UTC).
   dimension: hour_sampled is sample_hour
-  #(doc) True from 2026-09, when the archive's sampled hours collapse; leave these months out of trends.
-  dimension: archive_changed is `month` >= @2026-09-01
+  #(doc) True from 2026-01. From then bot-app events fall from about a third of events to under a tenth while total events hold steady, distinct actors collapse in 2026-08, and from 2026-09 the sampled hours hold far fewer events: the public feed changed, so leave these months out of trends.
+  dimension: archive_changed is `month` >= @2026-01-01
   #(doc) Public events in the sampled hour.
   measure: event_count is events.sum()
   #(doc) Events by GitHub App bots (logins ending "[bot]").
@@ -233,7 +233,7 @@ source: gharchive is community.table('dead_internet_theory__gharchive') extend {
     aggregate: event_count, app_bot_event_count, named_bot_event_count, bot_event_share
     order_by: month_start
   }
-  #(doc) Bot share of events per sampled month, before the archive changed in 2026-09.
+  #(doc) Bot share of events per sampled month, 2015-01 to 2025-12, before the public feed changed in 2026.
   # line_chart
   view: by_month_kept is {
     where: not archive_changed
@@ -292,7 +292,7 @@ source: monthly is wikimedia -> {
 }
 
 #(doc) Figures organisations published about bots, AI content and fake accounts, gathered from each original source (pipeline/reported.csv). One row per figure. These are what each reporter says, kept apart from measured data and never joined to it. metric_kind "enforcement" counts what a platform caught or removed, never how many fakes exist. Rows record the edition, because vendors restate earlier years.
-source: reported is community.table('dead_internet_theory__reported') extend {
+source: reported is community.table('dead_internet_theory__reported_v2') extend {
   #(doc) Domain: web_traffic, ai_crawlers, fake_accounts, ai_music, ai_text, claim_trace (the "Europol 90%" chain).
   dimension: domain_key is domain
   #(doc) Organisation that published the figure.
@@ -350,10 +350,24 @@ source: reported is community.table('dead_internet_theory__reported') extend {
   }
   #(doc) Meta's estimate of false accounts as a share of Facebook's monthly users, each filing with its date; the newest is the last Meta published.
   view: meta_false_share is {
-    where: domain = 'fake_accounts' and reporter = 'Meta'
+    where: domain = 'fake_accounts' and reporter = 'Meta' and metric_kind = 'share'
     group_by: period_label, edition_name, published_on, source_url
     aggregate: reported_value
     order_by: published_on desc
+  }
+  #(doc) Pew Research Center's 2018 study of tweeted links: the share posted by suspected bots in summer 2017. Links, not accounts; dated.
+  view: pew_bot_links is {
+    where: domain = 'fake_accounts' and reporter = 'Pew Research Center'
+    group_by: reporter_name, measure_name, period_label, period_first_day, edition_name, published_on, source_url
+    aggregate: reported_value
+  }
+  #(doc) Platform removal counts per quarter (Meta fake accounts actioned, TikTok fake accounts removed, YouTube channels removed): enforcement, never prevalence.
+  view: removals_by_quarter is {
+    where: domain = 'fake_accounts' and metric_kind = 'enforcement' and period ~ '% Q%'
+      and measure != 'Channels removed for spam, deceptive practices and scams'
+    group_by: reporter_name, measure_name, period_label, period_first_day
+    aggregate: reported_value
+    order_by: reporter_name, period_first_day
   }
   #(doc) Figures about AI music and AI-written text, with their caveats.
   view: content_figures is {

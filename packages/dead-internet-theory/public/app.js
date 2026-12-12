@@ -467,6 +467,8 @@ const ym = (d) => String(d).slice(0, 7)
 // A chart's month label: "Apr 2020".
 const ms = (d) => new Date(`${ym(d)}-01T00:00:00Z`).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 const mw = (d) => new Date(`${ym(d)}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+// A published date as people say it: "9 April 2018"; a bare year or month stays as given.
+const dw = (d) => { const t = String(d).slice(0, 10); if (t.length === 4) return t; if (t.length === 7) return mw(t); return new Date(`${t}T00:00:00Z`).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) }
 const big = (v) => (Math.abs(v) >= 1e9 ? `${(v / 1e9).toFixed(1)} billion` : Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : C.fmt(v))
 const link = (href, text) => h('a', { href, text, rel: 'noopener', target: '_blank' })
 const narrow = () => innerWidth < 640
@@ -612,30 +614,41 @@ function fakeAccounts() {
   return section('Fake accounts: are social platforms mostly bots?', '',
     verdict('Not measurable from open data.', 'Removal counts say what was caught, not how many fakes exist. The only share a platform published, Meta’s, is years old.'),
     tile({
-      title: 'Fake accounts TikTok removed, each quarter', sub: 'An enforcement count: what was caught, not how many exist.',
-      queries: () => [q],
-      explain: ['TikTok’s count of fake accounts it removed per quarter.'],
-      draw: ([rows], body) => C.bars(chartBox(body), rows.filter((r) => r.reporter_name === 'TikTok').map((r) => ({ label: r.period_label, value: r.reported_value })), { format: big, height: 160, label: 'Fake accounts removed' }),
-      read: ([rows]) => { const t = rows.filter((r) => r.reporter_name === 'TikTok'); const r = t.at(-1); return ['Each bar is a quarter. In ', { b: r.period_label }, ' TikTok removed ', { b: big(r.reported_value) }, ' fake accounts. A taller bar can mean more fakes or better catching.'] },
-      say: ([q, value]) => `${q}: TikTok removed ${value} fake accounts.`,
+      title: 'What three platforms removed, each quarter', sub: 'Enforcement counts: what was caught, not how many exist.', cls: 'span-2',
+      queries: () => ['run: reported -> removals_by_quarter'],
+      explain: ['Meta’s fake Facebook accounts actioned, TikTok’s fake accounts removed and YouTube’s channels removed for any reason, per quarter, as each reports.'],
+      draw: ([rows], body) => { const labels = [...new Set([...rows].sort((x, y) => String(x.period_first_day).localeCompare(String(y.period_first_day))).map((r) => r.period_label))]; const ser = [['Meta', 'Meta: fake accounts actioned', '--accent'], ['TikTok', 'TikTok: fake accounts removed', '--c2'], ['YouTube', 'YouTube: channels removed', '--c3']].map(([k, name, color]) => { const m = new Map(rows.filter((r) => r.reporter_name === k).map((r) => [r.period_label, r.reported_value])); return { name, values: labels.map((l) => (m.has(l) ? m.get(l) : null)), color } }); return C.lines(chartBox(body), labels, ser, { format: big, height: narrow() ? 220 : 280 }) },
+      read: ([rows]) => { const last = (k) => rows.filter((r) => r.reporter_name === k).at(-1); const m = last('Meta'), t = last('TikTok'), y = last('YouTube'); return ['Each line is one platform’s own count. In ', { b: m.period_label }, ' Meta acted on ', { b: big(m.reported_value) }, ' fake accounts and TikTok removed ', { b: big(t.reported_value) }, '. In ', { b: y.period_label }, ' YouTube removed ', { b: big(y.reported_value) }, ' channels. A higher line can mean more fakes or better catching.'] },
+      say: ([q, ...vals]) => `${q}: ${vals.join('; ')}.`,
       terms: ['Enforcement count', 'Reported figure'],
-      method: 'From TikTok’s Community Guidelines Enforcement Report data file. LinkedIn publishes similar half-yearly counts, kept in the data. Meta’s quarterly removals are not here: its transparency site serves them only to a browser running scripts.',
+      matters: 'These counts are often quoted as proof that platforms are mostly fake. They count what was caught, much of it at sign-up, so they cannot say what share of the accounts you meet are fake.',
+      method: 'Meta’s series is read from the data behind its Community Standards Enforcement Report; Meta rounds to one decimal of millions or billions and leaves out sign-ups it blocked. TikTok’s is from its Community Guidelines Enforcement Report data file. YouTube’s counts channels terminated for any rule, from Google’s Transparency Report; in July to September 2026 most were for spam, deceptive practices and scams. LinkedIn’s half-yearly counts are kept in the data.',
     }),
     tile({
       title: 'Meta’s own estimate of fake Facebook accounts', sub: 'False accounts as a share of monthly users, from Meta’s annual filings.',
       queries: () => ['run: reported -> meta_false_share'],
       explain: ['Each annual filing’s estimate of false accounts among Facebook’s worldwide monthly active users.'],
       draw: ([rows], body) => C.bars(chartBox(body), [...rows].reverse().map((r) => ({ label: r.period_label, value: r.reported_value })), { direct: true, format: p1, height: 150 }),
-      read: ([rows]) => { const r = rows[0]; return ['The newest estimate we found is ', { b: p1(r.reported_value) }, ' for ', { b: r.period_label }, ', in ', link(r.source_url, r.edition_name), ', published ', { b: String(r.published_on).slice(0, 10) }, '. Quote "about 5% fake" only with its date.'] },
+      read: ([rows]) => { const r = rows[0]; return ['The newest estimate we found is ', { b: p1(r.reported_value) }, ' for ', { b: r.period_label }, ', in Meta’s ', { b: r.edition_name }, ', published ', { b: dw(r.published_on) }, '. Quote "about 5% fake" only with its date.'] },
       say: ([period, value]) => `${period}: Meta estimated ${value} of Facebook’s monthly users were false accounts.`,
       terms: ['Reported figure'],
       method: 'Meta’s estimate comes from a sample its own reviewers check. No later filing with the figure was found.',
+    }),
+    tile({
+      title: 'Links on Twitter posted by suspected bots', sub: 'One study of links in 2017, published 2018. Reported figure.',
+      queries: () => ['run: reported -> pew_bot_links'],
+      explain: ['Pew Research Center’s share of tweeted links to popular websites that came from accounts it judged likely to be bots.'],
+      draw: ([rows], body) => { const r = rows[0]; body.append(h('div', { class: 'stat' }, h('div', { class: 'stat__label', text: r.measure_name }), h('div', { class: 'stat__value', text: in100(r.reported_value) }), h('div', { class: 'stat__sub' }, link(r.source_url, `${r.reporter_name}, ${dw(r.published_on)}`)))) },
+      read: ([rows]) => { const r = rows[0]; return ['In tweets from six weeks starting ', { b: mw(r.period_first_day) }, ', Pew found ', { b: in100(r.reported_value) }, ' links to popular sites came from suspected bots. It counts links, not accounts or people, and it is from before Twitter became X.'] },
+      terms: ['Reported figure', 'Bot'],
+      matters: 'It is often quoted as if most Twitter users were bots. A few busy accounts can post most links, so it says nothing about how many accounts are fake today.',
+      method: 'From Pew Research Center’s summary published 9 April 2018. Pew judged accounts with a bot-detection tool; Twitter has since closed the access such studies used.',
     }))
 }
 
 function aiMusic() {
   return section('AI music: are the streaming services filling with it?', '',
-    verdict('Unproven.', 'The figure most quoted counts spam tracks removed, not AI music.'),
+    verdict('Uploads yes, listening no.', 'Deezer reports a flood of fully AI uploads but a small share of listening. The figure most quoted, Spotify’s, counts spam tracks removed, not AI music.'),
     tile({
       title: 'What Spotify removed', sub: 'An enforcement count. Reported figure.',
       queries: () => ['run: reported -> content_figures'],
@@ -643,7 +656,17 @@ function aiMusic() {
       draw: ([rows], body) => { const r = rows.find((x) => x.domain_key === 'ai_music'); body.append(h('div', { class: 'stat' }, h('div', { class: 'stat__label', text: r.measure_name }), h('div', { class: 'stat__value', text: big(r.reported_value) }), h('div', { class: 'stat__sub' }, link(r.source_url, `${r.reporter_name}, ${r.period_label}`)))) },
       read: ([rows]) => { const r = rows.find((x) => x.domain_key === 'ai_music'); return [{ b: big(r.reported_value) }, ' spam tracks: uploads gaming the royalty system, such as very short or duplicate tracks. Spotify does not say how many were made by AI.'] },
       terms: ['Enforcement count', 'Reported figure'],
-      method: 'Deezer has said what share of its daily uploads it detects as fully AI-generated; its newsroom refused our connections, so its figures are not here.',
+      method: 'From Spotify’s own announcement of September 2025.',
+    }),
+    tile({
+      title: 'What Deezer detects as fully AI-made', sub: 'Uploads against listening, as Deezer reports. Reported figures.',
+      queries: () => ['run: reported -> content_figures'],
+      explain: ['Deezer’s count of fully AI-generated tracks delivered each day, their share of uploads on peak days, and their share of streams.'],
+      draw: ([rows], body) => { const d = rows.filter((x) => x.reporter_name === 'Deezer'); const f = (r) => (r.value_unit === 'percent' ? in100(r.reported_value) : big(r.reported_value)); body.append(...d.map((r) => h('div', { class: 'stat' }, h('div', { class: 'stat__label', text: r.measure_name }), h('div', { class: 'stat__value', text: f(r) }), h('div', { class: 'stat__sub' }, link(r.source_url, `Deezer, ${mw(r.period_label)}`))))) },
+      read: ([rows]) => { const d = rows.filter((x) => x.reporter_name === 'Deezer'); const day = d.find((r) => /per day/.test(r.measure_name)); const up = d.find((r) => /deliveries/.test(r.measure_name)); const st = d.find((r) => /streams/.test(r.measure_name)); return ['Deezer says nearly ', { b: big(day.reported_value) }, ' fully AI tracks arrive each day, more than ', { b: in100(up.reported_value) }, ' of uploads on peak days. Yet they get at most ', { b: in100(st.reported_value) }, ' of streams. The uploads are flooding in; the listening is not.'] },
+      terms: ['Reported figure'],
+      matters: 'Deezer sells its AI detection as a feature, and the figures come from its own tool. It also says most streams of these tracks were fraudulent, so even the small share of listening is partly bots.',
+      method: 'From Deezer’s newsroom, 15 October 2026. Deezer gives the share of streams as 1 to 3 in 100; the card shows the upper end.',
     }))
 }
 
@@ -700,7 +723,7 @@ function postingLess() {
       method: 'Some languages fell sharply; others grew. Explore shows each one.',
     }),
     tile({
-      title: 'How much of GitHub’s public activity is bots', sub: 'One sampled hour a month, through August 2026.',
+      title: 'How much of GitHub’s public activity is bots', sub: 'One sampled hour a month, January 2015 to December 2025.',
       queries: () => ['run: gharchive -> by_month_kept'],
       explain: ['Public GitHub events in one hour a month (the 15th, noon UTC), and the share made by accounts that are bots by name.'],
       draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => ms(r.month_start)), [{ name: 'Bot share of events', values: rows.map((r) => r.bot_event_share), color: '--accent' }], { format: p0, height: 160 }),
@@ -708,7 +731,7 @@ function postingLess() {
       say: ([month, value]) => `${month}: bots made ${value.replace(/^.*: /, '')} of public GitHub events in the sampled hour.`,
       terms: ['Bot'],
       matters: 'Code is where automated accounts are welcome: tools that update, test and label are counted here as bots.',
-      method: 'Only accounts named as bots are counted; a script under a person’s name counts as a person. One hour a month swings a lot. From September 2026 the archive’s files hold far fewer events, so those months are left out; the fall earlier in 2026 may come from the same change, so read it with care.',
+      method: 'Only accounts named as bots are counted; a script under a person’s name counts as a person. One hour a month swings a lot. 2026 is left out: from January, events by bot apps fell from about a third of all events to under a tenth while total events held steady, and from September the archive’s files hold far fewer events. That looks like a change in what GitHub’s public feed carries, not bots leaving.',
     }),
     tile({
       title: 'How often people read about the theory', sub: 'Views of the English Wikipedia article "Dead Internet theory", each month.',
@@ -731,7 +754,7 @@ function europol() {
       queries: () => ['run: reported -> europol_trace'],
       explain: ['The sources of the "90% by 2026" line, oldest first.'],
       draw: ([rows], body) => body.append(h('details', { class: 'fold' }, h('summary', { text: `Show the ${rows.length} sources, oldest first` }), h('ol', { class: 'chain' }, ...rows.map((r) => h('li', {},
-        h('strong', { text: r.reporter_name }), ` (${r.published_on ? String(r.published_on).slice(0, 10) : 'date not verified'}): `,
+        h('strong', { text: r.reporter_name }), ` (${r.published_on ? dw(r.published_on) : 'date not verified'}): `,
         link(r.source_url, r.edition_name), r.source_quote ? h('blockquote', { text: r.source_quote }) : null, h('p', { class: 'muted', text: r.caveat_text }))),
         h('li', {}, 'Later the line was retold as Europol’s own estimate. Europol’s current edition of the report no longer carries the sentence.')))),
       read: ([rows]) => { const e = rows.find((r) => /Europol/.test(r.reporter_name)); return ['Europol’s report said "experts estimate" ', { b: p0(e.reported_value) }, ' by ', { b: e.period_label }, ', and credited it to a book. It was never Europol’s own number.'] },
@@ -743,11 +766,9 @@ function europol() {
 function gaps() {
   return h('section', { class: 'section prose' }, h('div', { class: 'section__head' }, h('h2', { text: 'What is missing' }), h('p', { text: 'Figures we looked for and could not read, stated rather than filled.' })),
     h('ul', {},
-      h('li', { text: 'Meta’s quarterly fake-account removals: its transparency site shows them only to a browser running scripts.' }),
-      h('li', { text: 'Deezer’s share of uploads detected as AI music: its newsroom refused connections.' }),
-      h('li', { text: 'A page that credits the 90% forecast to Europol: web search was not available to this build.' }),
-      h('li', { text: 'YouTube: no figure on fake accounts or AI video was read.' }),
-      h('li', { text: 'Barracuda, Arkose Labs, HUMAN, Fastly and Pew Research reports were not gathered.' })))
+      h('li', { text: 'A page that credits the 90% forecast to Europol: web search was not available to this build, so no example is linked.' }),
+      h('li', { text: 'YouTube: it reports channels removed, not how many fake accounts or AI videos it has.' }),
+      h('li', { text: 'Barracuda, Arkose Labs, HUMAN and Fastly bot reports were not gathered: their figures sit behind sign-up forms or pages we could not read.' })))
 }
 
 /** The three monthly cards for one project; `q(view)` builds each card's query. */
@@ -867,7 +888,7 @@ function about() {
         h('li', {}, link('https://wikimedia.org/api/rest_v1/', 'Wikimedia Analytics API'), ': page views by agent and edits by editor type, monthly, for all projects and the largest Wikipedias. CC0. Disguised (automated) bots are counted from April 2020 only.'),
         h('li', {}, link('https://pubmed.ncbi.nlm.nih.gov/', 'PubMed'), ' (US National Library of Medicine): yearly counts of abstracts using chosen words, and all abstracts.'),
         h('li', {}, link('https://api.stackexchange.com/', 'Stack Exchange API'), ': questions asked on Stack Overflow each month. CC BY-SA.'),
-        h('li', {}, link('https://www.gharchive.org/', 'GH Archive'), ': public GitHub events in one sampled hour a month, and how many came from bot accounts. From September 2026 the archive’s files changed shape, so those months are marked.'),
+        h('li', {}, link('https://www.gharchive.org/', 'GH Archive'), ': public GitHub events in one sampled hour a month, and how many came from bot accounts. From 2026 the archive’s public feed changed what it carries, so the trend stops at December 2025.'),
         h('li', {}, 'Monthly views of the English Wikipedia article "Dead Internet theory", from the same Wikimedia API.')),
       h('p', { text: 'All read on 12 December 2026 and reshaped into monthly or yearly tables for this app; the scripts that fetch and shape them are in the package’s pipeline folder. None of these publishers made or checks this app.' }),
       h('h2', { text: 'Reported by others' }),
