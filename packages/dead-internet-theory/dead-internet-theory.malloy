@@ -1,0 +1,376 @@
+// Is the internet dead? Measured open data beside what organisations report.
+// Today is 2026-12-12: Wikimedia months run to 2026-11 (whole); Stack Overflow, the article and PubMed 2026 are partial.
+
+#(doc) Wikimedia projects covered: all projects together, Wikidata, Commons and 52 language Wikipedias. One row per project.
+source: projects is community.table('dead_internet_theory__projects') extend {
+  primary_key: project
+  #(doc) Wikimedia project code as the APIs name it, such as "en.wikipedia" or "all-projects".
+  #(index)
+  dimension: project_code is project
+  #(doc) Readable project name, such as "English Wikipedia".
+  #(index)
+  dimension: name is project_name
+  #(doc) Language of a Wikipedia; null for all projects, Wikidata and Commons.
+  #(index)
+  dimension: wiki_language is language
+  #(doc) "all" for the all-projects total, "wikipedia" for a language Wikipedia, "other" for Wikidata and Commons.
+  dimension: project_kind is kind
+}
+
+#(doc) Wikimedia page views by agent and edits by editor type, monthly, from the Wikimedia Pageviews and Edits APIs (fetched 2026-12-12). One row per project, month, metric and agent. Page views start 2016-01; edits 2010-01; both end 2026-11, the last whole month. BREAK: Wikimedia added the "automated" agent class in 2020-04; before it, automated traffic it could detect was counted as "user", so user and bot shares before and after 2020-04 are not comparable.
+source: wikimedia is community.table('dead_internet_theory__wikimedia') extend {
+  join_one: projects on project = projects.project
+
+  #(doc) Wikimedia project code, such as "en.wikipedia"; joins `projects`.
+  dimension: project_code is project
+  #(doc) First day of the month counted (UTC).
+  dimension: month_start is `month`
+  #(doc) Calendar year of the month.
+  dimension: cal_year is year(`month`)
+  #(doc) "views" (page views, Pageviews API) or "edits" (edits, Edits API).
+  dimension: metric_name is metric
+  #(doc) Agent as Wikimedia labels it. Views: "user" (people), "spider" (self-identified crawlers), "automated" (bots Wikimedia detects that do not say so; exists from 2020-04). Edits: "user" (registered people), "anonymous" (logged-out people), "group-bot" (accounts in the bot group), "name-bot" (accounts named like bots).
+  dimension: agent_type is agent
+  #(doc) People or bots: views by "user" and edits by "user" or "anonymous" are people; spider, automated, group-bot and name-bot are bots.
+  dimension: people_or_bots is pick 'People' when agent = 'user' or agent = 'anonymous' else 'Bots'
+  #(doc) True from 2020-04, when Wikimedia began labelling undeclared bots "automated". Shares on either side of it are not comparable.
+  dimension: after_automated_break is `month` >= @2020-04-01
+  #(doc) Period of the month: "before generative AI" up to 2022-11, "after ChatGPT" from 2022-12 (ChatGPT launched 2022-11-30). This model's choice of split.
+  dimension: genai_period is pick 'before generative AI' when `month` < @2022-12-01 else 'after ChatGPT'
+
+  #(doc) Page views, all agents (Pageviews API).
+  measure: views is value.sum() { where: metric = 'views' }
+  #(doc) Page views by people (agent "user").
+  measure: user_views is value.sum() { where: metric = 'views' and agent = 'user' }
+  #(doc) Page views by self-identified crawlers (agent "spider").
+  measure: spider_views is value.sum() { where: metric = 'views' and agent = 'spider' }
+  #(doc) Page views by undeclared bots Wikimedia detected (agent "automated"); zero before 2020-04 because the class did not exist.
+  measure: automated_views is value.sum() { where: metric = 'views' and agent = 'automated' }
+  #(doc) Share of page views by spider or automated agents: (spider + automated) / all views, in percent. Before 2020-04 undetected bots sit in "user", so it understates bots then.
+  measure: bot_view_share is 100.0 * (spider_views + automated_views) / nullif(views, 0)
+  #(doc) Share of page views by self-identified crawlers: spider / all views, in percent.
+  measure: spider_view_share is 100.0 * spider_views / nullif(views, 0)
+  #(doc) Share of page views by undeclared bots: automated / all views, in percent. Only meaningful from 2020-04.
+  measure: automated_view_share is 100.0 * automated_views / nullif(views, 0)
+  #(doc) Edits, all editor types (Edits API, all page types).
+  measure: edits is value.sum() { where: metric = 'edits' }
+  #(doc) Edits by registered people (editor type "user").
+  measure: registered_edits is value.sum() { where: metric = 'edits' and agent = 'user' }
+  #(doc) Edits by logged-out people (editor type "anonymous").
+  measure: anonymous_edits is value.sum() { where: metric = 'edits' and agent = 'anonymous' }
+  #(doc) Edits by people: registered plus anonymous.
+  measure: human_edits is registered_edits + anonymous_edits
+  #(doc) Edits by bots: editor types "group-bot" and "name-bot".
+  measure: bot_edits is value.sum() { where: metric = 'edits' and (agent = 'group-bot' or agent = 'name-bot') }
+  #(doc) Share of edits made by bots: bot edits / all edits, in percent.
+  measure: bot_edit_share is 100.0 * bot_edits / nullif(edits, 0)
+
+  #(doc) Headline numbers for all Wikimedia projects in the last whole month, 2026-11, and the same month of 2019 and 2022.
+  view: kpis is {
+    where: project = 'all-projects', `month` = @2019-11-01 or `month` = @2022-11-01 or `month` = @2026-11-01
+    group_by: month_start
+    aggregate: views, user_views, spider_views, automated_views, bot_view_share, automated_view_share, edits, human_edits, bot_edits, bot_edit_share
+    order_by: month_start
+  }
+  #(doc) Page views by agent per month, for every project; filter on project_code. The automated agent starts 2020-04.
+  # line_chart
+  view: views_by_agent is {
+    where: metric = 'views'
+    group_by: month_start, agent_type
+    aggregate: views
+    order_by: month_start
+  }
+  #(doc) Monthly bot share of page views and of edits, per month; filter on project_code.
+  view: bot_shares_by_month is {
+    group_by: month_start, after_automated_break
+    aggregate: views, bot_view_share, spider_view_share, automated_view_share, edits, human_edits, bot_edits, bot_edit_share
+    order_by: month_start
+  }
+  #(doc) Edits by editor type per month; filter on project_code.
+  view: edits_by_type is {
+    where: metric = 'edits'
+    group_by: month_start, agent_type
+    aggregate: edits
+    order_by: month_start
+  }
+  #(doc) Each project in 2026 (January to November) against the same months of 2019: human edits, bot share of edits, bot share of views.
+  view: projects_2019_vs_2026 is {
+    where: projects.project_kind != 'all', month_of_year_ok, cal_year = 2019 or cal_year = 2026
+    group_by: project_code, projects.name, projects.wiki_language
+    aggregate:
+      human_edits_2019 is human_edits { where: cal_year = 2019 }
+      human_edits_2026 is human_edits { where: cal_year = 2026 }
+      human_edit_change_pct is 100.0 * (human_edits { where: cal_year = 2026 } - human_edits { where: cal_year = 2019 }) / nullif(human_edits { where: cal_year = 2019 }, 0)
+      bot_edit_share_2026 is bot_edit_share { where: cal_year = 2026 }
+      bot_view_share_2026 is bot_view_share { where: cal_year = 2026 }
+    order_by: human_edit_change_pct
+  }
+  #(doc) True for January to November, so a 2026 year (whose December is not over) is compared with the same eleven months of earlier years.
+  dimension: month_of_year_ok is month(`month`) <= 11
+  #(doc) All Wikimedia projects by year, January to November only, so 2026 (December not over) compares with the same eleven months of earlier years. The automated agent starts 2020-04, so years before 2020 count spiders only as bots.
+  view: by_year is {
+    where: project = 'all-projects', month_of_year_ok
+    group_by: cal_year
+    aggregate: views, user_views, bot_view_share, spider_view_share, automated_view_share, human_edits, bot_edits, bot_edit_share
+    order_by: cal_year
+  }
+  #(doc) The headline in one row: bot share of all Wikimedia page views and views by people, January to November of 2019 and of 2026, and edits by people in the same months.
+  view: headline is {
+    where: project = 'all-projects', month_of_year_ok, cal_year = 2019 or cal_year = 2026
+    aggregate:
+      bot_share_2019 is bot_view_share { where: cal_year = 2019 }
+      bot_share_2026 is bot_view_share { where: cal_year = 2026 }
+      user_views_2019 is user_views { where: cal_year = 2019 }
+      user_views_2026 is user_views { where: cal_year = 2026 }
+      user_view_change_pct is 100.0 * (user_views { where: cal_year = 2026 } - user_views { where: cal_year = 2019 }) / nullif(user_views { where: cal_year = 2019 }, 0)
+      human_edits_2019 is human_edits { where: cal_year = 2019 }
+      human_edits_2026 is human_edits { where: cal_year = 2026 }
+      human_edit_change_pct is 100.0 * (human_edits { where: cal_year = 2026 } - human_edits { where: cal_year = 2019 }) / nullif(human_edits { where: cal_year = 2019 }, 0)
+      last_month is max(`month`)
+  }
+  #(doc) Rows a reader would check: project, month, metric, agent and value, newest first.
+  view: records is {
+    select: project_code, month_start, metric_name, agent_type, value
+    order_by: month_start desc
+    limit: 500
+  }
+}
+
+#(doc) PubMed record counts per publication year for words that mark AI-written text ("delve", "delves", "delving"), control words, and all records, from NCBI E-utilities esearch (rettype=count, fetched 2026-12-12). One row per year and search term; 2000 to 2026. 2026 is partial: the year is not over and indexing lags.
+source: pubmed is community.table('dead_internet_theory__pubmed') extend {
+  #(doc) Publication year ([dp]).
+  dimension: pub_year is `year`
+  #(doc) Search term key: delve, delves, delving, delve_any (any of the three), intricate, showcasing, control_examine, control_investigate, all_with_abstract (records with an abstract), all_records.
+  dimension: term_key is term
+  #(doc) Exact PubMed query sent; [tiab] searches title and abstract.
+  dimension: pubmed_query is query
+  #(doc) True for 2026, a year not yet over and still being indexed.
+  dimension: is_partial_year is `year` = 2026
+
+  #(doc) PubMed records matching the term.
+  measure: matching_records is records.sum()
+  #(doc) Records using "delve", "delves" or "delving" in title or abstract (term delve_any).
+  measure: delve_records is records.sum() { where: term = 'delve_any' }
+  #(doc) Records using the control word "examine" in title or abstract.
+  measure: examine_records is records.sum() { where: term = 'control_examine' }
+  #(doc) Records using the control word "investigate" in title or abstract.
+  measure: investigate_records is records.sum() { where: term = 'control_investigate' }
+  #(doc) Records with an abstract (query "hasabstract"), the denominator for the rates.
+  measure: abstract_records is records.sum() { where: term = 'all_with_abstract' }
+  #(doc) Records using a "delve" word per 10,000 records with an abstract, same year.
+  measure: delve_per_10k is 10000.0 * delve_records / nullif(abstract_records, 0)
+  #(doc) Records using "examine" per 10,000 records with an abstract, same year: the control.
+  measure: examine_per_10k is 10000.0 * examine_records / nullif(abstract_records, 0)
+  #(doc) Records using "intricate" per 10,000 records with an abstract.
+  measure: intricate_per_10k is 10000.0 * records.sum() { where: term = 'intricate' } / nullif(abstract_records, 0)
+  #(doc) Records using "showcasing" per 10,000 records with an abstract.
+  measure: showcasing_per_10k is 10000.0 * records.sum() { where: term = 'showcasing' } / nullif(abstract_records, 0)
+
+  #(doc) Per year: "delve" words and controls per 10,000 abstracts.
+  # line_chart
+  view: rates_by_year is {
+    group_by: pub_year, is_partial_year
+    aggregate: delve_records, abstract_records, delve_per_10k, examine_per_10k, intricate_per_10k, showcasing_per_10k
+    order_by: pub_year
+  }
+  #(doc) 2019, 2022, 2024 and 2025 side by side for the headline.
+  view: kpis is {
+    where: `year` = 2019 or `year` = 2022 or `year` = 2024 or `year` = 2025
+    group_by: pub_year
+    aggregate: delve_records, abstract_records, delve_per_10k, examine_per_10k
+    order_by: pub_year
+  }
+  #(doc) Rows a reader would check, newest first.
+  view: records_list is {
+    select: pub_year, term_key, pubmed_query, records
+    order_by: pub_year desc
+  }
+}
+
+#(doc) Stack Overflow questions asked per month, from the Stack Exchange API (filter=total, fetched 2026-12-12). 2008-08 to 2026-12; 2026-12 is partial.
+source: stackoverflow is community.table('dead_internet_theory__stackoverflow') extend {
+  primary_key: `month`
+  #(doc) First day of the month.
+  dimension: month_start is `month`
+  #(doc) Calendar year.
+  dimension: cal_year is year(`month`)
+  #(doc) True for the month still under way (2026-12).
+  dimension: partial_month is is_partial
+  #(doc) Questions asked on Stack Overflow.
+  measure: question_count is questions.sum()
+  #(doc) Questions per month, newest last.
+  # line_chart
+  view: by_month is { group_by: month_start, partial_month aggregate: question_count order_by: month_start }
+  #(doc) Questions per year, January to November, so 2026 compares with whole earlier years' same months.
+  view: by_year_jan_nov is { where: month(`month`) <= 11 group_by: cal_year aggregate: question_count order_by: cal_year }
+}
+
+#(doc) GitHub public events by bot accounts, from GH Archive (gharchive.org), one sampled hour a month: the 15th at 12:00 UTC, 2015-01 to 2026-11 (fetched 2026-12-12). A sample, not totals. ANOMALY: from 2026-09 the sampled hours hold far fewer events (3,192 in 2026-10 against about 155,000 a year earlier), a change in the archive rather than in GitHub; those months are flagged.
+source: gharchive is community.table('dead_internet_theory__gharchive') extend {
+  primary_key: `month`
+  #(doc) First day of the sampled month.
+  dimension: month_start is `month`
+  #(doc) The hour sampled, YYYY-MM-15-12 (UTC).
+  dimension: hour_sampled is sample_hour
+  #(doc) True from 2026-09, when the archive's sampled hours collapse; leave these months out of trends.
+  dimension: archive_changed is `month` >= @2026-09-01
+  #(doc) Public events in the sampled hour.
+  measure: event_count is events.sum()
+  #(doc) Events by GitHub App bots (logins ending "[bot]").
+  measure: app_bot_event_count is app_bot_events.sum()
+  #(doc) Events by accounts named like bots (login ending "bot" or "-bot", not "[bot]").
+  measure: named_bot_event_count is named_bot_events.sum()
+  #(doc) Share of events by app or named bots: (app bot + named bot events) / all events, in percent.
+  measure: bot_event_share is 100.0 * (app_bot_events.sum() + named_bot_events.sum()) / nullif(events.sum(), 0)
+  #(doc) Distinct actors in the sampled hour.
+  measure: actor_count is actors.sum()
+  #(doc) Distinct GitHub App bot actors in the sampled hour.
+  measure: app_bot_actor_count is app_bot_actors.sum()
+  #(doc) Bot share of events per sampled month, with the archive-change flag.
+  # line_chart
+  view: by_month is {
+    group_by: month_start, archive_changed
+    aggregate: event_count, app_bot_event_count, named_bot_event_count, bot_event_share
+    order_by: month_start
+  }
+  #(doc) Bot share of events per sampled month, before the archive changed in 2026-09.
+  # line_chart
+  view: by_month_kept is {
+    where: not archive_changed
+    group_by: month_start
+    aggregate: event_count, bot_event_share
+    order_by: month_start
+  }
+}
+
+#(doc) Monthly views of the English Wikipedia article "Dead Internet theory" (both title spellings summed, user agent), from the Wikimedia per-article Pageviews API, 2023-03 (article created) to 2026-12 (partial).
+source: article_views is community.table('dead_internet_theory__article_views') extend {
+  primary_key: `month`
+  #(doc) First day of the month.
+  dimension: month_start is `month`
+  #(doc) True for the month still under way (2026-12).
+  dimension: partial_month is is_partial
+  #(doc) Views by people of the "Dead Internet theory" article.
+  measure: article_view_count is views.sum()
+  #(doc) Views per month.
+  # line_chart
+  view: by_month is { group_by: month_start, partial_month aggregate: article_view_count order_by: month_start }
+}
+
+#(doc) One row per month joining the measured series: Wikimedia (all projects), Stack Overflow, GH Archive and the article. A month a series lacks is null there, never zero. Wikimedia ends 2026-11; Stack Overflow and the article run into 2026-12 (partial).
+source: monthly is wikimedia -> {
+  where: project = 'all-projects'
+  group_by: month_start
+  aggregate: views, user_views, spider_views, automated_views, edits, human_edits, bot_edits
+} extend {
+  primary_key: month_start
+  join_one: stackoverflow on month_start = stackoverflow.month_start
+  join_one: gharchive on month_start = gharchive.month_start
+  join_one: article_views on month_start = article_views.month_start
+
+  #(doc) Calendar year of the month.
+  dimension: cal_year is year(month_start)
+  #(doc) Share of all-project page views by spider or automated agents, in percent; see the 2020-04 break on `wikimedia`.
+  measure: bot_view_share is 100.0 * (spider_views.sum() + automated_views.sum()) / nullif(views.sum(), 0)
+  #(doc) Share of all-project edits by bots, in percent.
+  measure: bot_edit_share is 100.0 * bot_edits.sum() / nullif(edits.sum(), 0)
+  #(doc) Edits by people, all projects.
+  measure: human_edit_count is human_edits.sum()
+
+  #(doc) "Are people posting less?": Wikimedia human edits beside Stack Overflow questions, per month.
+  view: posting_by_month is {
+    group_by: month_start
+    aggregate: human_edit_count, bot_edit_share, stackoverflow.question_count
+    order_by: month_start
+  }
+  #(doc) Bot shares from Wikimedia and GH Archive per month (GH Archive months from 2026-09 flagged).
+  view: bots_by_month is {
+    group_by: month_start, gharchive.archive_changed
+    aggregate: bot_view_share, bot_edit_share, gharchive.bot_event_share
+    order_by: month_start
+  }
+}
+
+#(doc) Figures organisations published about bots, AI content and fake accounts, gathered from each original source (pipeline/reported.csv). One row per figure. These are what each reporter says, kept apart from measured data and never joined to it. metric_kind "enforcement" counts what a platform caught or removed, never how many fakes exist. Rows record the edition, because vendors restate earlier years.
+source: reported is community.table('dead_internet_theory__reported') extend {
+  #(doc) Domain: web_traffic, ai_crawlers, fake_accounts, ai_music, ai_text, claim_trace (the "Europol 90%" chain).
+  dimension: domain_key is domain
+  #(doc) Organisation that published the figure.
+  #(index)
+  dimension: reporter_name is reporter
+  #(doc) What the reporter sells or is, so a reader can weigh its interest.
+  dimension: what_reporter_sells is reporter_sells
+  #(doc) What the figure measures, in the reporter's terms.
+  dimension: measure_name is measure
+  #(doc) share (a percentage of something), count, enforcement (what was caught or removed), ratio, or forecast.
+  dimension: figure_kind is metric_kind
+  #(doc) Period the figure covers, as the reporter states it (a year, a half, a quarter, a month or a range).
+  dimension: period_label is period
+  #(doc) First day of the period.
+  dimension: period_first_day is period_start
+  #(doc) Unit of the value: percent, accounts, tracks, sites, crawls per referral.
+  dimension: value_unit is unit
+  #(doc) Report or edition the figure was read in; Imperva restated earlier years, so the edition matters.
+  dimension: edition_name is edition
+  #(doc) When the edition was published, as stated (approximate where the caveat says so).
+  dimension: published_on is published
+  #(doc) The page or file actually read.
+  dimension: source_url is url
+  #(doc) Date the page was read.
+  dimension: accessed_on is accessed
+  #(doc) Short quote from the source.
+  dimension: source_quote is quote
+  #(doc) What to watch for: scope, restatement, approximation, or what was not verified.
+  dimension: caveat_text is caveat
+  #(doc) The figure as reported. Each row is one figure, so read it per row (group by the row's fields); summing figures across reporters or periods means nothing.
+  measure: reported_value is value.max()
+  #(doc) Number of figures.
+  measure: figure_count is count()
+
+  #(doc) Bot share of web traffic as each vendor reports it, side by side with who counts and what they sell.
+  view: vendor_bot_shares is {
+    where: domain = 'web_traffic'
+    group_by: period_label, reporter_name, what_reporter_sells, measure_name, edition_name, source_url, caveat_text
+    aggregate: reported_value
+    order_by: period_label desc
+  }
+  #(doc) AI crawler figures from network operators.
+  view: crawler_figures is {
+    where: domain = 'ai_crawlers'
+    group_by: period_label, reporter_name, measure_name, value_unit, source_url, caveat_text
+    aggregate: reported_value
+    order_by: reporter_name, measure_name, period_label
+  }
+  #(doc) Fake-account enforcement counts per platform and period (what was caught, not prevalence), and Meta's false-account share estimates.
+  view: fake_accounts_by_period is {
+    where: domain = 'fake_accounts'
+    group_by: reporter_name, measure_name, figure_kind, period_label, period_first_day, value_unit
+    aggregate: reported_value
+    order_by: reporter_name, measure_name, period_first_day
+  }
+  #(doc) Meta's estimate of false accounts as a share of Facebook's monthly users, each filing with its date; the newest is the last Meta published.
+  view: meta_false_share is {
+    where: domain = 'fake_accounts' and reporter = 'Meta'
+    group_by: period_label, edition_name, published_on, source_url
+    aggregate: reported_value
+    order_by: published_on desc
+  }
+  #(doc) Figures about AI music and AI-written text, with their caveats.
+  view: content_figures is {
+    where: domain = 'ai_music' or domain = 'ai_text'
+    group_by: domain_key, reporter_name, measure_name, period_label, value_unit, source_url, source_quote, caveat_text
+    aggregate: reported_value
+  }
+  #(doc) The "Europol 90% by 2026" chain, origin first.
+  view: europol_trace is {
+    where: domain = 'claim_trace'
+    group_by: reporter_name, measure_name, period_label, edition_name, published_on, source_url, source_quote, caveat_text
+    aggregate: reported_value
+    order_by: published_on
+  }
+  #(doc) Every figure, newest period first, with its source.
+  view: records is {
+    select: domain_key, reporter_name, measure_name, figure_kind, period_label, period_first_day, value, value_unit, edition_name, published_on, source_url, accessed_on, caveat_text
+    order_by: period_first_day desc
+  }
+}
