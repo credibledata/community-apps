@@ -173,7 +173,7 @@ select, .btn { font: 500 var(--fs-sm)/1.2 var(--font-ui); padding: 7px 12px; bor
 .card__finding { font: 400 var(--fs-md)/1.45 var(--font-serif); color: var(--text-strong); margin: 0; max-width: 62ch; }
 .card__method { font: italic 400 var(--fs-sm)/1.45 var(--font-serif); color: var(--text-muted); margin: 0; max-width: 62ch; }
 .card__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-xs); color: var(--text-muted); margin-top: auto; padding-top: var(--sp-1); }
-/* Charts sit in a box of their own; the card's reading line, info mark and back are cards.css. */
+/* Charts sit in a box of their own; the card's explanation, info mark and back are cards.css. */
 .chart { position: relative; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); font-size: var(--fs-sm); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }

@@ -41,7 +41,7 @@ export function cards(context) {
 /**
  * tile({ title, sub, cls, queries: () => [q...], explain: [what each query counts, in plain words],
  *        draw: (results, body) => void or a promise, finding: (results) => sentence or prose() parts,
- *        read: (results) => one real mark read aloud, a sentence or prose() parts ("Read it like this"),
+ *        read: (results) => the explanation under the chart: one real mark read in plain words, a sentence or prose() parts,
  *        say: (lines, d, results) => a mark's tooltip as one sentence, terms: [a word in S.TERMS, or [word, what it means]],
  *        matters: why a reader should care, a sentence or (results) => sentence,
  *        method: what the card cannot tell the reader and why, source, note,
@@ -57,7 +57,7 @@ function tile(spec) {
   const body = h('div', { class: 'card__body' }, h('div', { class: 'state state--loading', text: 'Loading' }))
   // What a hover says: the card's sentence for the mark, where it gives one (the chart module's tooltip asks here).
   body.__say = (lines, d) => current.say?.(lines, d, results)
-  // "Read it like this": one real mark read aloud, under the chart, so the chart teaches its own reading.
+  // The explanation under the chart: one real mark read in plain words, so the chart teaches its own reading.
   const readEl = h('p', { class: 'card__read' })
   const found = h('p', { class: 'card__finding' })
   const methodEl = h('p', { class: 'card__method', text: spec.method || '' })
@@ -69,7 +69,7 @@ function tile(spec) {
   const back = h('div', { class: 'card__back', id: backId, role: 'region', 'aria-label': `“${title}”, explained`, hidden: true })
   const info = h('button', { type: 'button', class: 'card__info', 'aria-expanded': 'false', 'aria-controls': backId, 'aria-label': `Explain “${title}”`, title: 'Explain this' }, infoIcon())
   let status = 'loading' // 'loading', 'ok', or the error's message: what the back says about the rows
-  const reading = () => [...readEl.childNodes].slice(1).map((n) => n.textContent).join('').trim()
+  const reading = () => readEl.textContent.trim()
   const fill = () => back.replaceChildren(...howMade(current, results, found.textContent, title, status, reading()))
   // The back opens as a circle growing out of the info mark and closes back into it; the card keeps its height.
   let turning = null
@@ -164,7 +164,7 @@ function tile(spec) {
         // The reading is written from the same rows: a scope that leaves no mark to read leaves the line out.
         try {
           const parts = s.read ? prose(s.read(results)) : []
-          readEl.replaceChildren(...(parts.length ? [h('span', { class: 'card__read-label', text: 'Read it like this' }), ' ', ...parts] : []))
+          readEl.replaceChildren(...parts)
         } catch (err) {
           readEl.replaceChildren()
           console.error(`[${title}] read`, err)

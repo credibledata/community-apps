@@ -57,7 +57,7 @@ def lint(package: Path, templates: Path) -> tuple[list[str], list[str]]:
             problems.append(f"public/{name} is not the templates' {name}: copy it again, and never edit it in an app")
     index = (public / "index.html").read_text(errors="replace") if (public / "index.html").is_file() else ""
     if "cards.css" not in index:
-        problems.append("public/index.html does not link cards.css, so the card's reading line and its back are unstyled")
+        problems.append("public/index.html does not link cards.css, so the card's explanation and its back are unstyled")
     app = (public / "app.js").read_text(errors="replace")
     if "from './card.js'" not in app and 'from "./card.js"' not in app:
         problems.append("public/app.js does not import its cards from ./card.js")
