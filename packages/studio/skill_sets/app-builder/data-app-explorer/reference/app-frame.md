@@ -23,7 +23,7 @@ cp "$T"/card.js "$T"/cards.css public/
 chmod -R u+w public
 ```
 
-The card is two shared files, `card.js` and `cards.css`: every card, its reading line, its info mark and the back it
+The card is two shared files, `card.js` and `cards.css`: every card, the explanation under its chart, its info mark and the back it
 turns over to. Then the chart module, `themes.css` and d3 as `reference/charts.md` says, and `fonts.css` as
 `reference/fonts.md` says. All of those are shared, not the app's own: never edit them in an app, and copy them
 again whenever the templates change, as a revisit does. The pull request's check fails an app whose shared file is
@@ -38,8 +38,7 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
 - **Compare**: `picked`, `inCompare()`, `toggleCompare()`, `goCompare()`. The header's Compare link carries the
   picks and counts them, "Compare · 2", so the + on a ranked list shows where it went.
 - **`tile()`**, from `card.js` (the line `const { tile, shareView, askCredible, inCredible } = cards({ … })` hands
-  it the app's `query`, `linkTo`, state and paint counter; never write a `tile()` in `app.js`): a card that loads as it nears the screen, with loading, empty and error states, a "Read it like
-  this" line under its chart (`read`), a finding, a method note and an info mark (ⓘ) in its corner that turns it over
+  it the app's `query`, `linkTo`, state and paint counter; never write a `tile()` in `app.js`): a card that loads as it nears the screen, with loading, empty and error states, a plain explanation under its chart (`read`), a finding, a method note and an info mark (ⓘ) in its corner that turns it over
   to the card explained for its reader: how to read it, what its words mean (`terms`, by name from `TERMS` in
   `scope.js`), why it matters (`matters`), what it cannot tell them (`method`), where the numbers come from (`SOURCES`
   in `scope.js`); then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside
@@ -57,7 +56,7 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
   headline, the lines under it, its answer, its lead chart's card and its headline numbers (`cls: 'numbers'`) is a
   value its own view returns, and whether the headline, the lead chart and the find box fit on the first screen.
   Each first-screen sentence names its view in `data-query`, which the check reads; a headline number outside the
-  lead card, those sentences and the `numbers` card fails it, and so does a lead chart with no reading line. Run it in the box at the shot's size: inside Credible the frame is as tall as the app, so nothing is
+  lead card, those sentences and the `numbers` card fails it, and so does a lead chart with no explanation. Run it in the box at the shot's size: inside Credible the frame is as tall as the app, so nothing is
   below its first screen.
 - **`wireSearch(input, list)`**: the header's search box, and the Overview's find box, which `overview()` wires
   the same way.

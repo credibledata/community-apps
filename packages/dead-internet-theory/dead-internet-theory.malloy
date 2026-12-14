@@ -1,5 +1,5 @@
 // Is the internet dead? Measured open data beside what organisations report.
-// Today is 2026-12-12: Wikimedia months run to 2026-11 (whole); Stack Overflow, the article and PubMed 2026 are partial.
+// Wikimedia, Stack Overflow and the article views are refreshed monthly (see README, Refresh); the rest is loaded once.
 
 #(doc) Wikimedia projects covered: all projects together, Wikidata, Commons and 52 language Wikipedias. One row per project.
 source: projects is community.table('dead_internet_theory__projects') extend {
@@ -17,8 +17,26 @@ source: projects is community.table('dead_internet_theory__projects') extend {
   dimension: project_kind is kind
 }
 
-#(doc) Wikimedia page views by agent and edits by editor type, monthly, from the Wikimedia Pageviews and Edits APIs (fetched 2026-12-12). One row per project, month, metric and agent. Page views start 2016-01; edits 2010-01; both end 2026-11, the last whole month. BREAK: Wikimedia added the "automated" agent class in 2020-04; before it, automated traffic it could detect was counted as "user", so user and bot shares before and after 2020-04 are not comparable.
-source: wikimedia is community.table('dead_internet_theory__wikimedia') extend {
+// The newest finished refresh run. A refresh adds its row to live.refresh_runs last, so a run that stopped halfway is
+// never read.
+source: newest_run is community.table('live.refresh_runs') -> {
+  where: package = 'dead-internet-theory'
+  aggregate: built_at is max(built_at)
+}
+
+source: wikimedia_run is community.table('live.dead_internet_theory__wikimedia') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * }
+
+// The newest whole month in the run: every "latest year" comparison is read from it, never typed.
+source: newest_month is wikimedia_run -> {
+  where: project = 'all-projects' and metric = 'views'
+  aggregate: last_month is max(`month`)
+}
+
+#(doc) Wikimedia page views by agent and edits by editor type, monthly, from the Wikimedia Pageviews and Edits APIs, refreshed monthly (the newest finished run of live.dead_internet_theory__wikimedia). One row per project, month, metric and agent. Page views start 2016-01; edits 2010-01; both end at the last whole month (`latest.last_month`). Comparisons of years use the same months, January to the latest month's month. BREAK: Wikimedia added the "automated" agent class in 2020-04; before it, automated traffic it could detect was counted as "user", so user and bot shares before and after 2020-04 are not comparable.
+source: wikimedia is wikimedia_run extend {
+  join_cross: latest is newest_month
   join_one: projects on project = projects.project
 
   #(doc) Wikimedia project code, such as "en.wikipedia"; joins `projects`.
@@ -65,13 +83,13 @@ source: wikimedia is community.table('dead_internet_theory__wikimedia') extend {
   #(doc) Share of edits made by bots: bot edits / all edits, in percent.
   measure: bot_edit_share is 100.0 * bot_edits / nullif(edits, 0)
 
-  #(doc) Headline numbers for all Wikimedia projects in the last whole month, 2026-11, and the same month of 2019 and 2022.
-  view: kpis is {
-    where: project = 'all-projects', `month` = @2019-11-01 or `month` = @2022-11-01 or `month` = @2026-11-01
-    group_by: month_start
-    aggregate: views, user_views, spider_views, automated_views, bot_view_share, automated_view_share, edits, human_edits, bot_edits, bot_edit_share
-    order_by: month_start
-  }
+  #(doc) Calendar year of the newest whole month in the data.
+  dimension: latest_year is year(latest.last_month)
+  #(doc) True for the months of a year from January to the newest whole month's month, so the newest year (which may not be over) is compared with the same months of earlier years.
+  dimension: month_of_year_ok is month(`month`) <= month(latest.last_month)
+  #(doc) True for months in the newest year of the data.
+  dimension: is_latest_year is year(`month`) = year(latest.last_month)
+
   #(doc) Page views by agent per month, for every project; filter on project_code. The automated agent starts 2020-04.
   # line_chart
   view: views_by_agent is {
@@ -93,40 +111,52 @@ source: wikimedia is community.table('dead_internet_theory__wikimedia') extend {
     aggregate: edits
     order_by: month_start
   }
-  #(doc) Each project in 2026 (January to November) against the same months of 2019: human edits, bot share of edits, bot share of views.
-  view: projects_2019_vs_2026 is {
-    where: projects.project_kind != 'all', month_of_year_ok, cal_year = 2019 or cal_year = 2026
+  #(doc) Each project in the newest year (January to the newest whole month) against the same months of 2019: edits by people, bot share of edits, bot share of views. Edit counts do not depend on the 2020 change in how bots are counted, so 2019 is a fair base for edits.
+  view: projects_vs_2019 is {
+    where: projects.project_kind != 'all', month_of_year_ok, cal_year = 2019 or is_latest_year
     group_by: project_code, projects.name, projects.wiki_language
     aggregate:
+      latest_year is max(year(`month`))
+      last_month is max(latest.last_month)
       human_edits_2019 is human_edits { where: cal_year = 2019 }
-      human_edits_2026 is human_edits { where: cal_year = 2026 }
-      human_edit_change_pct is 100.0 * (human_edits { where: cal_year = 2026 } - human_edits { where: cal_year = 2019 }) / nullif(human_edits { where: cal_year = 2019 }, 0)
-      bot_edit_share_2026 is bot_edit_share { where: cal_year = 2026 }
-      bot_view_share_2026 is bot_view_share { where: cal_year = 2026 }
+      human_edits_latest is human_edits { where: is_latest_year }
+      human_edit_change_pct is 100.0 * (human_edits { where: is_latest_year } - human_edits { where: cal_year = 2019 }) / nullif(human_edits { where: cal_year = 2019 }, 0)
+      bot_edit_share_latest is bot_edit_share { where: is_latest_year }
+      bot_view_share_latest is bot_view_share { where: is_latest_year }
     order_by: human_edit_change_pct
   }
-  #(doc) True for January to November, so a 2026 year (whose December is not over) is compared with the same eleven months of earlier years.
-  dimension: month_of_year_ok is month(`month`) <= 11
-  #(doc) All Wikimedia projects by year, January to November only, so 2026 (December not over) compares with the same eleven months of earlier years. The automated agent starts 2020-04, so years before 2020 count spiders only as bots.
+  #(doc) All Wikimedia projects by year, January to the newest whole month's month only, so the newest year compares with the same months of earlier years. The automated agent starts 2020-04, so years before 2020 count spiders only as bots.
   view: by_year is {
     where: project = 'all-projects', month_of_year_ok
     group_by: cal_year
     aggregate: views, user_views, bot_view_share, spider_view_share, automated_view_share, human_edits, bot_edits, bot_edit_share
     order_by: cal_year
   }
-  #(doc) The headline in one row: bot share of all Wikimedia page views and views by people, January to November of 2019 and of 2026, and edits by people in the same months.
+  #(doc) The headline in one row: bot share of page views across all Wikimedia projects (Wikipedia and its sister sites), views by people, and edits by people, January to the newest whole month, in 2021 and in the newest year. 2021 is the first whole year after Wikimedia began counting disguised bots ("automated", 2020-04), so both years count bots the same way.
   view: headline is {
-    where: project = 'all-projects', month_of_year_ok, cal_year = 2019 or cal_year = 2026
+    where: project = 'all-projects', month_of_year_ok, cal_year = 2021 or is_latest_year
     aggregate:
-      bot_share_2019 is bot_view_share { where: cal_year = 2019 }
-      bot_share_2026 is bot_view_share { where: cal_year = 2026 }
-      user_views_2019 is user_views { where: cal_year = 2019 }
-      user_views_2026 is user_views { where: cal_year = 2026 }
-      user_view_change_pct is 100.0 * (user_views { where: cal_year = 2026 } - user_views { where: cal_year = 2019 }) / nullif(user_views { where: cal_year = 2019 }, 0)
-      human_edits_2019 is human_edits { where: cal_year = 2019 }
-      human_edits_2026 is human_edits { where: cal_year = 2026 }
-      human_edit_change_pct is 100.0 * (human_edits { where: cal_year = 2026 } - human_edits { where: cal_year = 2019 }) / nullif(human_edits { where: cal_year = 2019 }, 0)
+      latest_year is max(year(`month`))
+      bot_share_2021 is bot_view_share { where: cal_year = 2021 }
+      bot_share_latest is bot_view_share { where: is_latest_year }
+      user_views_2021 is user_views { where: cal_year = 2021 }
+      user_views_latest is user_views { where: is_latest_year }
+      user_view_change_pct is 100.0 * (user_views { where: is_latest_year } - user_views { where: cal_year = 2021 }) / nullif(user_views { where: cal_year = 2021 }, 0)
+      human_edits_2021 is human_edits { where: cal_year = 2021 }
+      human_edits_latest is human_edits { where: is_latest_year }
+      human_edit_change_pct is 100.0 * (human_edits { where: is_latest_year } - human_edits { where: cal_year = 2021 }) / nullif(human_edits { where: cal_year = 2021 }, 0)
       last_month is max(`month`)
+  }
+  #(doc) Edits by people per year (January to the newest whole month's month) for all projects, Wikidata, Commons and the 52 language Wikipedias together. Shows where the 2019 jump in all-project edits by people came from.
+  view: human_edits_by_part is {
+    where: month_of_year_ok, project = 'all-projects' or projects.project_kind = 'wikipedia' or projects.project_kind = 'other'
+    group_by: cal_year
+    aggregate:
+      all_projects is human_edits { where: project = 'all-projects' }
+      wikidata is human_edits { where: project = 'wikidata' }
+      commons is human_edits { where: project = 'commons.wikimedia' }
+      wikipedias_52 is human_edits { where: projects.project_kind = 'wikipedia' }
+    order_by: cal_year
   }
   #(doc) Rows a reader would check: project, month, metric, agent and value, newest first.
   view: records is {
@@ -187,22 +217,25 @@ source: pubmed is community.table('dead_internet_theory__pubmed') extend {
   }
 }
 
-#(doc) Stack Overflow questions asked per month, from the Stack Exchange API (filter=total, fetched 2026-12-12). 2008-08 to 2026-12; 2026-12 is partial.
-source: stackoverflow is community.table('dead_internet_theory__stackoverflow') extend {
+#(doc) Stack Overflow questions asked per month, from the Stack Exchange API (filter=total), refreshed monthly (the newest finished run). From 2008-08; the month the run was made in is partial (`partial_month`).
+source: stackoverflow is community.table('live.dead_internet_theory__stackoverflow') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
+  join_cross: latest is newest_month
   primary_key: `month`
   #(doc) First day of the month.
   dimension: month_start is `month`
   #(doc) Calendar year.
   dimension: cal_year is year(`month`)
-  #(doc) True for the month still under way (2026-12).
+  #(doc) True for the month still under way when the run was made.
   dimension: partial_month is is_partial
   #(doc) Questions asked on Stack Overflow.
   measure: question_count is questions.sum()
   #(doc) Questions per month, newest last.
   # line_chart
   view: by_month is { group_by: month_start, partial_month aggregate: question_count order_by: month_start }
-  #(doc) Questions per year, January to November, so 2026 compares with whole earlier years' same months.
-  view: by_year_jan_nov is { where: month(`month`) <= 11 group_by: cal_year aggregate: question_count order_by: cal_year }
+  #(doc) Questions per year, January to the newest whole Wikimedia month's month, so the newest year compares with the same months of earlier years.
+  view: by_year_to_date is { where: month(`month`) <= month(latest.last_month), `month` <= latest.last_month group_by: cal_year aggregate: question_count order_by: cal_year }
 }
 
 #(doc) GitHub public events by bot accounts, from GH Archive (gharchive.org), one sampled hour a month: the 15th at 12:00 UTC, 2015-01 to 2026-11 (fetched 2026-12-12). A sample, not totals. ANOMALY: from 2026-09 the sampled hours hold far fewer events (3,192 in 2026-10 against about 155,000 a year earlier), a change in the archive rather than in GitHub; those months are flagged.
@@ -243,12 +276,14 @@ source: gharchive is community.table('dead_internet_theory__gharchive') extend {
   }
 }
 
-#(doc) Monthly views of the English Wikipedia article "Dead Internet theory" (both title spellings summed, user agent), from the Wikimedia per-article Pageviews API, 2023-03 (article created) to 2026-12 (partial).
-source: article_views is community.table('dead_internet_theory__article_views') extend {
+#(doc) Monthly views of the English Wikipedia article "Dead Internet theory" (both title spellings summed, user agent), from the Wikimedia per-article Pageviews API, refreshed monthly (the newest finished run), from 2023-03 (article created); the month the run was made in is partial.
+source: article_views is community.table('live.dead_internet_theory__article_views') extend {
+  join_cross: run is newest_run
+} -> { where: built_at = run.built_at; select: * } extend {
   primary_key: `month`
   #(doc) First day of the month.
   dimension: month_start is `month`
-  #(doc) True for the month still under way (2026-12).
+  #(doc) True for the month still under way when the run was made.
   dimension: partial_month is is_partial
   #(doc) Views by people of the "Dead Internet theory" article.
   measure: article_view_count is views.sum()
@@ -386,5 +421,50 @@ source: reported is community.table('dead_internet_theory__reported_v2') extend 
   view: records is {
     select: domain_key, reporter_name, measure_name, figure_kind, period_label, period_first_day, value, value_unit, edition_name, published_on, source_url, accessed_on, caveat_text
     order_by: period_first_day desc
+  }
+}
+
+// Trends from the research team's reported figures (pipeline/shape_trends.py over reported_raw.csv). One row per
+// point; series_key names the chart, part the line within it. Every value is a reporter's own published figure.
+source: trends is credible.table('dead_internet_theory__trends') extend {
+  measure: points is count()
+  view: imperva_mix is {
+    where: series_key = 'imperva_mix'
+    select: part, period_label, period_first_day, reported_value, edition, is_restatement, statement_date, source_url, caveat
+    order_by: period_first_day, part
+  }
+  view: deezer_daily is {
+    where: series_key = 'deezer_daily'
+    select: period_label, statement_date, reported_value, qualifier, is_restatement, source_url
+    order_by: statement_date
+  }
+  view: graphite is {
+    where: series_key ? 'graphite_monthly' | 'graphite_quarterly'
+    select: series_key, part, period_label, period_first_day, reported_value, edition, source_url
+    order_by: period_first_day
+  }
+  view: graphite_notes is {
+    where: series_key ? 'graphite_redo_gap' | 'graphite_false_positive'
+    select: series_key, part, measure_name, reported_value, value_unit, source_url
+  }
+  view: pew_pages is {
+    where: series_key ? 'pew_pages' | 'pew_latest'
+    select: series_key, part, period_label, period_first_day, reported_value, source_url
+    order_by: period_first_day, part
+  }
+  view: newsguard_sites is {
+    where: series_key = 'newsguard_sites'
+    select: statement_date, reported_value, qualifier, source_url
+    order_by: statement_date
+  }
+  view: chain_90 is {
+    where: series_key = 'chain_90'
+    select: step_order, part, reporter_name, statement_date, period_label, claim_text, scope_text, checked, source_url
+    order_by: step_order
+  }
+  view: vendor_year is {
+    where: series_key = 'vendor_year'
+    select: reporter_name, period_label, data_year is year(period_first_day), reported_value, qualifier, statement_date, measure_name, source_url
+    order_by: data_year, reported_value desc
   }
 }

@@ -1,6 +1,6 @@
 """Fetch every measured source of the dead-internet-theory app into a raw directory.
 
-Usage: python3 -I pipeline/fetch.py /tmp/raw [--skip-stackoverflow]
+Usage: python3 -I pipeline/fetch.py /tmp/raw [--skip-stackoverflow] [--only=wikimedia,stackoverflow]
 Needs network; no keys. Writes JSON lines per source:
   wm_pageviews.jsonl   Wikimedia pageviews, monthly, by project and agent (user, spider, automated), 2016-01 on
   wm_edits.jsonl       Wikimedia edits, monthly, by project and editor type (user, anonymous, group-bot, name-bot), 2010-01 on
@@ -87,7 +87,11 @@ def stackoverflow():
     print("stackoverflow done", flush=True)
 
 if __name__ == "__main__":
-    wikimedia(); pubmed()
-    if "--skip-stackoverflow" not in sys.argv:
-        stackoverflow()
+    only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)
+    for name, step in (("wikimedia", wikimedia), ("pubmed", pubmed), ("stackoverflow", stackoverflow)):
+        if only and name not in only:
+            continue
+        if name == "stackoverflow" and "--skip-stackoverflow" in sys.argv:
+            continue
+        step()
     print("ALL DONE", flush=True)

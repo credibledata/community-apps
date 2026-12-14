@@ -382,3 +382,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .section__head { margin-bottom: var(--sp-3); }
 .answer { font-size: var(--fs-md); }
 .verdict { font-size: var(--fs-md); }
+.chain { padding-left: 1.4em; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.chain li.muted { color: var(--text-muted); }
+.chain li.is-accent { border-left: 3px solid var(--accent); padding-left: var(--sp-2); }
+.chain small { color: var(--text-muted); }

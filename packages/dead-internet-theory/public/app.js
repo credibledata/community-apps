@@ -4,6 +4,10 @@ import { cards } from './card.js'
 
 const $ = (sel, root = document) => root.querySelector(sel)
 
+// Straight segments between points on every line chart: the shared charts smooth a series of 24 points or more,
+// and a smoothed curve draws values the data does not hold.
+d3.curveMonotoneX = d3.curveLinear
+
 /** h('div', { class: 'x', text: 'y', onclick }, ...children): a small element builder. */
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag)
@@ -437,6 +441,9 @@ async function boot() {
     known.project = projects.map((r) => r.project_code).filter((v) => v !== null && v !== undefined)
     known.entity = known.project
     known.through = String(k.last_month).slice(0, 7)
+    known.year = String(k.latest_year)
+    const m = new Date(`${known.through}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
+    known.range = m === 'January' ? 'January' : `January to ${m}`
   } catch (err) {
     $('#main').replaceChildren(h('div', { class: 'wrap state state--error', text: `Could not reach the model: ${err.message}` }))
     if (new URLSearchParams(location.search).has('check')) checkBanner([`Could not reach the model: ${err.message}`])
@@ -463,7 +470,7 @@ const p1 = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : 'n/a')
 const p0 = (v) => (Number.isFinite(v) ? `${Math.round(v)}%` : 'n/a')
 const in100 = (v) => C.outOf(v / 100)
 const ym = (d) => String(d).slice(0, 7)
-// A month as people say it: "November 2026".
+// A month as people say it, with its year.
 // A chart's month label: "Apr 2020".
 const ms = (d) => new Date(`${ym(d)}-01T00:00:00Z`).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 const mw = (d) => new Date(`${ym(d)}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -509,9 +516,9 @@ function overview() {
   const dek = h('p', { class: 'dek', 'data-query': qH })
   const changed = h('p', { class: 'changed', 'data-query': qH })
   query(qH).then(([k]) => {
-    headline.replaceChildren(...prose(['Bots made ', { b: p0(k.bot_share_2026) }, ' of Wikipedia’s page views this year, up from ', { b: p0(k.bot_share_2019) }, ' in 2019.']))
-    dek.replaceChildren(...prose(['Views by people fell ', { b: p0(Math.abs(k.user_view_change_pct)) }, '. Edits by people barely moved: ', { b: p1(k.human_edit_change_pct) }, '. Bots read; people still write.']))
-    changed.replaceChildren(...prose(['All Wikimedia projects, January to November of each year, through ', mw(k.last_month), '.']))
+    headline.replaceChildren(...prose(['Bots made ', { b: in100(k.bot_share_latest) }, ' page views on Wikipedia and its sister sites ', 'in ', String(k.latest_year), '. In 2021 it was ', { b: in100(k.bot_share_2021) }, '.']))
+    dek.replaceChildren(...prose(['Views by people fell by ', { b: p0(Math.abs(k.user_view_change_pct)) }, ' over those years. Edits by people ', k.human_edit_change_pct < 0 ? 'fell by ' : 'rose by ', { b: p0(Math.abs(k.human_edit_change_pct)) }, '.']))
+    changed.replaceChildren(...prose([`${known.range} of each year, through `, mw(k.last_month), '. Both years count bots the same way.']))
   })
   const find = h('div', { class: 'find', role: 'search' },
     h('label', { for: 'find', text: 'Look up your language’s Wikipedia' }),
@@ -522,53 +529,64 @@ function overview() {
   return h('div', { class: 'view wrap' },
     h('div', { class: 'first' }, headline, dek, changed, find,
       tile({
-        title: 'Bots’ share of Wikipedia’s views', sub: 'All page views, January to November each year.', cls: 'lead',
+        title: 'How many page views come from bots?', sub: `Wikipedia and its sister sites, ${known.range} each year.`, cls: 'lead',
         queries: () => [qY],
-        explain: ['The share of page views on all Wikimedia projects that came from bots, each year, January to November so 2026 compares fairly.'],
+        explain: [`The share of page views on Wikipedia and its sister sites that came from bots. Each year counts ${known.range}, so ${known.year} compares fairly.`],
         draw: ([all], body) => { const rows = withViews(all); return C.lines(chartBox(body), rows.map((r) => String(r.cal_year)), [
           { name: 'All bots', values: rows.map((r) => r.bot_view_share), color: '--accent' },
           { name: 'Disguised bots', values: rows.map((r) => (r.cal_year >= 2020 ? r.automated_view_share : null)), color: '--c3', dashed: true },
-        ], { height: narrow() ? 130 : 150, format: p0, refs: [{ x: '2020', label: 'New count' }] }) },
-        read: ([rows]) => { const r = rows.at(-1); return ['The top line’s last point is ', { b: String(r.cal_year) }, ': ', { b: in100(r.bot_view_share) }, ' page views came from bots. The dashed line is the part Wikimedia caught pretending to be people.'] },
-        say: ([year, value]) => `In ${year}, ${value.replace(/^.*: /, '')} of Wikimedia page views (January to November).`,
+        ], { height: narrow() ? 110 : 100, format: p0, refs: [{ x: '2020', label: 'New count' }] }) },
+        read: ([rows]) => { const r = rows.at(-1); return ['In ', { b: String(r.cal_year) }, ', ', { b: in100(r.bot_view_share) }, ' page views came from bots. The dashed line shows bots posing as people.'] },
+        say: ([year, value]) => `In ${year}, ${value.replace(/^.*: /, '')} of Wikimedia page views (${known.range}).`,
         terms: ['Bot', 'Spider', 'Automated', 'Page view', 'Partial period'],
         matters: 'Wikimedia is one of the few big sites that publishes its traffic split by people and bots, every month, for anyone to check.',
-        method: 'Before April 2020 Wikimedia only counted bots that said they were bots, so the jump that year is partly a change in counting, not in bots. One site is not the whole web.',
+        method: 'Before April 2020 Wikimedia had no class for bots posing as people. It counted them as people. So years before 2021 show too few bots. The headline starts at 2021 for that reason. One group of sites is not the whole web.',
       })),
     tile({
-      title: 'The headline in four numbers', cls: 'numbers',
+      title: `What changed between 2021 and ${known.year}?`, cls: 'numbers',
       queries: () => [qH],
-      explain: ['January to November of 2019 and of 2026, all Wikimedia projects.'],
+      explain: [`${known.range} of 2021 and of ${known.year}, on Wikipedia and its sister sites.`],
       draw: ([[k]], body) => body.append(h('div', { class: 'kpis' },
-        ...[['Bot share of views, 2026', p1(k.bot_share_2026), 'January to November'],
-          ['Bot share of views, 2019', p1(k.bot_share_2019), 'same months'],
-          ['Change in views by people', p1(k.user_view_change_pct), `${big(k.user_views_2026)} views in 2026`],
-          ['Change in edits by people', p1(k.human_edit_change_pct), `${big(k.human_edits_2026)} edits in 2026`]]
+        ...[[`Bot share of views, ${k.latest_year}`, p1(k.bot_share_latest), known.range],
+          ['Bot share of views, 2021', p1(k.bot_share_2021), 'same months'],
+          ['Change in views by people', p1(k.user_view_change_pct), `${big(k.user_views_latest)} views in ${k.latest_year}`],
+          ['Change in edits by people', p1(k.human_edit_change_pct), `${big(k.human_edits_latest)} edits in ${k.latest_year}`]]
           .map(([label, value, sub]) => h('div', { class: 'kpi' }, h('div', { class: 'kpi__label', text: label }), h('div', { class: 'kpi__value', text: value }), h('div', { class: 'kpi__sub', text: sub }))))),
-      read: ([[k]]) => ['Of every 100 page views in 2026 so far, ', { b: String(Math.round(k.bot_share_2026)) }, ' were bots.'],
+      read: ([[k]]) => [`So far in ${k.latest_year}, bots made `, { b: in100(k.bot_share_latest) }, ' page views.'],
       terms: ['Bot', 'Page view', 'Edit'],
-      method: 'Views by people are Wikimedia’s "user" agent. Edits by people are registered plus anonymous editors.',
+      method: 'Views by people are what Wikimedia labels "user". Edits by people are those by registered and logged-out editors. Wikidata holds more than a third of these edits.',
     }),
     h('p', { class: 'answer' }, 'The theory says most of the internet is now bots and AI. Below, domain by domain, what companies report, what open data measures, and whether the claim holds.'),
-    webTraffic(), crawlers(), fakeAccounts(), h('div', { class: 'pair' }, aiMusic(), europol()), aiText(), postingLess(),
+    webTraffic(), crawlers(), fakeAccounts(), aiMusic(), europol(), aiText(), postingLess(),
     h('p', { class: 'more' }, h('a', { href: linkTo('explore'), text: 'Explore any Wikipedia →' }), ' · ', h('a', { href: linkTo('about'), text: 'What is missing, and the sources →' })))
 }
 
 function webTraffic() {
   const q = 'run: reported -> vendor_bot_shares'
   return section('Web traffic: is most of it bots?', '',
-    verdict('Partly true.', 'Some vendors say about half of traffic is bots; others far less. On Wikipedia, measured, bots passed half this year.'),
+    verdict('Partly true.', 'Some vendors say about half of traffic is bots; others far less. Measured on Wikipedia and its sister sites, bots now make about half of page views.'),
     tile({
-      title: 'What each vendor says', sub: 'Share of traffic that is bots, as each one reports it. Reported figures, not measured here.',
-      queries: () => [q],
-      explain: ['Each vendor’s headline figure for the share of web traffic that is bots, with the year it covers.'],
-      draw: ([rows], body) => C.bars(chartBox(body), rows.filter((r) => ALL_BOTS.test(r.measure_name)).sort((a, b) => b.reported_value - a.reported_value)
-        .map((r) => ({ label: `${r.reporter_name}, ${r.period_label.slice(0, 4)}${r.period_label.includes('/') ? '–' + r.period_label.slice(-10, -6) : ''}`, value: r.reported_value })), { horizontal: true, direct: true, format: p1, label: 'Bot share of traffic, as reported' }),
-      read: ([rows]) => { const all = rows.filter((r) => ALL_BOTS.test(r.measure_name)); const lo = all.reduce((a, r) => (r.reported_value < a.reported_value ? r : a)); const hi = all.reduce((a, r) => (r.reported_value > a.reported_value ? r : a)); return ['Each bar is one vendor’s figure. They run from ', { b: lo.reporter_name }, '’s ', { b: in100(lo.reported_value) }, ' to ', { b: hi.reporter_name }, '’s ', { b: in100(hi.reported_value) }, ': ', { b: (hi.reported_value / lo.reported_value).toFixed(1) }, ' times as much.'] },
-      say: ([label, value]) => `${label}: ${value} of traffic was bots, by its own count.`,
+      title: 'What each vendor says for the same year', sub: 'Share of traffic that is bots, as each one reports for its own customers. Reported figures.',
+      queries: () => ['run: trends -> vendor_year'],
+      explain: ['Each vendor’s figure for the share of web traffic that is bots, grouped by the year it covers. Only years with two or more vendors are drawn.'],
+      draw: ([rows], body) => { for (const y of [...new Set(rows.map((r) => r.data_year))].filter((y) => new Set(rows.filter((r) => r.data_year === y).map((r) => r.reporter_name)).size > 1).sort((a, b) => b - a)) { body.append(h('p', { class: 'caps', text: String(y) })); C.bars(chartBox(body), rows.filter((r) => r.data_year === y).sort((a, b) => b.reported_value - a.reported_value).map((r) => ({ label: rows.filter((x) => x.data_year === y && x.reporter_name === r.reporter_name).length > 1 ? `${r.reporter_name}, ${new Date(String(r.statement_date).slice(0, 7) + '-01T00:00:00Z').toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}` : r.reporter_name, value: r.reported_value })), { horizontal: true, direct: true, format: p0, height: 130, label: `Bot share of traffic, ${y}` }) } },
+      read: ([rows]) => { const y = rows.filter((r) => r.data_year === 2025); const lo = y.reduce((a, r) => (r.reported_value < a.reported_value ? r : a)); const hi = y.reduce((a, r) => (r.reported_value > a.reported_value ? r : a)); return ['For 2025, ', { b: hi.reporter_name }, ' says ', { b: in100(hi.reported_value) }, ' requests were bots and ', { b: lo.reporter_name }, ' says ', { b: in100(lo.reported_value) }, '. Same year, different customers, different counts.'] },
+      say: ([label, value]) => `${label}: ${value} of its traffic was bots, by its own count.`,
       terms: ['Bot', 'Reported figure'],
       matters: 'The "half the internet is bots" line comes from these reports. Which one you quote decides the answer.',
-      method: 'Each vendor sees only its own customers’ sites, and sells bot protection. F5 counts after its own blocking; Cloudflare counts HTML page requests; Imperva counts all requests. Imperva restates earlier years in each new report, so the edition is kept beside each figure.',
+      method: 'Each vendor sees only its own customers’ sites and sells bot protection. Imperva counts all requests; Cloudflare counts HTTP or HTML requests; DataDome’s year runs July to June. A figure is put in the year its period starts.',
+    }),
+    tile({
+      title: 'Imperva’s yearly split of web traffic', sub: 'Bad bots, good bots and people, as shares of all traffic Imperva sees. Dashed: the years as its 2026 report redid them. Reported figures.', cls: 'span-2',
+      queries: () => ['run: trends -> imperva_mix'],
+      explain: ['Imperva’s yearly shares from each Bad Bot Report. Solid lines are each year as first published; dashed lines are the same years as its April 2026 report restated them.'],
+      draw: ([rows], body) => { const years = [...new Set(rows.map((r) => r.period_label))].sort(); const v = (part, re) => { const m = new Map(rows.filter((r) => r.part === part && r.is_restatement === re).map((r) => [r.period_label, r.reported_value])); return years.map((y) => (m.has(y) ? m.get(y) : null)) }; return C.lines(chartBox(body), years, [
+        ['bad', 'Bad bots', '--accent'], ['good', 'Good bots', '--c2'], ['human', 'People', '--c3']].flatMap(([k, n, color]) => [{ name: n, values: v(k, false), color }, { name: `${n}, 2026`, values: v(k, true), color, dashed: true }]), { format: p0, height: narrow() ? 240 : 300 }) },
+      read: ([rows]) => { const at = (part, y, re) => rows.find((r) => r.part === part && r.period_label === y && r.is_restatement === re); const h21 = at('human', '2021', true), h25 = at('human', '2025', true), b25 = at('bad', '2025', true); return ['In its 2026 report, Imperva puts people at ', { b: in100(h21.reported_value) }, ' requests in 2021 and ', { b: in100(h25.reported_value) }, ' in 2025. Bad bots made ', { b: in100(b25.reported_value) }, ' in 2025.'] },
+      say: ([year, ...vals]) => `${year}: ${vals.join('; ')}.`,
+      terms: ['Bot', 'Reported figure', 'Restated'],
+      matters: 'Imperva is the source of most "bots passed half" headlines. Each new report changes earlier years, so a figure needs its edition.',
+      method: 'First-published values come from the report for the year after. The 2026 report restates 2015 to 2025, rounded to whole numbers. 2023 good bots were not printed in the 2024 report. Imperva sells bot protection.',
     }),
     tile({
       title: 'Who counts, how, and what they sell', sub: 'Every web-traffic figure, with the report it came from.',
@@ -588,16 +606,16 @@ function crawlers() {
       title: 'What Cloudflare reports about AI crawlers', sub: 'Shares as Cloudflare reports them. Reported figures.',
       queries: () => ['run: reported -> crawler_figures'],
       explain: ['Cloudflare’s figures for AI crawlers, as shares of the traffic it names.'],
-      draw: ([rows], body) => C.bars(chartBox(body), rows.filter((r) => r.value_unit === 'percent').map((r) => ({ label: `${r.measure_name} (${r.period_label})`, value: r.reported_value })), { horizontal: true, direct: true, format: p1 }),
+      draw: ([rows], body) => { for (const [re, head, strip] of [[/HTML/, 'Of HTML page requests, 2025', / share of HTML requests/], [/Verified Bot/, 'Of verified bots, 2025', / share of Verified Bot traffic/], [/AI-only/, 'Of AI crawler requests, May', / share of AI-only crawler traffic/]]) { const g = rows.filter((r) => r.value_unit === 'percent' && re.test(r.measure_name)); body.append(h('p', { class: 'caps', text: head })); C.bars(chartBox(body), g.map((r) => ({ label: r.measure_name.replace(strip, '') + (/AI-only/.test(r.measure_name) ? `, ${r.period_label.slice(0, 4)}` : ''), value: r.reported_value })), { horizontal: true, direct: true, format: p1, height: 30 + g.length * 26, label: head }) } },
       read: ([rows]) => { const r = rows.find((x) => /^Anthropic/.test(x.measure_name)); return ['Each bar is one figure. Not shown as a bar: at its peak, Anthropic’s crawler fetched ', { b: C.fmt(r.reported_value) }, ' pages for every visitor it sent back.'] },
       say: ([label, value]) => `${label}: ${value}.`,
       terms: ['AI crawler', 'Reported figure'],
-      method: 'Cloudflare sees the sites on its network, a large share of the web but not all of it. Each share is of a different total: verified bots, AI-only crawlers, or HTML requests.',
+      method: 'Cloudflare sees the sites on its network, a large share of the web but not all of it. Each group is a share of a different total, so compare bars only within a group.',
     }),
     tile({
-      title: 'Bots on Wikipedia, by kind', sub: 'Share of page views, January to November.',
+      title: 'Bots on Wikipedia, by kind', sub: `Share of page views, ${known.range}.`,
       queries: () => ['run: wikimedia -> by_year'],
-      explain: ['Declared bots (spiders) and disguised bots (automated) as shares of all Wikimedia page views.'],
+      explain: ['Declared bots (spiders) and disguised bots (automated) as shares of all page views on Wikipedia and its sister sites.'],
       draw: ([all], body) => { const rows = withViews(all); return C.lines(chartBox(body), rows.map((r) => String(r.cal_year)), [
         { name: 'Declared bots', values: rows.map((r) => r.spider_view_share), color: '--c2' },
         { name: 'Disguised bots', values: rows.map((r) => (r.cal_year >= 2020 ? r.automated_view_share : null)), color: '--c3' },
@@ -613,17 +631,19 @@ function fakeAccounts() {
   const q = 'run: reported -> fake_accounts_by_period'
   return section('Fake accounts: are social platforms mostly bots?', '',
     verdict('Not measurable from open data.', 'Removal counts say what was caught, not how many fakes exist. The only share a platform published, Meta’s, is years old.'),
-    tile({
-      title: 'What three platforms removed, each quarter', sub: 'Enforcement counts: what was caught, not how many exist.', cls: 'span-2',
+    ...[['Meta', 'Fake Facebook accounts Meta acted on', 'fake accounts acted on', '--accent', 'Meta leaves out sign-ups it blocked and rounds to one decimal of millions or billions. Read from the data behind its Community Standards Enforcement Report.'],
+      ['TikTok', 'Fake accounts TikTok removed', 'fake accounts removed', '--c2', 'From the data file of TikTok’s Community Guidelines Enforcement Report.'],
+      ['YouTube', 'Channels YouTube removed', 'channels removed, for any rule', '--c3', 'Channels ended for any rule, from Google’s Transparency Report. In July to September 2026 most were for spam, deceptive practices and scams.']].map(([k, title, what, color, method]) => tile({
+      title, sub: 'Each quarter, as the platform reports. What was caught, not how many exist.',
       queries: () => ['run: reported -> removals_by_quarter'],
-      explain: ['Meta’s fake Facebook accounts actioned, TikTok’s fake accounts removed and YouTube’s channels removed for any reason, per quarter, as each reports.'],
-      draw: ([rows], body) => { const labels = [...new Set([...rows].sort((x, y) => String(x.period_first_day).localeCompare(String(y.period_first_day))).map((r) => r.period_label))]; const ser = [['Meta', 'Meta: fake accounts actioned', '--accent'], ['TikTok', 'TikTok: fake accounts removed', '--c2'], ['YouTube', 'YouTube: channels removed', '--c3']].map(([k, name, color]) => { const m = new Map(rows.filter((r) => r.reporter_name === k).map((r) => [r.period_label, r.reported_value])); return { name, values: labels.map((l) => (m.has(l) ? m.get(l) : null)), color } }); return C.lines(chartBox(body), labels, ser, { format: big, height: narrow() ? 220 : 280 }) },
-      read: ([rows]) => { const last = (k) => rows.filter((r) => r.reporter_name === k).at(-1); const m = last('Meta'), t = last('TikTok'), y = last('YouTube'); return ['Each line is one platform’s own count. In ', { b: m.period_label }, ' Meta acted on ', { b: big(m.reported_value) }, ' fake accounts and TikTok removed ', { b: big(t.reported_value) }, '. In ', { b: y.period_label }, ' YouTube removed ', { b: big(y.reported_value) }, ' channels. A higher line can mean more fakes or better catching.'] },
-      say: ([q, ...vals]) => `${q}: ${vals.join('; ')}.`,
+      explain: [`${k}’s own count of ${what}, each quarter.`],
+      draw: ([all], body) => { const rows = all.filter((r) => r.reporter_name === k).sort((x, y) => String(x.period_first_day).localeCompare(String(y.period_first_day))); return C.lines(chartBox(body), rows.map((r) => r.period_label), [{ name: title, values: rows.map((r) => r.reported_value), color }], { format: big, height: 180 }) },
+      read: ([all]) => { const r = all.filter((x) => x.reporter_name === k).sort((x, y) => String(x.period_first_day).localeCompare(String(y.period_first_day))).at(-1); return ['In ', { b: r.period_label }, ', ', { b: big(r.reported_value) }, ' ', what, '. A higher count can mean more fakes or better catching.'] },
+      say: ([q, value]) => `${q}: ${value.replace(/^.*: /, '')}.`,
       terms: ['Enforcement count', 'Reported figure'],
-      matters: 'These counts are often quoted as proof that platforms are mostly fake. They count what was caught, much of it at sign-up, so they cannot say what share of the accounts you meet are fake.',
-      method: 'Meta’s series is read from the data behind its Community Standards Enforcement Report; Meta rounds to one decimal of millions or billions and leaves out sign-ups it blocked. TikTok’s is from its Community Guidelines Enforcement Report data file. YouTube’s counts channels terminated for any rule, from Google’s Transparency Report; in July to September 2026 most were for spam, deceptive practices and scams. LinkedIn’s half-yearly counts are kept in the data.',
-    }),
+      matters: k === 'Meta' ? 'Counts like these are quoted as proof that platforms are mostly fake. Much is caught at sign-up, so they cannot say how many accounts you meet are fake.' : undefined,
+      method,
+    })),
     tile({
       title: 'Meta’s own estimate of fake Facebook accounts', sub: 'False accounts as a share of monthly users, from Meta’s annual filings.',
       queries: () => ['run: reported -> meta_false_share'],
@@ -667,6 +687,16 @@ function aiMusic() {
       terms: ['Reported figure'],
       matters: 'Deezer sells its AI detection as a feature, and the figures come from its own tool. It also says most streams of these tracks were fraudulent, so even the small share of listening is partly bots.',
       method: 'From Deezer’s newsroom, 15 October 2026. Deezer gives the share of streams as 1 to 3 in 100; the card shows the upper end.',
+    }),
+    tile({
+      title: 'Fully AI tracks Deezer receives each day', sub: 'Each dated statement from Deezer. Reported figures.', cls: 'span-2',
+      queries: () => ['run: trends -> deezer_daily'],
+      explain: ['Each time Deezer said how many fully AI-made tracks it receives a day, by the date it said it.'],
+      draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => dw(r.statement_date)), [{ name: 'AI tracks a day', values: rows.map((r) => r.reported_value), color: '--accent' }], { format: big, points: rows.map((r, i) => (r.is_restatement ? { series: 0, index: i, text: 'Said again' } : null)).filter(Boolean) }),
+      read: ([rows]) => { const a = rows[0], b = rows.filter((r) => !r.is_restatement).at(-1); return ['Deezer said ', { b: `${a.qualifier} ${big(a.reported_value)}` }, ' a day on ', { b: dw(a.statement_date) }, ' and ', { b: `${b.qualifier} ${big(b.reported_value)}` }, ' on ', { b: dw(b.statement_date) }, '.'] },
+      say: ([date, value]) => `${date}: ${value.replace(/^.*: /, '')} AI tracks a day.`,
+      terms: ['Reported figure'],
+      method: 'Each point is a statement in Deezer’s newsroom or a report quoting it. Marked points repeat an earlier figure rather than give a new one. The counts come from Deezer’s own detector.',
     }))
 }
 
@@ -684,43 +714,80 @@ function aiText() {
       read: ([rows]) => { const pk = rows.reduce((a, r) => (r.delve_per_10k > a.delve_per_10k ? r : a)); const r19 = rows.find((r) => r.pub_year === 2019); return ['"delve" peaked in ', { b: String(pk.pub_year) }, ' at ', { b: pk.delve_per_10k.toFixed(1) }, ' per 10,000 abstracts, against ', { b: r19.delve_per_10k.toFixed(1) }, ' in 2019. The plain word "examine" stayed near ', { b: String(Math.round(pk.examine_per_10k)) }, '. * 2026 is partial.'] },
       say: ([year, value]) => `${year}: ${value.replace(/^.*: /, '')} abstracts per 10,000.`,
       terms: ['Per 10,000 abstracts', 'Partial period'],
-      matters: 'A word tells you a writer used a chatbot, not that a paper is fake. The fall since the peak may be fewer tells, not less AI.',
+      matters: 'A word tells you a writer used an AI tool, not that a paper is fake. The fall since the peak may be fewer tells, not less AI.',
       method: 'Counted with PubMed’s own search, one query per word and year. PubMed has not yet added all of 2026’s abstracts, so its rate may move.',
     }),
     tile({
-      title: 'What studies of web pages report', sub: 'Reported figures, each with what it counts.',
+      title: 'New web pages with AI text', sub: 'Ahrefs, April 2025: 900,000 new English pages. Reported figures.',
       queries: () => ['run: reported -> content_figures'],
-      explain: ['Studies of how many new web pages contain AI-written text.'],
-      draw: ([rows], body) => C.bars(chartBox(body), rows.filter((r) => r.domain_key === 'ai_text' && r.value_unit === 'percent').map((r) => ({ label: `${r.reporter_name}: ${r.measure_name.replace(/^Share of /, '')}`, value: r.reported_value })), { horizontal: true, direct: true, format: p1 }),
+      explain: ['Ahrefs’ share of new pages with any AI text, and of pages that were wholly AI.'],
+      draw: ([rows], body) => C.bars(chartBox(body), rows.filter((r) => r.reporter_name === 'Ahrefs').map((r) => ({ label: /pure AI/.test(r.measure_name) ? 'Wholly AI' : 'Any AI text', value: r.reported_value })), { horizontal: true, direct: true, format: p1, height: 90 }),
       read: ([rows]) => { const any = rows.find((r) => /any AI/.test(r.measure_name)); const pure = rows.find((r) => /pure AI/.test(r.measure_name)); return ['Ahrefs’ ', { b: p0(any.reported_value) }, ' is pages with any AI text at all. Pages that were wholly AI: ', { b: p1(pure.reported_value) }, '.'] },
       say: ([label, value]) => `${label}: ${value}.`,
       terms: ['Reported figure'],
-      method: 'Each study ran an AI detector over a sample of pages. Detectors make mistakes both ways.',
+      method: 'Ahrefs ran its own AI detector over one page per site. Detectors make mistakes both ways.',
+    }),
+    tile({
+      title: 'AI share of new articles, by month', sub: 'Graphite, new English web articles. Reported figures.', cls: 'span-2',
+      queries: () => ['run: trends -> graphite', 'run: trends -> graphite_notes'],
+      explain: ['Graphite’s monthly share of new English articles its detector judged AI-written (2025 study), and its 2026 redo with three detectors, by quarter.'],
+      draw: ([rows], body) => { const m = rows.filter((r) => r.series_key === 'graphite_monthly'); return C.lines(chartBox(body), m.map((r) => ms(r.period_first_day)), [{ name: 'AI share of new articles', values: m.map((r) => r.reported_value), color: '--accent' }], { format: p0, refs: [{ x: 'Nov 2022', label: 'ChatGPT' }] }) },
+      read: ([rows, notes]) => { const m = rows.filter((r) => r.series_key === 'graphite_monthly'); const pk = m.reduce((a, r) => (r.reported_value > a.reported_value ? r : a)); const q = rows.filter((r) => r.series_key === 'graphite_quarterly').at(-1); const gap = notes.find((r) => r.series_key === 'graphite_redo_gap'); return ['The monthly share peaked at ', { b: p0(pk.reported_value) }, ' in ', { b: mw(pk.period_first_day) }, '. Graphite’s 2026 redo gives ', { b: p0(q.reported_value) }, ' for ', { b: q.period_label }, ', and runs ', { b: gap.reported_value.toFixed(1) }, ' points lower on average.'] },
+      say: ([month, value]) => `${month}: ${value.replace(/^.*: /, '')} of new articles judged AI.`,
+      terms: ['Reported figure'],
+      matters: 'Graphite sells AI search services. Its "more articles are now made by AI than people" headline rests on this line.',
+      method: 'Graphite sampled articles from Common Crawl and ran the Surfer detector. Surfer calls 4.2 in 100 articles from before ChatGPT AI, so a few points of every month are false alarms.',
+    }),
+    tile({
+      title: 'AI share of crawled web pages, by domain', sub: 'Pew Research Center, each half-year. One panel per domain: each is a share of that domain’s pages.',
+      queries: () => ['run: trends -> pew_pages'],
+      explain: ['Pew’s share of crawled pages with clear signs of AI writing, for .com, .org, .edu and .gov pages, each half-year.'],
+      draw: ([rows], body) => { const p = rows.filter((r) => r.series_key === 'pew_pages'); return C.multiples(chartBox(body), ['.com', '.org', '.edu', '.gov'].map((d, i) => { const g = p.filter((r) => r.part === d); return { title: d, xs: g.map((r) => r.period_label), values: g.map((r) => r.reported_value), accent: i === 0 } }), { format: p1 }) },
+      read: ([rows]) => { const p = rows.filter((r) => r.series_key === 'pew_pages' && r.part === '.com'); const a = p[0], b = p.at(-1); const l = rows.filter((r) => r.series_key === 'pew_latest'); const all = l.find((r) => r.part === 'all pages'), aft = l.find((r) => r.part !== 'all pages'); return ['On .com pages the share went from ', { b: p1(a.reported_value) }, ' in ', { b: a.period_label }, ' to ', { b: p1(b.reported_value) }, ' in ', { b: b.period_label }, '. In the ', { b: all.period_label }, ', Pew found AI text on ', { b: in100(all.reported_value) }, ' pages, and ', { b: in100(aft.reported_value) }, ' pages dated after ChatGPT.'] },
+      say: ([d, value]) => `${d}: ${value}.`,
+      terms: ['Reported figure'],
+      method: 'Pew ran an AI detector over pages from Common Crawl, grouped by the half-year each page is dated. It counts clear signs of AI writing or editing, not wholly AI pages.',
+    }),
+    tile({
+      title: 'News sites NewsGuard found run by AI', sub: 'Running count, by the date NewsGuard updated it. Reported figures.',
+      queries: () => ['run: trends -> newsguard_sites'],
+      explain: ['NewsGuard’s running count of news websites it found that are mostly written by AI with little human oversight.'],
+      draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => ms(r.statement_date)), [{ name: 'Sites found', values: rows.map((r) => r.reported_value), color: '--accent' }], { format: C.fmt, points: rows.map((r, i) => (i > 0 && r.qualifier !== rows[i - 1].qualifier && rows[i - 1].qualifier ? { series: 0, index: i, text: 'Renamed' } : null)).filter(Boolean) }),
+      read: ([rows]) => { const a = rows[0], b = rows.at(-1); return ['NewsGuard counted ', { b: C.fmt(a.reported_value) }, ' sites on ', { b: dw(a.statement_date) }, ' and ', { b: C.fmt(b.reported_value) }, ' on ', { b: dw(b.statement_date) }, '. It is a count of sites found so far, not sites still running.'] },
+      say: ([date, value]) => `${date}: ${value.replace(/^.*: /, '')} sites.`,
+      terms: ['Reported figure'],
+      matters: 'NewsGuard sells ratings of news sites. A rising count shows more sites found, which can also mean more searching.',
+      method: 'Read from NewsGuard’s tracking page and its copies in the Internet Archive. NewsGuard renamed the category twice, to "Undisclosed AI-Generated News" and then "AI Content Farm"; the marks show where.',
     }))
 }
 
 function postingLess() {
   return section('Posting less: have people stopped writing?', '',
-    verdict('Mixed.', 'Questions on Stack Overflow collapsed as people asked chatbots instead. Wikipedia’s human editing barely moved.'),
+    verdict('Mixed.', 'Questions on Stack Overflow fell sharply. Edits by people on the large Wikipedias fell, but by much less.'),
     tile({
-      title: 'Questions asked on Stack Overflow', sub: 'January to November of each year.',
-      queries: () => ['run: stackoverflow -> by_year_jan_nov'],
-      explain: ['New questions per year on Stack Overflow, January to November.'],
+      title: 'Questions asked on Stack Overflow', sub: `${known.range} of each year.`,
+      queries: () => ['run: stackoverflow -> by_year_to_date'],
+      explain: [`New questions per year on Stack Overflow, ${known.range}.`],
       draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: String(r.cal_year), value: r.question_count })), { format: big, height: 160 }),
       read: ([rows]) => { const a = rows.find((r) => r.cal_year === 2019); const b = rows.at(-1); return ['Each bar is a year. In ', { b: String(b.cal_year) }, ' people asked ', { b: C.fmt(b.question_count) }, ' questions, against ', { b: C.fmt(a.question_count) }, ' in 2019.'] },
-      say: ([year, value]) => `${year}: ${value} questions, January to November.`,
+      say: ([year, value]) => `${year}: ${value} questions, ${known.range}.`,
       terms: ['Partial period'],
       method: 'Counted through the Stack Exchange API. Questions that were deleted are not counted, which lowers every year a little.',
     }),
     tile({
-      title: 'Edits by people on Wikipedia', sub: 'All Wikimedia projects, January to November.',
-      queries: () => ['run: wikimedia -> by_year'],
-      explain: ['Edits by registered and anonymous people, all projects, per year.'],
-      draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => String(r.cal_year)), [{ name: 'Edits by people', values: rows.map((r) => r.human_edits), color: '--accent' }], { format: big }),
-      read: ([rows]) => { const r = rows.at(-1); return ['In ', { b: String(r.cal_year) }, ' people made ', { b: big(r.human_edits) }, ' edits; bots made ', { b: in100(r.bot_edit_share) }, ' of all edits.'] },
-      say: ([year, value]) => `${year}: ${value.replace(/^.*: /, '')} edits by people.`,
-      terms: ['Edit', 'Bot edit'],
-      method: 'Some languages fell sharply; others grew. Explore shows each one.',
+      title: 'Edits by people: Wikipedia and Wikidata', sub: `Edits each year, ${known.range}.`,
+      queries: () => ['run: wikimedia -> human_edits_by_part'],
+      explain: ['Edits by registered and logged-out people per year: all of Wikipedia and its sister sites, then Wikidata alone, then the 52 largest language Wikipedias together.'],
+      draw: ([rows], body) => { C.lines(chartBox(body), rows.map((r) => String(r.cal_year)), [
+        { name: 'Wikipedia + sister sites', values: rows.map((r) => r.all_projects), color: '--accent' },
+        { name: 'Wikidata', values: rows.map((r) => r.wikidata), color: '--c2' },
+        { name: '52 language Wikipedias', values: rows.map((r) => r.wikipedias_52), color: '--c3' },
+      ], { format: big }); body.append(h('p', { class: 'muted' }, 'See one language: ', h('a', { href: linkTo(S.ENTITY.view, 'de.wikipedia'), text: 'German Wikipedia →' }))) },
+      read: ([rows]) => { const a = rows.find((r) => r.cal_year === 2018), b = rows.find((r) => r.cal_year === 2019), c = rows.find((r) => r.cal_year === 2021), d = rows.at(-1); return ['The total jumped from ', { b: big(a.all_projects) }, ' in 2018 to ', { b: big(b.all_projects) }, ' in 2019 because Wikidata edits doubled, from ', { b: big(a.wikidata) }, ' to ', { b: big(b.wikidata) }, '. The 52 Wikipedias went from ', { b: big(c.wikipedias_52) }, ' in 2021 to ', { b: big(d.wikipedias_52) }, ' in ', { b: String(d.cal_year) }, '.'] },
+      say: ([year, ...vals]) => `${year}: ${vals.join('; ')}.`,
+      terms: ['Edit'],
+      matters: 'Wikidata is a database of facts, edited in bulk with tools. Its edits swing the total, so the Wikipedias alone say more about people writing.',
+      method: 'Wikidata edits by people include many made with semi-automatic tools by logged-in editors; Wikimedia counts them as people. The 52 Wikipedias are the ones this app tracks. Explore shows each one.',
     }),
     tile({
       title: 'How much of GitHub’s public activity is bots', sub: 'One sampled hour a month, January 2015 to December 2025.',
@@ -742,32 +809,31 @@ function postingLess() {
       say: ([month, value]) => `${month}: the article was read ${value.replace(/^.*: /, '')} times.`,
       terms: ['Page view'],
       matters: 'It shows when the theory was in the news, not whether it is true.',
-      method: 'English Wikipedia only, views by people. December 2026 is not over and is left out. The article was created in March 2023.',
+      method: 'English Wikipedia only, views by people. The month under way is left out. The article was created in March 2023.',
     }))
 }
 
 function europol() {
   return section('"Europol says 90% of content will be AI by 2026"', '',
-    verdict('Not a Europol estimate.', 'A 2022 Europol report repeated a forecast it credited to an author’s 2020 book, then dropped the sentence.'),
+    verdict('Not a Europol estimate.', 'A 2022 Europol report repeated a guess it credited to a 2020 book. Europol later took the sentence out. It is still quoted as Europol’s.'),
     tile({
-      title: 'The chain, step by step', sub: 'Each source as published, with a link.',
-      queries: () => ['run: reported -> europol_trace'],
-      explain: ['The sources of the "90% by 2026" line, oldest first.'],
-      draw: ([rows], body) => body.append(h('details', { class: 'fold' }, h('summary', { text: `Show the ${rows.length} sources, oldest first` }), h('ol', { class: 'chain' }, ...rows.map((r) => h('li', {},
-        h('strong', { text: r.reporter_name }), ` (${r.published_on ? dw(r.published_on) : 'date not verified'}): `,
-        link(r.source_url, r.edition_name), r.source_quote ? h('blockquote', { text: r.source_quote }) : null, h('p', { class: 'muted', text: r.caveat_text }))),
-        h('li', {}, 'Later the line was retold as Europol’s own estimate. Europol’s current edition of the report no longer carries the sentence.')))),
-      read: ([rows]) => { const e = rows.find((r) => /Europol/.test(r.reporter_name)); return ['Europol’s report said "experts estimate" ', { b: p0(e.reported_value) }, ' by ', { b: e.period_label }, ', and credited it to a book. It was never Europol’s own number.'] },
+      title: 'How the line travelled', sub: 'Each source as published, oldest first, with a link.',
+      queries: () => ['run: trends -> chain_90'],
+      explain: ['Every source we read for the "90% by 2026" line, oldest first: what it claimed, for when, and what it rested on. Forecasts often quoted beside it are marked.'],
+      draw: ([rows], body) => body.append(h('ol', { class: 'chain' }, ...rows.map((r) => h('li', { class: r.part === 'withdrawal' ? 'is-accent' : r.part === 'beside' ? 'muted' : '' },
+        h('strong', { text: r.part === 'withdrawal' ? `${r.reporter_name}: withdrawn` : r.part === 'beside' ? `Beside it: ${r.reporter_name}` : r.reporter_name }), ` (${dw(r.statement_date)}): `,
+        r.claim_text === 'none' ? '' : `${r.claim_text}${r.period_label === 'not applicable' ? '' : `, ${r.period_label}`}. `, h('span', { class: 'muted', text: r.scope_text }), ' ', link(r.source_url, 'Source'), r.checked !== 'VERIFIED' ? h('small', { text: ' Read second-hand.' }) : null)))),
+      read: ([rows]) => { const s = rows.filter((r) => r.part === 'step'); const e = rows.find((r) => r.part === 'step' && /Europol/.test(r.reporter_name)); const w = rows.find((r) => r.part === 'withdrawal'); const last = s.at(-1); return ['It started as ', { b: s[0].claim_text }, ', said in ', { b: dw(s[0].statement_date) }, '. Europol wrote ', { b: e.claim_text }, ' in ', { b: dw(e.statement_date) }, ', and its ', { b: mw(w.statement_date) }, ' version drops it. Sources still credited it to Europol in ', { b: mw(last.statement_date) }, '.'] },
       terms: ['Reported figure'],
-      method: 'Read from the April 2022 PDF in the Internet Archive and the current PDF on europol.europa.eu. The book itself was not checked, and we could not search the web for a page that credits the figure to Europol, so none is linked.',
+      matters: 'The line is quoted as proof the theory came true in 2026. No one measured it; it was a guess about video that grew into "all content".',
+      method: 'Read from each page linked, including the April 2022 report in the Internet Archive and Europol’s current version. Rows marked second-hand were read through another writer’s account. The withdrawn version is dated by its January 2024 cover.',
     }))
 }
 
 function gaps() {
   return h('section', { class: 'section prose' }, h('div', { class: 'section__head' }, h('h2', { text: 'What is missing' }), h('p', { text: 'Figures we looked for and could not read, stated rather than filled.' })),
     h('ul', {},
-      h('li', { text: 'A page that credits the 90% forecast to Europol: web search was not available to this build, so no example is linked.' }),
-      h('li', { text: 'YouTube: it reports channels removed, not how many fake accounts or AI videos it has.' }),
+            h('li', { text: 'YouTube: it reports channels removed, not how many fake accounts or AI videos it has.' }),
       h('li', { text: 'Barracuda, Arkose Labs, HUMAN and Fastly bot reports were not gathered: their figures sit behind sign-up forms or pages we could not read.' })))
 }
 
@@ -808,33 +874,33 @@ const wikiTiles = (q, name) => [
 
 function explore() {
   const pick = scope.project
-  const name = pick ? S.ENTITY.label(pick) : 'All Wikimedia projects'
+  const name = pick ? S.ENTITY.label(pick) : 'Wikipedia and its sister sites'
   return h('div', { class: 'view wrap' },
     ...viewHead(`Explore: ${name}`, 'Choose a Wikipedia above to see its own traffic and editing. The address keeps your choice.'),
     section('Who reads it', 'Page views by people and by bots, each month.',
       ...wikiTiles((v) => S.projectQuery(v, scope, known), name)),
-    section('Every Wikipedia', 'Edits by people, 2026 against 2019, January to November.',
+    section('Every Wikipedia', `Edits by people, ${known.year} against 2019, ${known.range}.`,
       tile({
-        title: 'Where bots do most of the reading', cls: 'span-2', sub: 'Bots’ share of each Wikipedia’s page views, January to November 2026. The most bot-heavy shown.',
-        queries: () => ['run: wikimedia -> projects_2019_vs_2026'],
-        explain: ['Each Wikipedia’s page views from declared and disguised bots, as a share of all its views, January to November 2026.'],
-        draw: ([rows], body) => C.bars(chartBox(body), [...rows].sort((a, b) => b.bot_view_share_2026 - a.bot_view_share_2026).slice(0, narrow() ? 10 : 15).map((r) => ({ label: r.name, value: r.bot_view_share_2026 })), { horizontal: true, direct: true, format: p0, label: 'Share of page views from bots' }),
-        read: ([rows]) => { const r = [...rows].sort((a, b) => b.bot_view_share_2026 - a.bot_view_share_2026)[5]; return ['Each bar is one Wikipedia; a longer bar means more of its readers were bots. On ', { b: r.name }, ', ', { b: in100(r.bot_view_share_2026) }, ' page views came from bots.'] },
-        finding: ([rows]) => { const r = rows.reduce((a, x) => (x.bot_view_share_2026 > a.bot_view_share_2026 ? x : a)); return [{ b: r.name }, ` had the most: ${in100(r.bot_view_share_2026)} views from bots.`] },
-        say: ([name, value]) => `${name}: ${value} of page views came from bots in 2026 so far.`,
+        title: 'Where bots do most of the reading', cls: 'span-2', sub: `Bots’ share of each Wikipedia’s page views, ${known.range} ${known.year}. The most bot-heavy shown.`,
+        queries: () => ['run: wikimedia -> projects_vs_2019'],
+        explain: [`Each Wikipedia’s page views from declared and disguised bots, as a share of all its views, ${known.range} ${known.year}.`],
+        draw: ([rows], body) => C.bars(chartBox(body), [...rows].sort((a, b) => b.bot_view_share_latest - a.bot_view_share_latest).slice(0, narrow() ? 10 : 15).map((r) => ({ label: r.name, value: r.bot_view_share_latest })), { horizontal: true, direct: true, format: p0, label: 'Share of page views from bots' }),
+        read: ([rows]) => { const r = [...rows].sort((a, b) => b.bot_view_share_latest - a.bot_view_share_latest)[5]; return ['Each bar is one Wikipedia. A longer bar means more of its readers were bots. On ', { b: r.name }, ', ', { b: in100(r.bot_view_share_latest) }, ' page views came from bots.'] },
+        finding: ([rows]) => { const r = rows.reduce((a, x) => (x.bot_view_share_latest > a.bot_view_share_latest ? x : a)); return [{ b: r.name }, ` had the most: ${in100(r.bot_view_share_latest)} views from bots.`] },
+        say: ([name, value]) => `${name}: ${value} of page views came from bots in ${known.year} so far.`,
         terms: ['Bot', 'Page view', 'Partial period'],
         matters: 'Where bots make most of the views, a Wikipedia’s traffic says more about crawlers than about readers.',
-        method: 'Bots are the ones Wikimedia caught: those that say they are bots, and since April 2020 those it spots pretending to be people. Others still count as people.',
+        method: 'Bots are the ones Wikimedia caught. Those are the ones that say they are bots, and since April 2020 the ones it spots pretending to be people. Others still count as people.',
       }),
       tile({
         title: 'Which Wikipedias lost the most human editing', sub: 'Open one to see its page.', cls: 'span-2',
-        queries: () => ['run: wikimedia -> projects_2019_vs_2026'],
-        explain: ['Each language’s edits by people in January to November 2026, and the change since the same months of 2019.'],
-        draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.project_code, name: r.name, value: r.human_edits_2026, change: r.human_edit_change_pct / 100 })), { valueLabel: 'Edits by people, 2026', changeLabel: 'Since 2019', good: 'rise', onOpen: openEntity }),
-        read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['Each row is one Wikipedia, biggest falls first. On ', { b: r.name }, ' people made ', { b: C.fmt(r.human_edits_2026) }, ' edits from January to November 2026, against ', { b: C.fmt(r.human_edits_2019) }, ' in the same months of 2019.'] },
+        queries: () => ['run: wikimedia -> projects_vs_2019'],
+        explain: [`Each language’s edits by people in ${known.range} ${known.year}, and the change since the same months of 2019.`],
+        draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.project_code, name: r.name, value: r.human_edits_latest, change: r.human_edit_change_pct / 100 })), { valueLabel: `Edits by people, ${known.year}`, changeLabel: 'Since 2019', good: 'rise', onOpen: openEntity }),
+        read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['Each row is one Wikipedia, biggest falls first. On ', { b: r.name }, ' people made ', { b: C.fmt(r.human_edits_latest) }, ` edits in ${known.range} ${known.year}, against `, { b: C.fmt(r.human_edits_2019) }, ' in the same months of 2019.'] },
         finding: ([rows]) => [{ b: rows[0].name }, ` fell most: ${p0(rows[0].human_edit_change_pct)} since 2019.`],
         terms: ['Edit', 'Partial period'],
-        method: 'January to November in both years, so 2026’s unfinished December does not count against it.',
+        method: `${known.range} in both years, so the months of ${known.year} still to come do not count against it.`,
       })))
 }
 
@@ -843,20 +909,20 @@ function entity() {
   const nm = S.ENTITY.label(id)
   const q = (v) => S.entityQuery(v, id, scope, known)
   return h('div', { class: 'view wrap' },
-    ...viewHead(nm, 'Its readers and editors, each month, and how 2026 compares with 2019.', [h('a', { href: linkTo('explore'), text: 'Explore' }), ` / ${nm}`]),
+    ...viewHead(nm, `Its readers and editors, each month, and how ${known.year} compares with 2019.`, [h('a', { href: linkTo('explore'), text: 'Explore' }), ` / ${nm}`]),
     tile({
-      title: `${nm}, 2026 against 2019`, cls: 'numbers', sub: 'January to November of each year.',
-      queries: () => [q('projects_2019_vs_2026')],
-      explain: [`Edits by people on ${nm} in January to November 2026 and 2019, and the bot shares of its 2026 views and edits.`],
+      title: `${nm}, ${known.year} against 2019`, cls: 'numbers', sub: `${known.range} of each year.`,
+      queries: () => [q('projects_vs_2019')],
+      explain: [`Edits by people on ${nm} in ${known.range} ${known.year} and 2019, and the bot shares of its ${known.year} views and edits.`],
       draw: ([[r]], body) => body.append(h('div', { class: 'kpis' },
-        ...[['Edits by people, 2026', C.fmt(r.human_edits_2026), 'January to November'],
+        ...[[`Edits by people, ${known.year}`, C.fmt(r.human_edits_latest), known.range],
           ['Edits by people, 2019', C.fmt(r.human_edits_2019), 'same months'],
           ['Change since 2019', p1(r.human_edit_change_pct), 'edits by people'],
-          ['Bot share of views, 2026', p1(r.bot_view_share_2026), `bots made ${p1(r.bot_edit_share_2026)} of edits`]]
+          [`Bot share of views, ${known.year}`, p1(r.bot_view_share_latest), `bots made ${p1(r.bot_edit_share_latest)} of edits`]]
           .map(([label, value, sub]) => h('div', { class: 'kpi' }, h('div', { class: 'kpi__label', text: label }), h('div', { class: 'kpi__value', text: value }), h('div', { class: 'kpi__sub', text: sub }))))),
-      read: ([[r]]) => ['People made ', { b: C.fmt(r.human_edits_2026) }, ' edits so far in 2026, ', { b: p0(Math.abs(r.human_edit_change_pct)) }, r.human_edit_change_pct < 0 ? ' fewer' : ' more', ' than in the same months of 2019.'],
+      read: ([[r]]) => ['People made ', { b: C.fmt(r.human_edits_latest) }, ` edits so far in ${known.year}, `, { b: p0(Math.abs(r.human_edit_change_pct)) }, r.human_edit_change_pct < 0 ? ' fewer' : ' more', ' than in the same months of 2019.'],
       terms: ['Edit', 'Bot', 'Partial period'],
-      method: 'Edits by people are registered plus anonymous editors. January to November in both years.',
+      method: `Edits by people are registered plus anonymous editors. ${known.range} in both years.`,
     }),
     section('Month by month', 'Page views by kind of visitor, the bot shares, and edits by kind of editor.',
       ...wikiTiles(q, nm)))
@@ -885,16 +951,16 @@ function about() {
     h('section', { class: 'prose' },
       h('h2', { text: 'Measured here' }),
       h('ul', {},
-        h('li', {}, link('https://wikimedia.org/api/rest_v1/', 'Wikimedia Analytics API'), ': page views by agent and edits by editor type, monthly, for all projects and the largest Wikipedias. CC0. Disguised (automated) bots are counted from April 2020 only.'),
+        h('li', {}, link('https://wikimedia.org/api/rest_v1/', 'Wikimedia Analytics API'), ': page views by agent and edits by editor type, monthly, for Wikipedia and its sister sites together and for the largest Wikipedias. CC0. Disguised (automated) bots are counted from April 2020 only.'),
         h('li', {}, link('https://pubmed.ncbi.nlm.nih.gov/', 'PubMed'), ' (US National Library of Medicine): yearly counts of abstracts using chosen words, and all abstracts.'),
         h('li', {}, link('https://api.stackexchange.com/', 'Stack Exchange API'), ': questions asked on Stack Overflow each month. CC BY-SA.'),
         h('li', {}, link('https://www.gharchive.org/', 'GH Archive'), ': public GitHub events in one sampled hour a month, and how many came from bot accounts. From 2026 the archive’s public feed changed what it carries, so the trend stops at December 2025.'),
         h('li', {}, 'Monthly views of the English Wikipedia article "Dead Internet theory", from the same Wikimedia API.')),
-      h('p', { text: 'All read on 12 December 2026 and reshaped into monthly or yearly tables for this app; the scripts that fetch and shape them are in the package’s pipeline folder. None of these publishers made or checks this app.' }),
+      h('p', { text: 'Wikimedia, Stack Overflow and the article’s views are read again each month (the header says how far they reach); the rest was read on 12 December 2026. All are reshaped into monthly or yearly tables for this app; the scripts that fetch and shape them are in the package’s pipeline folder. None of these publishers made or checks this app.' }),
       h('h2', { text: 'Reported by others' }),
       h('p', { text: 'Figures published by security vendors, platforms, studies and Europol, each read on the page linked beside it and shown as theirs. Removal counts are enforcement: what a platform caught, never how many fakes exist.' }),
       h('h2', { text: 'Partial periods' }),
-      h('p', { text: 'The data was read on 12 December 2026. December 2026 is not over, so yearly comparisons use January to November of every year, and 2026 is marked partial wherever a whole year is shown.' }),
+      h('p', { text: `The newest whole month is ${mw(known.through)}. ${known.year} is not over, so yearly comparisons use ${known.range} of every year, and ${known.year} is marked partial wherever a whole year is shown.` }),
       h('h2', { text: 'What the words mean' }),
       h('dl', { class: 'back__terms' }, ...Object.entries(S.TERMS || {}).flatMap(([word, means]) => [h('dt', { text: word }), h('dd', { text: means })]))),
     gaps())

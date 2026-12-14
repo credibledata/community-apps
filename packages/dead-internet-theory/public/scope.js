@@ -4,6 +4,7 @@ export const SOURCE = 'wikimedia'
 export const HEADLINE = 'wikimedia'
 export const SOURCES = 'Wikimedia Analytics API, PubMed, Stack Exchange, GH Archive, and reports by the companies named'
 export const TERMS = {
+  'Restated': 'A figure for an earlier year that a later report changed. Both versions are kept, each with its report.',
   'Bot': 'Software that visits or posts on its own, with no person at the keyboard at that moment.',
   'Spider': 'Wikimedia’s name for a bot that says it is one, such as a search engine’s crawler.',
   'Automated': 'Wikimedia’s name for traffic that does not say it is a bot but that Wikimedia’s rules caught behaving like one. Counted only since April 2020.',
@@ -13,7 +14,7 @@ export const TERMS = {
   'AI crawler': 'A bot that fetches pages to train or feed an AI model, such as OpenAI’s GPTBot.',
   'Reported figure': 'A number a company or agency published about itself or the web. Shown as theirs: this app did not measure it.',
   'Enforcement count': 'How many accounts or tracks a platform removed. It says what was caught, not how many fakes exist.',
-  'Partial period': 'A month or year that was not over when the data was read, on 12 December 2026. Marked wherever it appears.',
+  'Partial period': 'A month or year that was not over when the data was read. Marked wherever it appears.',
   'Per 10,000 abstracts': 'How many PubMed abstracts in a year use a word, for every 10,000 abstracts published that year.',
 }
 
@@ -38,7 +39,7 @@ export const TILES = {
   agents: { view: 'views_by_agent', ignore: [] },
   shares: { view: 'bot_shares_by_month', ignore: [] },
   edits: { view: 'edits_by_type', ignore: [] },
-  ranking: { view: 'projects_2019_vs_2026', ignore: ['project'] },
+  ranking: { view: 'projects_vs_2019', ignore: ['project'] },
 }
 
 /** One project's view: the project in scope, or all projects together when none is picked (never the sum of every

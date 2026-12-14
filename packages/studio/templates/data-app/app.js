@@ -355,7 +355,7 @@ function paint(toTop, same) {
 
 async function selfCheck() {
   // Each number in bold in a first-screen sentence is checked against the view its data-query names, and each number
-  // in the lead chart's card (.lead), its "Read it like this" line included, and the headline numbers card
+  // in the lead chart's card (.lead), the explanation under it included, and the headline numbers card
   // (cls: 'numbers') against that card's own views.
   // Every wait has one deadline: a card or query that fails or has not answered in 20 s fails the check.
   const deadline = Date.now() + 20000
@@ -410,8 +410,8 @@ async function selfCheck() {
   if (!$('#main .headline')) fails.push('The Overview has no .headline')
   else if (![...document.querySelectorAll('#main .headline :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The headline has no number from the model in bold')
   if (!$('#main .lead .chart')) fails.push('The Overview has no lead chart (a .lead card with a chart)')
-  // The first chart a stranger sees teaches its own reading: one real mark read aloud, with its number from the rows.
-  else if (![...document.querySelectorAll('#main .lead .card__read :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The lead chart has no "Read it like this" line with a number from its rows in bold (the card\'s `read`)')
+  // The first chart a stranger sees teaches its own reading: one real mark in plain words, with its number from the rows.
+  else if (![...document.querySelectorAll('#main .lead .card__read :is(strong, b)')].some((n) => /\d/.test(n.textContent))) fails.push('The lead chart has no explanation under it with a number from its rows in bold (the card\'s `read`)')
   for (const [sel, what] of [['#main .headline', 'the headline'], ['#main .lead .chart', 'the lead chart'], ['#main .find', 'the find control']]) {
     const n = $(sel)
     if (n && n.getBoundingClientRect().bottom + scrollY > innerHeight) fails.push(`${what} ends ${Math.round(n.getBoundingClientRect().bottom + scrollY)} px down, below the first screen (${innerHeight} px)`)
@@ -489,8 +489,9 @@ function overview() {
         queries: () => [S.viewQuery('by_month', S.DEFAULT_SCOPE, known)],
         explain: ['Complaints per month, all of them, closed as duplicates left out.'],
         draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.m.slice(0, 7)), [{ name: 'Complaints', values: rows.map((r) => r.complaint_count), color: '--accent' }], { height: innerWidth < 640 ? 200 : 260 }),
-        // ADAPT: one real mark read aloud, from the rows: here the latest month, as a point on the line.
-        read: ([rows]) => ['The line’s last point is ', { b: rows.at(-1).m.slice(0, 7) }, ': New Yorkers made ', { b: C.fmt(rows.at(-1).complaint_count) }, ' rat complaints that month. The higher the line, the more complaints.'],
+        // ADAPT: the explanation under the chart, shown with no label: one real mark from the rows, in sentences a
+        // person would say aloud (reference/reader.md, "Say it plainly"). Here, the latest month.
+        read: ([rows]) => ['A higher line means more complaints. In ', { b: rows.at(-1).m.slice(0, 7) }, ', the latest month, New Yorkers made ', { b: C.fmt(rows.at(-1).complaint_count) }, '.'],
         // ADAPT: what a hover says, as a sentence: `lines` are the mark's name, then its values as text.
         say: ([month, value]) => `In ${month}, New Yorkers made ${value.replace(/^.*: /, '')} rat complaints to 311.`,
         terms: ['311'],
@@ -514,8 +515,8 @@ function explore() {
         queries: () => [S.tileQuery('boroughs', scope, known)],
         explain: ['Complaints per borough under the scope.'],
         draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: r.borough, value: r.complaint_count })), { horizontal: true, selected: scope.borough, onPick: (b) => toggleScope('borough', b) }),
-        // ADAPT: read a mark that teaches, from the middle of the chart. The top row is the finding's, never both.
-        read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['Each bar is one borough, and a longer bar is more complaints: ', { b: r.borough }, ' had ', { b: C.fmt(r.complaint_count) }, '.'] },
+        // ADAPT: explain with a mark that teaches, from the middle of the chart. The top row is the finding's, never both.
+        read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['A longer bar means more complaints. ', { b: r.borough }, ' had ', { b: C.fmt(r.complaint_count) }, '.'] },
         finding: ([rows]) => [{ b: rows[0].borough }, ' complains most.'],
         say: ([borough, value]) => `${borough}: ${value} rat complaints under these filters.`,
         terms: ['311'],
@@ -527,7 +528,7 @@ function explore() {
         explain: ['The share of each borough’s complaints with no closing date, under the scope.'],
         draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: r.borough, value: r.open_share })), { horizontal: true, direct: true, format: (v) => C.pct(v, 0), label: 'Complaints still open' }),
         // ADAPT: a share or a chance is a count in every sentence (C.outOf); only the axis and the bar labels keep percent.
-        read: ([rows]) => { const r = rows.reduce((a, x) => (Math.abs(x.open_share - 0.5) < Math.abs(a.open_share - 0.5) ? x : a)); return ['Each bar is one borough. In ', { b: r.borough }, ', ', { b: C.outOf(r.open_share) }, ' complaints are still open.'] },
+        read: ([rows]) => { const r = rows.reduce((a, x) => (Math.abs(x.open_share - 0.5) < Math.abs(a.open_share - 0.5) ? x : a)); return ['In ', { b: r.borough }, ', ', { b: C.outOf(r.open_share) }, ' complaints are still waiting to be closed.'] },
         say: ([borough], d) => `${borough}: ${C.outOf(d.value)} complaints are still open.`,
         terms: ['311'],
         matters: 'A complaint left open is a block still waiting for someone to come.',
@@ -560,7 +561,7 @@ function entity() {
         queries: () => [S.entityQuery('by_month', id, scope, known)],
         explain: ['This ZIP code\'s complaints per month under the scope.'],
         draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.m.slice(0, 7)), [{ name: S.ENTITY.label(id), values: rows.map((r) => r.complaint_count), color: '--accent' }]),
-        read: ([rows]) => ['Each point is one month in ', { b: S.ENTITY.label(id) }, ': the last, ', { b: rows.at(-1).m.slice(0, 7) }, ', had ', { b: C.fmt(rows.at(-1).complaint_count) }, ' complaints.'],
+        read: ([rows]) => [{ b: S.ENTITY.label(id) }, ' had ', { b: C.fmt(rows.at(-1).complaint_count) }, ' complaints in ', { b: rows.at(-1).m.slice(0, 7) }, ', its latest month.'],
         say: ([month, value]) => `In ${month}, ${S.ENTITY.label(id)} had ${value.replace(/^.*: /, '')} rat complaints.`,
         terms: ['311', 'ZIP code'],
       })))

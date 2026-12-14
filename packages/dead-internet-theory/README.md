@@ -10,10 +10,12 @@ and says for each whether the claim holds.
    Answered by their reported figures, side by side for the same year with who is counting and what they sell,
    against Wikimedia's own split of page views into user, spider and automated agents (monthly since 2016; the
    automated class starts April 2020). Baseline: the years before generative AI, 2016 to 2022.
-   *Answer: partly true.* Vendors disagree for the same year (Imperva/Incapsula about half, Cloudflare, Akamai and F5
-   lower), each counting its own customers' traffic. On Wikimedia, bots made 51.1% of page views from January to
-   November 2026, against 20.7% in the same months of 2019 (`wikimedia -> headline`), while views by people fell 22.0%.
-   Datasets: reported vendor figures; Wikimedia page views. Baseline: 2019 and the years before.
+   *Answer: partly true.* Vendors give different figures for the same year. Imperva/Incapsula says about half of
+   traffic is bots; Cloudflare, Akamai and F5 say less. Each counts only its own customers' traffic. On Wikipedia and
+   its sister sites, bots made 51.1 in 100 page views at the first run (data through November 2026, so January to November), against
+   27.3 in 100 in the same months of 2021, the first full year of the new count (`wikimedia -> headline`; the page
+   reads it again after each monthly refresh). Views by people fell 21.9%.
+   Datasets: reported vendor figures; Wikimedia page views.
 2. **Are AI crawlers taking over?** Reported crawler shares from network operators, against Wikimedia spider and
    automated views. Baseline: 2016 to 2022 spider share.
    *Answer: true, and rising.* Cloudflare reports AI crawlers taking many pages per visitor sent back; on Wikipedia
@@ -36,11 +38,14 @@ and says for each whether the claim holds.
    delivered a day, but those draw at most about 3% of streams: uploads yes, listening no. Datasets: reported figures; PubMed.
 5. **Are people posting less?** Stack Overflow questions per month and Wikipedia edits by registered and anonymous
    people against bots. Baseline: 2015 to 2019.
-   *Answer: mixed.* Questions on Stack Overflow collapsed from 2019 to 2026 (`stackoverflow -> by_year_jan_nov`), as people
-   asked chatbots instead, but edits by people on Wikipedia fell only 1.8% (January to November, 2026 against
-   2019). Datasets: Stack Exchange API; Wikimedia edits. GH Archive shows bots making a growing share of public GitHub activity up to December 2025
-   (`gharchive -> by_month_kept`); 2026 is left out because the public feed changed what it carries. Views of the "Dead Internet theory" article show when
-   the theory was in the news.
+   *Answer: mixed.* Questions on Stack Overflow fell sharply from 2019 to 2026
+   (`stackoverflow -> by_year_jan_nov`). Edits by people on the 52 largest Wikipedias fell from 119.1 million in 2021
+   to 102.6 million in 2026, January to November (`wikimedia -> human_edits_by_part`). Across Wikipedia and its sister
+   sites, edits by people fell 2.8% over the same years (`wikimedia -> headline`). The jump in 2019 came from
+   Wikidata, where edits by people doubled. Datasets: Stack Exchange API; Wikimedia edits. GH Archive shows bots
+   making a growing share of public GitHub activity up to December 2025 (`gharchive -> by_month_kept`). 2026 is left
+   out because the public feed changed what it carries. Views of the "Dead Internet theory" article show when the
+   theory was in the news.
 
 Interest in the theory itself: monthly views of the English "Dead Internet theory" article.
 
@@ -92,6 +97,43 @@ counts are channel removals, not how many fake accounts or AI videos it has.
 - The thing: a robot at a keyboard, typing into a browser.
 - The place: a globe of the web, its links half lit.
 - The unit, arranged by the data: 100 page views as 100 figures, 51 robots and 49 people (bots' 51.1% share of
-  Wikimedia page views, January to November 2026, `wikimedia -> headline`). Picked: it names the subject and is true.
+  Wikimedia page views at the first run, data through November 2026, `wikimedia -> headline`). Picked: it names the subject and is true.
+
+## Refresh
+
+The app refreshes itself on the 3rd of each month at 15:00 UTC (`workflows.refresh` in `publisher.json`,
+`x-schedule: 0 15 3 * *`): Wikimedia's monthly page view and edit counts for the month just ended are out within the
+first two days. The schedule is off until a person switches it on from the workflow's page in Credible after the
+merge. A run takes about 8 minutes.
+
+Refreshed, written whole by every run into the `live` area of the `community` database; the model reads only the
+newest run named in `live.refresh_runs`:
+
+| Table | Key | Rows a run | Rows a year (12 runs) |
+|---|---|---|---|
+| `live.dead_internet_theory__wikimedia` | project, month, metric, agent, built_at | about 63,000 (62,987 in the first run), growing by about 385 a month | about 760,000 |
+| `live.dead_internet_theory__stackoverflow` | month, built_at | about 221 | about 2,700 |
+| `live.dead_internet_theory__article_views` | month, built_at | about 46 | about 560 |
+
+Loaded once (a revisit changes them): `dead_internet_theory__reported_v2`, `__trends`, `__projects`, `__pubmed` and
+`__gharchive`.
+
+The job (`pipeline/refresh.sh`) fetches the Wikimedia page views by agent and edits by editor type for all projects
+and the 52 tracked Wikipedias, the views of the article "Dead Internet theory", and Stack Overflow's questions per
+month from the Stack Exchange API, then shapes them with `pipeline/shape_refresh.py`. It refuses (exit 6) a table
+outside its row bounds, so a short answer from a source never blanks the app. After a run, the header's "Data
+through", the headline, the year labels and every "January to …" range move to the newest whole month.
+
+The Stack Exchange API allows about 300 requests a day per address without a key, and one run uses about 221. One
+run a month fits; two runs in a day do not (the second stops with exit 5).
+
+To run it by hand, from the package's root:
+
+```sh
+mkdir -p /tmp/refresh-run && cd /tmp/refresh-run && bash "$OLDPWD"/skill_sets/refresh/dead-internet-theory-refresh/assets/refresh_job.sh
+```
+
+On exit 0, load each entry of `/tmp/refresh-run/load_plan.json` with `load_database_table`, in order,
+`live.refresh_runs` last.
 
 Built by Credible's app-builder.
