@@ -22,6 +22,8 @@ const Flake = () => (
 export function Masthead({ current, units }: { current: Page; units: Units }) {
   return (
     <header class="mast">
+      {/* the way back to the community's other apps; a new tab, since an app in Credible cannot move the page it sits in */}
+      <a class="more-apps" href="https://community.credibledata.com/apps/#snow-and-skiing" target="_blank" rel="noopener">More apps&nbsp;↗</a>
       <a class="name" href={href(["today"])}><Flake />Snowline</a>
       <nav aria-label="Sections">
         {NAV.map(([k, label, parts]) => <a href={href(parts)} aria-current={current === k ? "page" : undefined}>{label}</a>)}

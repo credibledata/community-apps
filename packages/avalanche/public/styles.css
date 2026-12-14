@@ -248,8 +248,26 @@ a {
   background: var(--mast-bg);
 }
 .masthead .page {
+  position: relative;
   padding-top: 0;
   padding-bottom: 0;
+}
+/* "More apps": the way back to the community's other apps, in the masthead's top right corner. */
+.masthead .more-apps {
+  position: absolute;
+  top: calc(-1 * var(--sp-4));
+  right: var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--mast-soft);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.masthead .more-apps::after {
+  content: "\00a0\2197";
+}
+.masthead .more-apps:hover {
+  color: var(--mast-fg);
+  text-decoration: underline;
 }
 .masthead .source {
   margin: 0;
