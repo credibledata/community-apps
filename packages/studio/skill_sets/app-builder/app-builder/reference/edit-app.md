@@ -42,7 +42,7 @@ Then for the app as a whole:
 
    It takes three or four minutes; `--views explore` checks one view. Each `FIND` line is a chart with nothing to
    click, a click that redraws no other card, a filter that does not clear, a tooltip missing, a control that
-   changes nothing, a view with no cards, a page that does not follow the reader's light or dark mode, or a card that leaves a stranger behind (`data-app-explorer`'s `reference/reader.md`): a chart with no "Read it like this" line, a tooltip that is not a sentence, a statistics word with no meaning, an info mark that does not open on how to read it. Fix each (pass `onPick` and `selected`, or `onBrush`, as `data-app-explorer` says), or name it
+   changes nothing, a view with no cards, a page that does not follow the reader's light or dark mode, or a card that leaves a stranger behind (`data-app-explorer`'s `reference/reader.md`): a chart with no explanation under it, a tooltip that is not a sentence, a statistics word with no meaning, an info mark that does not open on how to read it. Fix each (pass `onPick` and `selected`, or `onBrush`, as `data-app-explorer` says), or name it
    under "The editor's read" with its reason, such as a card that is meant to ignore a filter and says so in its
    method note. Run it again after the fixes.
 6. **What would a reader ask next** that the app cannot answer? When a dataset already in the package answers it,

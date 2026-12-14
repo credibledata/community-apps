@@ -136,15 +136,17 @@ finding. Label marks directly rather than with legends, keeping a key only where
 
 **Every card is written for a stranger.** The reader came from a post and does not read charts for a living;
 `reference/reader.md` says who they are and what each card owes them, and it is part of this skill, not an extra.
-In short: a title in the reader's words, never a statistic's name; under each chart a "Read it like this" line that
+In short: a title in the reader's words, never a statistic's name; under each chart a plain explanation, with no label in front of it, that
 reads one real mark aloud (`read`); chances and shares as counts ("57 in 100", `C.outOf`); outcomes and groups
 named as the reader would name them; every tooltip a sentence (`say`); every word they may not know replaced or
-given a meaning (`terms`). The form stays as rich as the finding deserves: the card teaches it.
+given a meaning (`terms`). Every sentence is one a person would say aloud to a friend: short, one idea each, and
+no formula repeated from card to card (`reference/reader.md`, "Say it plainly"). The form stays as rich as the
+finding deserves: the card teaches it.
 
 **The words carry the meaning, then the method.** The lede of each view and each card's finding are plain
 sentences built from the data, with the entity they name in bold ("**Idaho** grew fastest, +6.1%"): what the reader
 is looking at, what it shows, and, for a comparison, which places or groups are being compared, by name. Someone who
-has never seen the subject should get each card from its title, its reading line and its finding alone. Every card
+has never seen the subject should get each card from its title, its explanation and its finding alone. Every card
 has a method note, one plain line on what it cannot tell the reader and why: a missing period, rows without a place,
 "associations, not causes". The rule that made a number (a threshold, a split, a median, a proxy, a baseline) goes
 on the info mark's back, in an `explain` line under "For the curious", never as the card's first words; a reader who
@@ -218,7 +220,7 @@ On top of the checks in `data-app-page`:
   is true in the page (`document.fonts.check` is true even when the face is missing), and the shots show the serif
   in ledes and descriptions.
 - No label overlaps another or runs off its chart in any shot, at either width.
-- Every card has a finding and a method note; every chart card has a "Read it like this" line and a tooltip that
+- Every card has a finding and a method note; every chart card has an explanation under it and a tooltip that
   is a sentence; no card's front uses a word its reader may not know without a meaning in its `terms`; and each info
   mark's back opens on how to read the card and gives, under "For the curious", a definition for every query.
 - The cold read in `reference/reader.md`, "Check it", is done from the final phone shots, and every card it

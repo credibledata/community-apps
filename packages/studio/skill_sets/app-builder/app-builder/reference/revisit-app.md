@@ -3,7 +3,7 @@
 How a revisit of one published community app is staged: by a person in a chat that picks the `app-builder` skill
 set and names the app ("Revisit us-power-grid"), or by the monthly `revisit-app` workflow once it has picked the
 app. The revisit itself runs in the app's own package on the agent computer: fresh data, the card's info mark and
-reading line, the theme and the first screen, and one source that takes it deeper. It ends, like a build, with a pull request on
+explanation, the theme and the first screen, and one source that takes it deeper. It ends, like a build, with a pull request on
 credibledata/community-apps for a person to review.
 
 An app named in a chat must have a `community-card.json` and no open pull request at
@@ -16,7 +16,7 @@ revisit without step 1's notes and say so.
 
 1. **Look before you stage.** Read its `README.md`, `publisher.json` and `public/app.js` on GitHub. Note, for the
    instruction: the date its data runs to (the README's sources table), what its frame lacks against the studio's
-   template (an info mark on each card, a "Read it like this" line under each chart, a theme on `<html>`, a first screen with a headline), and the "What is next" its README or pull request
+   template (an info mark on each card, an explanation under each chart, a theme on `<html>`, a first screen with a headline), and the "What is next" its README or pull request
    named.
 2. **Stage the revisit.** If `stage_work` is not offered to you, stop and say the revisit needs someone who can
    edit the app's package, with the app's name.

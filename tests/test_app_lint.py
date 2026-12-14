@@ -69,7 +69,7 @@ class AppLintTest(unittest.TestCase):
         self.failing("was made before the last edit under public/")
 
     def test_a_finding_fails_unless_it_is_accepted_word_for_word(self):
-        finding = "explore | Seeds | a chart with no \"Read it like this\" line (the card's read)"
+        finding = "explore | Seeds | a chart with no explanation under it (the card's read)"
         self.receipt(findings=[finding])
         self.failing("the interaction check found: explore | Seeds")
         (self.pkg / "checks" / "accepted.md").write_text(f"- {finding}\n  The chart is a picture of the logo, with nothing to read.\n")

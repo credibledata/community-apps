@@ -23,7 +23,7 @@ out the same.
 - **The app is not the publisher.** Never use a data publisher's logo, name as a brand, or palette; the app credits
   them as a source.
 - **Every card** has a title in the reader's words (uppercase, or a headline in some looks), a description saying
-  what it shows and what clicking does, the chart, a "Read it like this" line that reads one real mark aloud, a
+  what it shows and what clicking does, the chart, a plain explanation that reads one real mark, a
   sentence stating its finding, a method note, and an info mark (ⓘ) in its corner, never a text button, that turns it
   over to the card explained for a stranger: how to read it, what its words mean, why it matters, what it cannot
   tell them, where the numbers come from, and, folded, each query and its rows (`reference/reader.md`).
