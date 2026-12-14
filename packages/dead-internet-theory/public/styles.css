@@ -91,6 +91,8 @@ strong { color: var(--text-strong); font-weight: 650; }
 .app-header { --logo-here: #ffffff; }
 :is([data-masthead="light"], [data-masthead="bar"]) .app-header { --logo-here: var(--logo-ink, #1a1a1a); }
 .app-name__title { font: 400 var(--fs-2xl)/1.1 var(--font-display); letter-spacing: -0.015em; }
+.app-name__home { display: flex; flex-direction: column; gap: inherit; color: inherit; }
+.app-name__home:hover { text-decoration: none; }
 .app-nav { display: flex; gap: var(--sp-4); flex: 1; }
 .app-nav a { color: var(--band-text); padding: var(--sp-1) 0; border-bottom: 2px solid transparent; font-weight: 400; }
 .app-nav a:hover { text-decoration: none; border-bottom-color: currentColor; }
@@ -386,3 +388,5 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .chain li.muted { color: var(--text-muted); }
 .chain li.is-accent { border-left: 3px solid var(--accent); padding-left: var(--sp-2); }
 .chain small { color: var(--text-muted); }
+.app-community { margin-left: 0.75em; padding-left: 0.75em; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); color: inherit; white-space: nowrap; }
+.app-community::after { content: "\00a0\2197"; }

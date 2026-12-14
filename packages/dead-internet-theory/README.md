@@ -61,8 +61,9 @@ Interest in the theory itself: monthly views of the English "Dead Internet theor
 | Stack Overflow questions per month | Stack Exchange API | content CC BY-SA; API terms of use | https://api.stackexchange.com/2.3/questions?site=stackoverflow&filter=total | 2026-12-12 | 221 months, 2008-08 to 2026-12 (partial) | none |
 | GitHub public events by bot accounts | GH Archive | "data is licensed under CC-BY" per gharchive.org (to confirm on About) | https://data.gharchive.org/YYYY-MM-15-12.json.gz | 2026-12-12 | 143 sampled hours, 2015-01 to 2026-11 | one hour a month (the 15th, 12:00 UTC); counted, not kept |
 
-Managed tables in the `community` database: `dead_internet_theory__wikimedia` (62,987 rows), `__projects` (55),
-`__pubmed` (270), `__stackoverflow` (221), `__gharchive` (143), `__article_views` (46).
+Managed tables in the `community` database: `live.dead_internet_theory__wikimedia` (62,987 rows in the first run),
+`live.dead_internet_theory__stackoverflow` (221) and `live.dead_internet_theory__article_views` (46), which the
+monthly refresh adds to; `dead_internet_theory__projects` (55), `__pubmed` (270) and `__gharchive` (143), loaded once.
 
 Found while shaping: from January 2026 GH Archive's bot-app events fall from about a third of events to under a
 tenth while total events hold steady; actors collapse in 2026-08, and from 2026-09 the sampled hours hold far fewer
