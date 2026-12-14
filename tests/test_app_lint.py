@@ -23,6 +23,11 @@ class AppLintTest(unittest.TestCase):
         self.public.mkdir(parents=True)
         for f in ("card.js", "cards.css", "charts.js", "charts.css", "themes.css", "index.html", "app.js"):
             shutil.copy(TEMPLATES / f, self.public / f)
+        self.page(lambda html: html.replace("/apps/#nyc-rats", "/apps/#coffee-prices"))
+
+    def page(self, change):
+        index = self.public / "index.html"
+        index.write_text(change(index.read_text()))
         self.receipt()
 
     def receipt(self, **change):
@@ -52,6 +57,18 @@ class AppLintTest(unittest.TestCase):
         self.receipt()
         self.failing("public/cards.css is missing")
         self.failing("does not link cards.css")
+
+    def test_no_link_back_to_the_apps_page_fails(self):
+        self.page(lambda html: html.replace('class="app-community" href="https://community.credibledata.com/apps/#coffee-prices"', 'class="app-community" href="#/"'))
+        self.failing('has no "More apps" link to https://community.credibledata.com/apps/#coffee-prices')
+
+    def test_a_link_naming_another_package_fails(self):
+        self.page(lambda html: html.replace("/apps/#coffee-prices", "/apps/#nyc-rats"))
+        self.failing('names nyc-rats')
+
+    def test_a_link_that_would_leave_the_page_fails(self):
+        self.page(lambda html: html.replace('/apps/#coffee-prices" target="_blank"', '/apps/#coffee-prices"'))
+        self.failing('must open a new tab')
 
     def test_a_card_of_the_apps_own_fails(self):
         with open(self.public / "app.js", "a") as f:

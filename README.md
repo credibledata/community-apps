@@ -9,7 +9,7 @@ reads, and an HTML app in the package's `public/` directory, served by Publisher
 | The 2026 Wildfire Season | How 2026's US fire season compared with every season since 2015, and where, when and why the fires burned | [`packages/wildfire-season-2026`](packages/wildfire-season-2026) |
 | New York EV registrations | Whether New York's new EV registrations fell after the federal clean vehicle tax credit ended on 30 September 2025 | [`packages/ev-registrations-2026`](packages/ev-registrations-2026) |
 | Project FeederWatch explorer | How winter feeder birds across North America changed from 1988-89 to 2023-24, by species, region and yard | [`packages/feederwatch`](packages/feederwatch) |
-| Colorado Avalanche Explorer | Where, when and how Colorado's avalanches run, how storms and warm-ups drive them, and who gets caught, from CAIC reports and SNOTEL | [`packages/avalanche`](packages/avalanche) |
+| Avalanches in Colorado | Where, when and how Colorado's avalanches run, how storms and warm-ups drive them, and who gets caught, from CAIC reports and SNOTEL | [`packages/avalanche`](packages/avalanche) |
 | Forever Market | What sells, what to craft, how to level a profession, where to farm and which cross-faction trades pay on WoW: Forever's US auction houses, updated hourly | [`packages/wow-forever-market`](packages/wow-forever-market) |
 | Snowline | Today's snow at the world's ski areas against each one's own normal, where to ski in a given week, every area's terrain, and sixty winters of snow cover | [`packages/snow-and-skiing`](packages/snow-and-skiing) |
 

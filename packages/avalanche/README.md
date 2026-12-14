@@ -1,4 +1,4 @@
-# Colorado Avalanche Explorer
+# Avalanches in Colorado
 
 A data app on Colorado avalanches: the observations reported to the Colorado Avalanche Information Center (CAIC),
 the accidents CAIC wrote up, and the SNOTEL snowpack in each forecast zone. Coverage is reliable from the 2010-11
