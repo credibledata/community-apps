@@ -9,9 +9,11 @@
 # each table must add: new or changed rows, and removed keys, all stamped with this run's built_at), and writes
 # ./load_plan.json: what each load_database_table call takes, area_now last. SNOWLINE_PUBLISHER and
 # SNOWLINE_ENVIRONMENT name the read-back Publisher (default: this computer's own, http://127.0.0.1:4000, box).
+# A source whose fetch or build fails is held: the run goes on without it and its stored rows stay (the plan's
+# held_sources, each with the last line of its log). More than a third of the sources failing stops the run (exit 5).
 # Exit codes: 0 the rows and the plan are written; 2 refused (run inside the mount, not a day, or a day after today);
 # 3 the preflight failed (nothing installed or fetched); 4 the install failed (nothing fetched); 5 the refresh failed
-# (the log names the step; nothing written); 6 the files failed their check (no plan written); 7 refused, the stored
+# (the log names the step, or the sources held; nothing written); 6 the files failed their check (no plan written); 7 refused, the stored
 # tables are as new as this run (a day before the stored one; nothing fetched). On any exit but 0, load nothing.
 set -euo pipefail
 ASSETS="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,6 +46,20 @@ if ! { uv venv --quiet --python 3.12 "$PKG/pipeline/.venv" && uv pip install --q
   say "stopped at the install (exit 4): nothing fetched"; exit 4
 fi
 
+# The agent computer points SSL_CERT_FILE, REQUESTS_CA_BUNDLE and the other CA variables at its own bundle: the
+# sandbox image's system roots and the sandbox proxy's CA. requests reads REQUESTS_CA_BUNDLE before its own certifi,
+# so a source on a root newer than that image (BC's SwissSign root, in Mozilla's list since July 2025) failed though
+# the pinned certifi has it. The run gets one bundle with both: the pinned certifi's roots, then every file the
+# computer names. It only adds roots.
+CA="$WORK/ca-bundle.pem"
+"$PY" -I -c 'import certifi, sys; sys.stdout.write(open(certifi.where()).read())' > "$CA"
+seen=""
+for f in "${SSL_CERT_FILE:-}" "${REQUESTS_CA_BUNDLE:-}" "${CURL_CA_BUNDLE:-}" "${AWS_CA_BUNDLE:-}"; do
+  if [ -n "$f" ] && [ -f "$f" ] && [[ " $seen " != *" $f "* ]]; then printf '\n' >> "$CA"; cat "$f" >> "$CA"; seen="$seen $f"; fi
+done
+say "certificates: the pinned certifi's roots plus${seen:- nothing else}"
+export SSL_CERT_FILE="$CA" REQUESTS_CA_BUNDLE="$CA" CURL_CA_BUNDLE="$CA" AWS_CA_BUNDLE="$CA"
+
 say "daily refresh for $DAY, reading back from $SNOWLINE_PUBLISHER ($SNOWLINE_ENVIRONMENT)"
 # HOME in the job directory: DuckDB installs its httpfs extension under ~/.duckdb
 mkdir -p "$WORK/home"
@@ -61,4 +77,5 @@ if ! "$PY" -I "$ASSETS/box/load_plan.py" "$WORK/out" "$DAY" > "$WORK/load_plan.j
   rm -f "$WORK/load_plan.json.partial"; say "stopped at the file check (exit 6): load nothing"; exit 6
 fi
 mv "$WORK/load_plan.json.partial" "$WORK/load_plan.json"
-say "done in $(( $(date +%s) - T0 ))s: $WORK/load_plan.json lists the appends, area_now last"
+HELD=$("$PY" -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["held_sources"]))' "$WORK/load_plan.json")
+say "done in $(( $(date +%s) - T0 ))s, $HELD sources held: $WORK/load_plan.json lists the appends, area_now last"

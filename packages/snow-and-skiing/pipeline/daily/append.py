@@ -15,6 +15,10 @@ every row of the other tables. Numbers count as equal within 1e-9 of their size,
 Writes OUT/<table>.parquet for each table with rows to add (the built table's columns, then built_at and removed) and
 OUT/manifest.json: the day, built_at, the newest stored built_at, and per table its load key, file, rows and how many
 rows were new, changed, removed and unchanged. SNOWLINE_BUILT_AT is this run's stamp (run.py sets it).
+
+A row a held source feeds (sources.py, SNOWLINE_HELD) is left out on both sides, so its stored version stays: no
+change, and no removal for a key the build lacks only because its source was down. A table the build names as held
+writes nothing. Each table's count of stored keys kept this way is `held`.
 """
 from __future__ import annotations
 
@@ -31,6 +35,9 @@ import pyarrow.parquet as pq
 PKG = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PKG / "pipeline"))
 from shared import seasons as S  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sources as SRC  # noqa: E402
 
 DAILY = PKG / "data-local" / "work" / "daily"
 STORED = DAILY / "stored"
@@ -89,13 +96,21 @@ def differs(a: pd.Series, b: pd.Series) -> np.ndarray:
     return (xn != yn) | (~xn & ~yn & (x.astype(str).to_numpy() != y.astype(str).to_numpy()))
 
 
-def table_rows(name: str, key: list[str], built: pa.Table, stored: pd.DataFrame, day: pd.Timestamp, stamp: pd.Timestamp):
-    """The rows to add to one table, as an Arrow table, and the counts (new, changed, removed, unchanged)."""
+def table_rows(name: str, key: list[str], built: pa.Table, stored: pd.DataFrame, day: pd.Timestamp, stamp: pd.Timestamp,
+               hold=lambda df: np.zeros(len(df), dtype=bool)):
+    """The rows to add to one table, as an Arrow table, and the counts (new, changed, removed, unchanged, held).
+    hold(df) marks the rows a held source feeds; they are left out of both sides."""
     b = built.to_pandas()
     lost = [c for c in stored.columns if c not in b.columns and c not in ("built_at", "removed")]
     if lost:  # a load would write NULL there for every row it adds
         raise SystemExit(f"{name}: stored column(s) {lost} are not built; a changed table needs a person's full refresh")
+    hb = hold(b)
+    if hb.any():
+        built = built.filter(pa.array(~hb))
+        b = b[~hb].reset_index(drop=True)
     live = stored[~stored["removed"].fillna(False).astype(bool)]
+    hl = hold(live)
+    live = live[~hl]
     live = live.set_index(keys(live, key)) if len(live) else live
     bk = keys(b, key)
     has = bk.isin(live.index).to_numpy()
@@ -118,7 +133,7 @@ def table_rows(name: str, key: list[str], built: pa.Table, stored: pd.DataFrame,
     out = out.append_column("built_at", pa.array([stamp.to_pydatetime()] * out.num_rows, STAMP))
     out = out.append_column("removed", pa.array([False] * rows.num_rows + [True] * len(gone), pa.bool_()))
     return out, {"new": int((~has).sum()), "changed": int(changed.sum()), "removed": int(len(gone)),
-                 "unchanged": int((has & ~changed).sum())}
+                 "unchanged": int((has & ~changed).sum()), "held": int(hl.sum())}
 
 
 def main(out: Path) -> list[dict]:
@@ -128,12 +143,19 @@ def main(out: Path) -> list[dict]:
     newest = stored_built_at()
     if newest is not None and stamp <= newest:
         raise SystemExit(f"this run's built_at {stamp} is not newer than the stored {newest}: nothing written")
+    held = SRC.held()
+    driver = pd.read_parquet(READ / "daily_area_driver.parquet", columns=["area_id", "snow_source", "station_source"])
     tables = []
     for t in man["tables"]:
         name, key = t["table"], t["key"]
-        built = pq.read_table(out / "built" / t["file"])
         stored = pd.read_parquet(STORED / f"{name}.parquet")
-        rows, n = table_rows(name, key, built, stored, day, stamp)
+        if t.get("held"):
+            n = int((~stored["removed"].fillna(False).astype(bool)).sum())
+            tables.append({"table": name, "key": key + ["built_at"], "file": None, "rows": 0, "new": 0, "changed": 0,
+                           "removed": 0, "unchanged": 0, "held": n})
+            continue
+        built = pq.read_table(out / "built" / t["file"])
+        rows, n = table_rows(name, key, built, stored, day, stamp, lambda df, name=name: SRC.held_rows(name, df, held, driver))
         f = None
         if rows.num_rows:
             f = f"{name}.parquet"
@@ -147,4 +169,4 @@ def main(out: Path) -> list[dict]:
 if __name__ == "__main__":
     for t in main(Path(sys.argv[1])):
         print(f"{t['table']:16} {t['rows']:>8} rows to add: {t['new']} new, {t['changed']} changed, {t['removed']} removed, "
-              f"{t['unchanged']} unchanged")
+              f"{t['unchanged']} unchanged, {t['held']} held")

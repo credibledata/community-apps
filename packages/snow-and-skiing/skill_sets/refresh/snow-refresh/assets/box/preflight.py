@@ -1,6 +1,7 @@
-"""Preflight for the daily-refresh job on Credible's agent computer: checks what the job needs before it spends
-anything (no install, no fetch, no load). Writes preflight.json in the work directory and exits 1 when any check
-fails, so the run stops early and says why.
+"""Preflight for the daily-refresh job on Credible's agent computer: checks what the job cannot start without
+before it spends anything (no install, no fetch, no load). Writes preflight.json in the work directory and exits 1
+when any of those fails, so the run stops early and says why. A source host that does not answer is a warning, not
+a failure: the job tries its fetch anyway and holds that source alone if it fails (pipeline/daily/sources.py).
 
   python3 -I preflight.py --work /workspace/jobs/<id>/work [--skip-network]
 
@@ -14,6 +15,7 @@ import json
 import os
 import pathlib
 import shutil
+import ssl
 import subprocess
 import sys
 import urllib.error
@@ -24,10 +26,14 @@ from concurrent.futures import ThreadPoolExecutor
 # the libraries, 0.9 GB; data-local at its peak, 0.4 GB; DuckDB's httpfs extension and the tables, a few MB
 NEED_DISK_GB = 3.0
 PACKAGE = "snow-and-skiing"
-# every host the job reaches: the installs, then each daily fetcher's (pipeline/daily/steps.py and the steps run.py starts)
-HOSTS = {
+# the hosts the install needs: without them nothing can run
+NEEDED = {
     "PyPI (the pinned libraries)": "https://pypi.org/simple/duckdb/",
     "PyPI files": "https://files.pythonhosted.org/",
+}
+# each daily fetcher's hosts (pipeline/daily/steps.py and the steps run.py starts): one that does not answer holds
+# only its own source
+HOSTS = {
     "DuckDB extensions (httpfs, for GHCN-Daily)": "https://extensions.duckdb.org/",
     "NRCS SNOTEL": "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/",
     "GHCN-Daily on AWS": "https://noaa-ghcn-pds.s3.amazonaws.com/",
@@ -50,16 +56,24 @@ HOSTS = {
 PYTHON_DOWNLOAD = "https://github.com/astral-sh/python-build-standalone/releases"
 
 
-def reach(url: str) -> str | None:
-    """None when the host answers at all (any status below 500), else why not."""
+def reach(url: str) -> tuple[bool, str]:
+    """Whether the host answers at all (any status below 500), and what it said. A certificate this computer's own list
+    does not know still counts as an answer: the job adds the roots of the certifi it pins to that list
+    (daily_job.sh), and a source that still fails is held alone. www.env.gov.bc.ca has a SwissSign root that Mozilla
+    added in July 2025, which the agent computer's list lacks."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "snow-and-skiing-preflight"})
         with urllib.request.urlopen(req, timeout=15) as r:
-            return None if r.status < 500 else f"HTTP {r.status}"
+            return r.status < 500, f"HTTP {r.status}"
     except urllib.error.HTTPError as e:
-        return None if e.code < 500 else f"HTTP {e.code}"
+        return e.code < 500, f"HTTP {e.code}"
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, ssl.SSLCertVerificationError):
+            return True, (f"answered with a certificate this computer's list does not know ({e.reason.verify_message}); "
+                          "the job adds the roots of the certifi it pins")
+        return False, f"URLError: {e}"[:160]
     except Exception as e:  # noqa: BLE001 - any failure to connect is the answer
-        return f"{type(e).__name__}: {e}"[:160]
+        return False, f"{type(e).__name__}: {e}"[:160]
 
 
 def run(cmd: list[str]) -> str | None:
@@ -98,8 +112,8 @@ def main(argv=None) -> int:
     work = pathlib.Path(a.work).resolve()
     checks = []
 
-    def add(name, ok, detail):
-        checks.append({"check": name, "ok": bool(ok), "detail": detail})
+    def add(name, ok, detail, needed=True):
+        checks.append({"check": name, "ok": bool(ok), "detail": detail, "needed": needed})
 
     pipe = pathlib.Path(__file__).resolve().parents[5] / "pipeline" / "daily" / "run.py"
     add("the package's pipeline on the mount", pipe.is_file(), str(pipe.parents[1]))
@@ -113,24 +127,32 @@ def main(argv=None) -> int:
     if py312:
         add("Python 3.12", True, py312)
     elif not a.skip_network:
-        err = reach(PYTHON_DOWNLOAD)
-        add("Python 3.12", err is None, "none here; uv downloads it from GitHub, which answers" if err is None
-            else f"none here, and uv cannot download it: {PYTHON_DOWNLOAD}: {err}")
+        ok, said = reach(PYTHON_DOWNLOAD)
+        add("Python 3.12", ok, "none here; uv downloads it from GitHub, which answers" if ok
+            else f"none here, and uv cannot download it: {PYTHON_DOWNLOAD}: {said}")
     duck = run(["duckdb", "--version"])
     add("duckdb CLI (the IMS step, pipeline/app/build.sh)", duck, duck or "missing from PATH")
     ok, detail = publisher_answers()
     add("read-back Publisher answers a daily_* query", ok, detail)
     if not a.skip_network:
+        hosts = {**NEEDED, **HOSTS}
         with ThreadPoolExecutor(8) as ex:
-            errs = dict(zip(HOSTS, ex.map(reach, HOSTS.values())))
-        for name, url in HOSTS.items():
-            add(f"egress to {name}", errs[name] is None, url if errs[name] is None else f"{url}: {errs[name]}")
-    out = {"ok": all(c["ok"] for c in checks), "checks": checks}
+            answers = dict(zip(hosts, ex.map(reach, hosts.values())))
+        for name, url in hosts.items():
+            ok, said = answers[name]
+            add(f"egress to {name}", ok, f"{url}: {said}", needed=name in NEEDED)
+    out = {"ok": all(c["ok"] for c in checks if c["needed"]), "checks": checks}
     (work / "preflight.json").write_text(json.dumps(out, indent=1))
     for c in checks:
-        print(f"ok   {c['check']}: {c['detail']}" if c["ok"] else f"FAIL {c['check']}: {c['detail']}; nothing ran")
+        if c["ok"]:
+            print(f"ok   {c['check']}: {c['detail']}")
+        elif c["needed"]:
+            print(f"FAIL {c['check']}: {c['detail']}; nothing ran")
+        else:
+            print(f"WARN {c['check']}: {c['detail']}; the job tries it anyway and holds this source alone if its fetch fails")
     if not out["ok"]:
-        print(f"preflight failed ({sum(not c['ok'] for c in checks)} of {len(checks)} checks): nothing was installed, fetched or loaded")
+        failed = sum(not c["ok"] for c in checks if c["needed"])
+        print(f"preflight failed ({failed} of {sum(c['needed'] for c in checks)} needed checks): nothing was installed, fetched or loaded")
     return 0 if out["ok"] else 1
 
 
