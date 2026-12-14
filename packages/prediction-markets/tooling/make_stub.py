@@ -127,13 +127,13 @@ for (v, c, h, lo), (n, s_, k) in cal.items():
                            event_key=f"{v}:SAMPLE-{c}-{h}-{int(lo * 10)}-{i // 3}", category=c, question="Sample question",
                            outcome_label=None, url=None, currency="mana" if v == "manifold" else "usd", ts=NOW,
                            anchor_ts=NOW, anchor_basis="scheduled_close", days_to_anchor=float(HZ[h] or 30),
-                           scheduled_close_ts=NOW, answer_ts=None, price=mp, price_raw=mp, y=1.0 if i < k else 0.0,
+                           scheduled_close_ts=NOW, answer_ts=None, settled_ts=NOW, price=mp, price_raw=mp, y=1.0 if i < k else 0.0,
                            is_thin=False, is_multi=False, spread=None, premium_to_date=10 ** R.uniform(2.5, 6.5),
                            base_rate=base_ch[(c, h)], fee=0.0, half_spread=0.0, built_at=NOW))
 write("pm_scored", [("venue", "s"), ("market_id", "s"), ("horizon", "s"), ("event_key", "s"), ("category", "s"),
                     ("question", "s"), ("outcome_label", "s"), ("url", "s"), ("currency", "s"), ("ts", "ts"),
                     ("anchor_ts", "ts"), ("anchor_basis", "s"), ("days_to_anchor", "d"), ("scheduled_close_ts", "ts"),
-                    ("answer_ts", "ts"), ("price", "d"), ("price_raw", "d"), ("y", "d"), ("is_thin", "b"),
+                    ("answer_ts", "ts"), ("settled_ts", "ts"), ("price", "d"), ("price_raw", "d"), ("y", "d"), ("is_thin", "b"),
                     ("is_multi", "b"), ("spread", "d"), ("premium_to_date", "d"), ("base_rate", "d"), ("fee", "d"),
                     ("half_spread", "d"), ("built_at", "ts")], scored)
 

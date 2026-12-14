@@ -109,7 +109,9 @@ export function FedPage({ params }: { params: Record<string, string> }) {
   if (shownMonths.length > 1) { const d = new Date(shownMonths[0] + "-01T00:00:00Z"); const end = new Date(shownMonths[shownMonths.length - 1] + "-01T00:00:00Z"); while (d < end) { const k = d.toISOString().slice(0, 7); if (!shownMonths.includes(k)) gaps.push(k + "-01"); d.setUTCMonth(d.getUTCMonth() + 1); } }
   // the marks each explanation reads aloud: a minor outcome now, the meeting whose price climbed most, a release the favourite missed
   const minorNow = nowV.filter((r) => OUT_MINOR.has(String(r.outcome))).sort((a, b) => n(b.price)! - n(a.price)!).map((r) => ({ label: String(r.outcome_label), price: r.price }))[0];
-  const climb = past.rows.filter((r) => n(r.price_30d) != null && n(r.price_1d) != null).sort((a, b) => (n(b.price_1d)! - n(b.price_30d)!) - (n(a.price_1d)! - n(a.price_30d)!))[0];
+  // never the meeting the finding names: the lowest price at the picked distance
+  const lowAt = [...past.rows].filter((r) => n(r[`price_${d}d`]) != null).sort((a, b) => n(a[`price_${d}d`])! - n(b[`price_${d}d`])!)[0];
+  const climb = past.rows.filter((r) => n(r.price_30d) != null && n(r.price_1d) != null && String(r.meeting_date) !== String(lowAt?.meeting_date)).sort((a, b) => (n(b.price_1d)! - n(b.price_30d)!) - (n(a.price_1d)! - n(a.price_30d)!))[0];
   const miss = rel.find((g) => g.fav && !g.favHeld && g !== rel[0]) ?? rel.find((g) => g.fav && !g.favHeld);
   return (
     <>
@@ -136,8 +138,8 @@ export function FedPage({ params }: { params: Record<string, string> }) {
       </Section>
 
       <Section title="How early the market saw each Fed decision coming" finding={past.status === "ok" ? pastFinding(past.rows, d) : null}
-        read={climb ? <>Each upright line is one meeting on one venue. The hollow dot is the price 30 days before, and the line runs to the day before. Before the <b>{fmt.day(climb.meeting_date)}</b> meeting, {venueName(climb.venue)} went from {fmt.cents(climb.price_30d)} to {fmt.cents(climb.price_1d)} on what the Fed then did.</> : null}
-        method="The filled dot is the distance picked above. Under the 50¢ line, the decision was not the favourite.">
+        read={climb ? <>Each upright line is one meeting on one venue, running from the price 30 days before to the price the day before. Before the <b>{fmt.day(climb.meeting_date)}</b> meeting, {venueName(climb.venue)} went from {fmt.cents(climb.price_30d)} to {fmt.cents(climb.price_1d)} on what the Fed then did.</> : null}
+        method="The filled dot is the distance picked above, and the open ones are the other two. Under the 50¢ line, the decision was not the favourite.">
         <div class="controls"><Seg label="Days before" value={d} onChange={(x) => setParams({ d: x === "1" ? null : x })} options={[["1", "1 day before"], ["7", "7 days"], ["30", "30 days"]]} /></div>
         <Load q={past} h={280} soon="Fills in once the score step has built it.">
           {(rows) => {
@@ -154,7 +156,7 @@ export function FedPage({ params }: { params: Record<string, string> }) {
             const low = rows.filter((q) => n(q[key]) != null).sort((a, b) => n(a[key])! - n(b[key])!)[0];
             return <><EventPaths name="fed-past" label="Price on the decision that came, 30, 7 and 1 day before each Fed meeting" marks={marks} pick={pick} h={280} xFmt={(x) => fmt.monthShort(x)}
               note={low ? { key: `${low.meeting_date}|${low.venue}`, label: `${fmt.dayShort(low.meeting_date)} ${String(low.meeting_date).slice(0, 4)}: ${String(low.decision_label).toLowerCase()}` } : undefined} />
-              <ul class="legend">{[...new Set(rows.map((r) => String(r.venue)))].map((x) => <li><i class="sw dot" style={{ background: venueColor(x) }} />{venueName(x)}</li>)}<li><i class="sw hollow-dot" />30 days before</li><li><i class="sw dot" style={{ background: "var(--ink-2)" }} />{d === "1" ? "The day before" : `${d} days before`}, as picked</li></ul>
+              <ul class="legend">{[...new Set(rows.map((r) => String(r.venue)))].map((x) => <li><i class="sw dot" style={{ background: venueColor(x) }} />{venueName(x)}</li>)}<li><i class="sw dot" style={{ background: "var(--ink-2)" }} />{d === "1" ? "The day before" : `${d} days before`}, as picked</li><li><i class="sw hollow-dot" />The other two distances</li></ul>
               <TableView rows={rows} cols={[{ key: "meeting_date", label: "Meeting", fmt: fmt.day }, { key: "decision_label", label: "Decision" }, { key: "venue", label: "Venue", fmt: venueName }, { key: "price_1d", label: "1 day", fmt: fmt.cents, num: true }, { key: "price_7d", label: "7 days", fmt: fmt.cents, num: true }, { key: "price_30d", label: "30 days", fmt: fmt.cents, num: true }]} /></>;
           }}
         </Load>

@@ -68,7 +68,8 @@ export function BusinessPage({ params }: { params: Record<string, string> }) {
   const volMark = (() => { const m = chartMonths[chartMonths.length - 1]; if (!m) return null; const rs = inChart.filter((r) => String(r.month) === m); return { m, n: rs.reduce((s, r) => s + (n(r.notional_usd) ?? 0), 0), p: rs.reduce((s, r) => s + (n(r.premium_usd) ?? 0), 0) }; })();
   const mixMark = (() => { const ms = shownMonths(gRows, isPartial); const m = ms[ms.length - 1]; if (!m) return null; const rs = gRows.filter((r) => String(r.month) === m && r.category_group === "sports"); return rs.length ? { m, n: rs.reduce((s, r) => s + (n(r.notional_usd) ?? 0), 0), p: rs.reduce((s, r) => s + (n(r.premium_usd) ?? 0), 0) } : null; })();
   const sportsMark = (() => { const lastK = ks.length ? toDate(ks[ks.length - 1].m)! : null; const alone = (d: { x: Date }) => marks.every((o) => o === d || Math.abs(+o.x - +d.x) > 20 * 86400000); const mk = [...marks].reverse().filter((d) => lastK && d.x <= lastK && alone(d)).find((d) => ks.some((k) => toDate(k.m)!.toISOString().slice(0, 7) === d.x.toISOString().slice(0, 7))); if (!mk) return null; const k = ks.find((q) => toDate(q.m)!.toISOString().slice(0, 7) === mk.x.toISOString().slice(0, 7))!; return { m: k.m, s: k.s, label: String(mk.label) }; })();
-  const tpMark = tp.rows.filter((r) => n(r.gap_lo)! > 0 && !r.inside_fee_band).sort((a, b) => n(a.gap_lo)! - n(b.gap_lo)!)[0];
+  // the first column wholly outside the band: a column holds gaps from gap_lo up to the next cent
+  const tpMark = fee != null ? tp.rows.filter((r) => n(r.gap_lo)! >= fee).sort((a, b) => n(a.gap_lo)! - n(b.gap_lo)!)[0] : undefined;
   return (
     <>
       <PageHead title="How much is traded, and what" lede={<>Venues report volume by counting every contract at its $1 payout. Most contracts cost far less. This page sets what traders actually paid beside that headline count. It shows what they trade, where their money sits, and whether the same contract costs the same on two venues.</>} />
@@ -132,7 +133,7 @@ export function BusinessPage({ params }: { params: Record<string, string> }) {
         method="Kalshi only, since Polymarket publishes no figure for money held. The 30 days run to the data's end, a different window from the monthly charts above.">
         <Load q={mvt} h={320} soon="Fills in once the score step has built it.">
           {(rows) => <Slope name="money-vs-trading" label="Share of dollars paid against share of money held, by kind of question, Kalshi" aTitle="Share of dollars paid" bTitle="Share of money held" aShort="Paid" bShort="Held" fmtV={(x) => fmt.pct(x, x > 0 && x < 0.01 ? 1 : 0)}
-            rows={GROUP_ORDER.map((g) => rows.find((r) => r.category_group === g)).filter(Boolean).map((r: any) => ({ key: r.category_group, label: r.group_label, a: n(r.share_premium) ?? 0, b: n(r.share_open_interest) ?? 0, strong: r.category_group === "politics" || r.category_group === "crypto",
+            rows={GROUP_ORDER.map((g) => rows.find((r) => r.category_group === g)).filter((r: any) => r && n(r.share_premium) != null && n(r.share_open_interest) != null).map((r: any) => ({ key: r.category_group, label: r.group_label, a: n(r.share_premium)!, b: n(r.share_open_interest)!, strong: r.category_group === "politics" || r.category_group === "crypto",
               aria: `${r.group_label}: ${fmt.pct(r.share_premium, 1)} of dollars paid, ${fmt.pct(r.share_open_interest, 1)} of money held`,
               tip: <><b>{r.group_label}</b><div>It drew {fmt.perDollar(r.share_premium)} paid in the 30 days, and holds {fmt.perDollar(r.share_open_interest)} still in open contracts. In a week, traders paid {fmt.dec(r.turnover_7d, 1)} times the money held.</div></> }))} />}
         </Load>
@@ -150,7 +151,7 @@ export function BusinessPage({ params }: { params: Record<string, string> }) {
 
       <Section title="The same contract, two prices: Kalshi minus Polymarket"
         finding={tpAll ? <>Of {fmt.int(tpAll)} matched prices{tpContracts ? <> across {fmt.int(tpContracts)} contracts</> : null}, {fmt.outOf(tpIn / tpAll)} sat within {fee}¢ of each other. That gap is less than it costs to trade it away.</> : null}
-        read={tpMark ? <>Each column counts matched prices with that gap. The shaded band is what fees and half the spreads would take. In <b>{fmt.int(tpMark.n_pairs)}</b> of them, Kalshi was {n(tpMark.gap_lo)}¢ higher, just outside the band.</> : null}
+        read={tpMark ? <>Each column counts matched prices with that gap. The shaded band is what fees and half the spreads would take. In <b>{fmt.int(tpMark.n_pairs)}</b> of them, Kalshi was {n(tpMark.gap_lo)} to {n(tpMark.gap_lo)! + 1}¢ higher, just outside the band.</> : null}
         method="Contracts checked by hand as the same, priced at the same minute. The end columns hold every gap of 20¢ or more.">
         <Load q={tp} h={220} soon="Fills in once the score step has built the matched contracts.">
           {(rows) => (

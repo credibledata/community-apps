@@ -135,6 +135,9 @@ for (const [name, hash] of routes) {
             if (Math.abs(bin - b.rec_bin_lo) > 1e-9) out.push(`${b.market_id}: price ${b.price_now} is not in bin ${b.rec_bin_lo}`);
             checked++;
           }
+          // a join that misses leaves every line without a record, which the loop above would skip: on this data
+          // about four lines in five carry one, so fewer than half is a broken join, not thin history
+          if (board.length && checked < board.length / 2) out.push(`only ${checked} of ${board.length} board rows carry a record`);
           return { out, checked, rows: board.length };
         });
         chk.out.slice(0, 8).forEach((o) => problems.push(`${tag}: board record: ${o}`));
@@ -171,9 +174,10 @@ for (const [name, hash] of routes) {
           const cls = el.className.split(" ")[0];
           if (cls === "read" && t.split(" ").length > 45) out.words.push(`plain: ${cls} over 45 words: "${t.slice(0, 60)}"`);
           if (/;|\(|\)/.test(t)) out.words.push(`plain: ${cls} has a semicolon or brackets: "${t.slice(0, 80)}"`);
-          if (/[a-z”’]: [a-zA-Z“]/.test(t)) out.words.push(`plain: ${cls} joins with a colon: "${t.slice(0, 80)}"`);
+          if (/[A-Za-z0-9”’]: [A-Za-z0-9“]/.test(t)) out.words.push(`plain: ${cls} joins with a colon: "${t.slice(0, 80)}"`);
           if ((cls === "read" || cls === "finding") && /(?<![.\d])\d{1,3}%/.test(t)) out.words.push(`plain: ${cls} gives a share as a percentage: "${t.slice(0, 80)}"`);
         }
+        for (const t of tips) if (/;/.test(t)) out.words.push(`plain: a tooltip has a semicolon: "${t.slice(0, 80)}"`);
         for (const s of document.querySelectorAll(".soon")) out.soon.push(s.textContent.replace(/^Coming soon\.\s*/, "").slice(0, 90));
         for (const s of document.querySelectorAll(".error")) out.errors.push(s.textContent.slice(0, 200));
         return out;

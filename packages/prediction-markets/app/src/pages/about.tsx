@@ -61,14 +61,14 @@ export function AboutPage() {
       <Section title="From millions of markets to tens of thousands scored"
         finding={fx("funnel_kalshi_listed") && fx("funnel_kalshi_scored_h7") ? <>Kalshi has listed {fmt.int(fx("funnel_kalshi_listed")!.value)} markets. {fmt.int(fx("funnel_kalshi_scored_h7")!.value)} of them can be scored a week before their answer. Most markets never trade, and most that do live for less than a week, so they have no price a week out.</> : null}
         read={pRow ? <>Read a row left to right. Polymarket listed <b>{fmt.int(pRow.listed)}</b> markets. {fmt.int(pRow.traded)} of them ever traded, and {fmt.int(pRow.scored)} were scored a week out.</> : null}
-        method="A market is scored a week out only if it was open and priced 7 days before its answer, had at least $1,000 paid by then, and settled. Thin means priced a week out but below a floor, and shown apart.">
+        method="A market is scored a week out only if it was open and priced 7 days before its answer, had at least $1,000 paid by then, and settled. Thin means priced a week out but below a floor, and shown apart. The counts are from the last full rebuild, not the daily refresh.">
         <Load q={facts} h={160} soon="Fills in once the score step has written its facts table.">
           {() => (
             <div class="tv-scroll"><table class="tbl narrow">
-              <thead><tr><th>Venue</th><th>Data through</th>{FUNNEL.map(([, l]) => <th class="num">{l}</th>)}</tr></thead>
+              <thead><tr><th>Venue</th>{FUNNEL.map(([, l]) => <th class="num">{l}</th>)}</tr></thead>
               <tbody>{venues.map((v) => {
                 const m = meta.rows.find((r) => r.venue === v);
-                return <tr><td>{venueName(v)}{v === "manifold" ? <div class="muted">play money: "paid" is in mana</div> : null}</td><td>{m ? fmt.dayTime(m.data_through_ts) : "–"}</td>{FUNNEL.map(([k]) => <td class="num">{fmt.int(fx(`funnel_${v}_${k}`)?.value)}</td>)}</tr>;
+                return <tr><td>{venueName(v)}{v === "manifold" ? <div class="muted">play money: "paid" is in mana</div> : null}</td>{FUNNEL.map(([k]) => <td class="num">{fmt.int(fx(`funnel_${v}_${k}`)?.value)}</td>)}</tr>;
               })}</tbody>
             </table></div>
           )}

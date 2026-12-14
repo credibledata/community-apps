@@ -146,15 +146,16 @@ export const fmt = {
     const p = num(v);
     if (p == null) return DASH;
     if (p > 0 && p < 0.005) return "fewer than 1 in 100";
-    if (p < 1 && p > 0.995) return "more than 99 in 100";
+    if (p < 1 && p >= 0.995) return "more than 99 in 100";
     return `${Math.round(p * 100)} in 100`;
   },
   /** "57 times in 100", for a rate of coming true */
   timesIn(v: unknown): string {
     const p = num(v);
     if (p == null) return DASH;
+    if (p === 0) return "never";
     if (p > 0 && p < 0.005) return "less than once in 100";
-    if (p < 1 && p > 0.995) return "more than 99 times in 100";
+    if (p < 1 && p >= 0.995) return "more than 99 times in 100";
     const k = Math.round(p * 100);
     return k === 1 ? "once in 100" : `${k} times in 100`;
   },
@@ -162,7 +163,8 @@ export const fmt = {
   perDollar(v: unknown): string {
     const p = num(v);
     if (p == null) return DASH;
-    if (p >= 0.0095) { const c = Math.round(p * 100); return c === 100 ? "every dollar" : `${c} cent${c === 1 ? "" : "s"} of every dollar`; }
+    if (p === 0) return "nothing";
+    if (p >= 0.0095) { const c = Math.round(p * 100); return c === 100 ? (p >= 1 ? "every dollar" : "more than 99 cents of every dollar") : `${c} cent${c === 1 ? "" : "s"} of every dollar`; }
     const k = Math.round(p * 1000);
     return k < 1 ? "less than 1 dollar in every 1,000" : `${k} dollar${k === 1 ? "" : "s"} in every 1,000`;
   },
@@ -171,7 +173,7 @@ export const fmt = {
     const p = num(v);
     if (p == null) return DASH;
     const c = Math.round((1 + p) * 100);
-    return c === 100 ? "$1" : c > 100 ? `$${(c / 100).toFixed(2)}` : `${c} cents`;
+    return c === 100 ? "$1" : c > 100 ? `$${(c / 100).toFixed(2)}` : c === 1 ? "1 cent" : `${c} cents`;
   },
   /** a ratio: "1.07 times" */
   times(v: unknown, d = 2): string {

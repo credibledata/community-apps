@@ -116,8 +116,8 @@ schema `prediction_markets`, stored by that key, so the daily refresh can add to
 2. `tooling/load_tables.sh plan`: copies the files and lists each table, its rows and size; loads nothing. It
    refuses a table that is missing (the local twin may be reading a stub), is empty or holds sample rows.
 3. `tooling/load_tables.sh first` the first time (it skips a table already loaded with the same rows), or
-   `tooling/load_tables.sh refresh` after a rebuild (it refuses a table that would lose more than a tenth of its
-   rows).
+   `tooling/load_tables.sh refresh` after a rebuild (it refuses a whole table that would lose more than a tenth of
+   its rows).
 4. `tooling/load_tables.sh verify`: each table's row count on Credible against the file's. It compares row counts
    only, not contents, so a table with the same count but older rows passes.
 

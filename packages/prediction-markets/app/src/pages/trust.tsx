@@ -134,13 +134,13 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
       <Section title="What a dollar spent on Yes returned, before and after fees"
         finding={k0 && p0 ? <>Yes contracts bought a week out at under 5¢ lost {Math.round(-n(k0.return_before)! * 100)} cents of every dollar on Kalshi and {Math.round(-n(p0.return_before)! * 100)} cents on Polymarket, before fees. Fees took the losses to {Math.round(-n(k0.return_after)! * 100)} and {Math.round(-n(p0.return_after)! * 100)} cents.</> : null}
         read={lsMark ? <>Each arrow starts at the return before fees and ends where fees leave it. Bought at <b>{lsMark.lab}</b> on Kalshi, a dollar came back as {fmt.cameBack(lsMark.r.return_before)} before fees and {fmt.cameBack(lsMark.r.return_after)} after, across {fmt.int(lsMark.r.n)} markets.</> : null}
-        method="Yes bought 7 days before the answer and held to the end. Fees are the venue's charge to the buyer plus half the gap between the buy and sell offers.">
+        method="Yes bought 7 days before the answer and held to the end. Fees are the venue's charge to the buyer. On Kalshi they also take half the gap between the buy and sell offers, the market's own where it is known and else the usual one for its price.">
         <Load q={ls} h={340} soon="Fills in once the score step has built it.">
           {(rows) => {
             const buckets = [...new Map(rows.map((r) => [n(r.bucket_lo), r])).values()].sort((a, b) => n(a.bucket_lo)! - n(b.bucket_lo)!);
             const at = (v: string, lo: unknown) => rows.find((r) => r.venue === v && n(r.bucket_lo) === n(lo));
             const say = (v: string, r: Row | undefined, lab: string) => r ? <>On {venueName(v)}, Yes bought at {lab} gave back {fmt.cameBack(r.return_before)} of each dollar before fees, and {fmt.cameBack(r.return_after)} after. That is across {fmt.int(r.n)} markets.</> : <>{venueName(v)} has no markets in this band.</>;
-            return <Arrows name="longshot" label="Return per dollar on Yes by price paid, before and after fees, Kalshi and Polymarket" fmtV={(x) => fmt.signedPct(x)} domain={[-0.8, 0.1]} ticks={[-0.75, -0.5, -0.25, 0]} refLabel="broke even"
+            return <Arrows name="longshot" label="Return per dollar on Yes by price paid, before and after fees, Kalshi and Polymarket" fmtV={(x) => fmt.signedPct(x)} domain={[Math.min(-0.8, ...rows.map((r) => n(r.return_after) ?? 0)) - 0.02, Math.max(0.1, ...rows.flatMap((r) => [n(r.return_before) ?? 0, n(r.return_after) ?? 0])) + 0.02]} ticks={[-0.75, -0.5, -0.25, 0]} refLabel="broke even"
               groups={buckets.map((b) => { const lab = `${Math.round(b.bucket_lo * 100)} to ${Math.round(b.bucket_hi * 100)}¢`; return { key: String(b.bucket_lo), label: lab,
                 items: DOLLAR_VENUES.map((v) => { const r = at(v, b.bucket_lo); return { key: v, color: venueColor(v), from: n(r?.return_before), to: n(r?.return_after), tip: say(v, r, lab),
                   aria: `${venueName(v)}, ${lab}: ${fmt.signedPct(r?.return_before)} before fees, ${fmt.signedPct(r?.return_after)} after` }; }) }; })}

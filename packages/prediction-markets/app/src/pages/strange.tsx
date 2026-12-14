@@ -75,7 +75,7 @@ export function StrangePage() {
       </Section>
 
       <Section title="Dollars paid after the price passed 99¢ for good"
-        finding={after ? <>Of the dollars paid on Polymarket, {fmt.perDollar(after.value)} came after a market's price passed 99¢ and stayed there. That is the app's sign that the answer was known. In the {fmt.int(aa.rows.length)} markets of $100,000 or more where that share was highest, it was {Math.round(minShare! * 100)} cents or more.</> : null}
+        finding={after ? <>Of the dollars paid on Polymarket, {fmt.perDollar(after.value)} came after a market's price passed 99¢ and stayed there. That is the app's sign that the answer was known. In the {fmt.int(aa.rows.length)} markets of $100,000 or more where that share was highest, it was {Math.round(minShare! * 100)} cents of every dollar or more.</> : null}
         read={afterMark ? <>A longer bar means more money paid after the answer was known. <b>{short(String(afterMark.title).replace(/\?$/, ""), 60)}</b> drew {fmt.usd(afterMark.premium_after)} after its price passed 99¢ on {fmt.day(afterMark.answer_ts)}.</> : null}
         method={`The ${TOP_AFTER} of those markets with the most dollars paid after that point, with the month it came. Past 99¢, a buyer pays 99 cents or more for $1 on a question already decided. On-chain trades run to 4 Oct 2026.`}>
         <Load q={aa} h={400} soon="Fills in once the score step has built it.">

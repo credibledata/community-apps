@@ -55,7 +55,8 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
   const topPrice = top ? priceOn(top.day) : null;
   const peak = top && lead && topPrice != null ? { day: top.day, venue: lead.venue, price: topPrice, what: att.key === "news_articles" ? "news coverage" : "Wikipedia reading",
     said: att.key === "news_articles" ? `GDELT counted ${fmt.int(top.v)} news articles` : `the article was read ${fmt.int(top.v)} times` } : null;
-  const moneyRow = moneyBy(markets.rows).sort((a, b) => (b.prem ?? -1) - (a.prem ?? -1))[0];
+  // the finding names every venue's dollars paid, so the explanation reads the other columns of one row
+  const moneyRow = moneyBy(markets.rows).sort((a, b) => (b.prem ?? -1) - (a.prem ?? -1)).find((r) => r.notional != null);
   const relMark = (() => {
     const hz = lead?.rec_horizon ?? nearestHorizon(n(lead?.days_to_anchor)) ?? "h30";
     const r = record.rows.filter((x) => x.horizon === hz && n(x.bin_lo)! >= 0 && n(x.n)! >= 20).sort((a, b) => Math.abs(n(a.bin_lo)! + 0.05 - 0.5) - Math.abs(n(b.bin_lo)! + 0.05 - 0.5))[0];
@@ -174,7 +175,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
       </Section>
 
       <Section title="Money on this question, by venue" finding={moneyFinding(markets.rows)}
-        read={moneyRow ? <>Read a row left to right. On <b>{venueName(moneyRow.venue)}</b>, traders have paid {fmt.usd(moneyRow.prem)} for contracts on this question.{moneyRow.notional != null ? <> Venues count the same trades as {fmt.usd(moneyRow.notional)}, because they count every contract at its $1 payout.</> : null}{moneyRow.oi != null ? <> {fmt.usd(moneyRow.oi)} is still at stake in contracts that have not settled.</> : null}</> : null}
+        read={moneyRow ? <>Read a row left to right. <b>{venueName(moneyRow.venue)}</b> counts the same trades as {fmt.usd(moneyRow.notional)}, because it counts every contract at its $1 payout.{moneyRow.oi != null ? <> {fmt.usd(moneyRow.oi)} is still at stake in contracts that have not settled.</> : null}</> : null}
         method="Each trade is counted once.">
         <Load q={markets} h={120} soon="Volumes fill in once the score step has built them.">
           {(rows) => {
