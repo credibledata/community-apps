@@ -25,6 +25,8 @@ export function Masthead({ current }: { current: Page }) {
   const rows = meta.status === "ok" ? meta.rows : [];
   return (
     <header class="mast">
+      {/* the way back to the community's other apps; a new tab, since an app in Credible cannot move the page it sits in */}
+      <a class="more-apps" href="https://community.credibledata.com/apps/#prediction-markets" target="_blank" rel="noopener">More apps&nbsp;↗</a>
       <div class="mast-top">
         <a class="name" href={href(["board"])}>
           <span class="mark" aria-hidden="true"><i class="y" /><i class="n" /></span>Prediction markets

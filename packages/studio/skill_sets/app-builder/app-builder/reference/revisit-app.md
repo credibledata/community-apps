@@ -47,6 +47,9 @@ revisit without step 1's notes and say so.
    `read`, `say`, `terms` and `matters`, a title in the reader's words, and the terms listed on About. Link `cards.css` in `index.html` after `charts.css`, and delete the app's own card rules from `styles.css` (from
    the comment `/* The info mark in a card's corner` to the next comment, where it has them); add the template's `.map` rules, and replace the app's `.credible-logo` rules with the template's
    (an older app's white chip behind the logo would hide its white letters).
+   Give the header its "More apps" link if it has none: replace the header's `app-name` block in `index.html` with the
+   template's, keeping the app's own title and putting this package's name after the `#` in the link's address, and add
+   the template's `.app-name__home` and `.app-community` rules to `styles.css`.
    Make `index.html` link `themes.css` before `styles.css`, and give the app a theme on `<html>` if it has none, as
    `reference/design.md` 'Colour' says; a colour the app chose for a meaning (a fuel, a party) is carried into
    `styles.css` as an override of that theme, and the palette check in `reference/palette-check.md` passes in both

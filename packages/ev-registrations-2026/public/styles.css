@@ -208,6 +208,11 @@ strong { color: var(--text-strong); font-weight: 650; }
 :is([data-masthead="light"], [data-masthead="bar"]) .app-header .credible-logo { padding: 0; background: none; }
 :is([data-masthead="light"], [data-masthead="bar"]) .app-header .credible-logo path[fill="#1a1a1a"] { fill: var(--logo-ink); }
 .app-name__title { font: 400 var(--fs-2xl)/1.1 var(--font-display); letter-spacing: -0.015em; }
+.app-name__home { display: flex; flex-direction: column; gap: inherit; color: inherit; }
+.app-name__home:hover { text-decoration: none; }
+/* "More apps", on the credit's line: the way back to the community's other apps. */
+.app-community { margin-left: 0.75em; padding-left: 0.75em; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); color: inherit; white-space: nowrap; }
+.app-community::after { content: "\00a0\2197"; }
 .app-nav { display: flex; gap: var(--sp-4); flex: 1; }
 .app-nav a { color: var(--band-text); padding: var(--sp-1) 0; border-bottom: 2px solid transparent; font-weight: 400; }
 .app-nav a:hover { text-decoration: none; border-bottom-color: currentColor; }

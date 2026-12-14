@@ -29,6 +29,11 @@ turns over to. Then the chart module, `themes.css` and d3 as `reference/charts.m
 again whenever the templates change, as a revisit does. The pull request's check fails an app whose shared file is
 not the templates' own.
 
+The header's credit line ends in **More apps**, the reader's way back to the community's other apps. Its address is
+`https://community.credibledata.com/apps/#<package>`: put this package's name after the `#`, so the Apps page opens
+on this app's card. Keep `target="_blank"`, since an app in Credible cannot move the page it sits in. The pull
+request's check fails an app without the link, or with another package's name in it.
+
 ## What `app.js` holds
 
 Read it once. Everything above `// ---- Views` is the frame; keep it as it is:

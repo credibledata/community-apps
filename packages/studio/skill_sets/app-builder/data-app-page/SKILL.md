@@ -19,8 +19,8 @@ skill holds what the page says and the rules every app follows.
 ## The page, top to bottom
 
 1. **The first screen.** What a visitor sees before scrolling, on a phone (390 x 844) as on a desktop (1280 x 800):
-   - The credit, "Made by" and Credible's logo, and the app's plain name, in the header copied from
-     `data-app-explorer`'s `reference/app-frame.md`.
+   - The credit, "Made by" and Credible's logo, with "More apps" beside it, and the app's plain name, in the
+     header copied from `data-app-explorer`'s `reference/app-frame.md`.
    - **The headline**: the strongest true finding in the data, one sentence with its number and what it is compared
      with. "Thanksgiving gas ranks 11th of the last 37 years, in today's dollars", not "Gas prices at Thanksgiving".
      When the brief names a claim in circulation, the headline says whether the data bears it out. It is written
