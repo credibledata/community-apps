@@ -55,6 +55,28 @@ A refreshed table too large to write whole every run needs versioned rows, where
 `packages/snow-and-skiing` in this repository does that, and this skill does not cover it: build the app without
 a refresh, and say first in the hand-over that it needs one a person designs.
 
+## When a source fails
+
+A run here is whole or nothing: when any fetch fails, nothing loads and the app keeps its last finished run. That is
+safe, and it makes the refresh as reliable as its least reliable source, so:
+
+- **Refresh only from the sources the refreshed tables cannot do without.** A source that adds context (a lookup, a
+  boundary, a label) is loaded once. Two sources at most. A refresh that needs more must hold a failed source on its
+  own and load the rest, which this skill does not cover (`packages/snow-and-skiing` does it): build the app without
+  a refresh and say first in the hand-over that it needs one a person designs.
+- **Leave the network to the fetch.** Do not test a source's host before the job: `refresh.sh`'s own fetch, with
+  retries, is the test, and a separate check can stop every run over something the fetch would get past.
+- **Know which certificates the agent computer trusts.** It points `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`,
+  `CURL_CA_BUNDLE` and the other CA variables at its own bundle: the sandbox image's system roots and the sandbox
+  proxy's CA. Python's `ssl`, `requests` (which reads `REQUESTS_CA_BUNDLE` before its own `certifi`) and `curl` use
+  it. A source whose certificate chains to a root newer than that image fails in all of them. Snowline's
+  BC source did, from December 2026, on a SwissSign root Mozilla added in July 2025. A job that installs a pinned
+  `certifi` can join its roots to that bundle, as `packages/snow-and-skiing`'s `daily_job.sh` does. Otherwise, name
+  the certificate error as the cause and do not work around it.
+- **The log's last lines name what failed:** the source and the error's own words (the host, and the HTTP status,
+  timeout or certificate message), not only "a fetch failed". The run reports those words as the cause, and nothing
+  more.
+
 ## Build it
 
 1. **One entry point, `pipeline/refresh.sh <out>`.** It fetches every source afresh into a directory of its own
@@ -73,7 +95,8 @@ a refresh, and say first in the hand-over that it needs one a person designs.
      short, which would otherwise blank the live app, so set them from what the table must hold (32 teams, at
      least 250 games), never 1 and a large number.
    - `data_through`: the newest period in the data, in the reader's words, read from the data.
-   - The script stops with a non-zero status and a plain last line when a fetch fails or a check of its own does.
+   - The script stops with a non-zero status and a plain last line when a fetch fails or a check of its own does:
+     the source and, just above it, the error it printed (see "When a source fails").
      It needs no key or secret, takes no argument but `<out>`, and reads nothing an earlier run left.
 2. **Copy the job and write the app's own skill and brief.** The studio is mounted beside the app:
 
