@@ -4,9 +4,9 @@
 // the other cards (or opens a page), and clicking it again clears it; every scope control redraws cards; a link to an
 // entity opens its page; and the page follows the reader's light or dark mode. On a card built on the frame that
 // explains itself to a stranger (reference/reader.md), it also checks what a reader who does not read charts for a
-// living needs: a "Read it like this" line under every chart, a tooltip that is a sentence, a meaning for every
+// living needs: a plain explanation under every chart, a tooltip that is a sentence, a meaning for every
 // statistics word the card uses, and an info mark that opens on how to read it; that no side is named by its role in
-// the data ("home team"), no reading line gives a chance as a bare percentage or repeats its card's finding, no title
+// the data ("home team"), no explanation gives a chance as a bare percentage, repeats its card's finding or reads like a formula, no title
 // names a table or a statistic, no date is shown raw, and no card is empty without saying why. It follows the first
 // link to an entity and checks that page too, and it runs the headline check (?check=1) at a desktop and a phone size.
 // Works on apps built from the community template and from Publisher's data app kit.
@@ -98,7 +98,9 @@ const ROLES = /\b(home team|away team|visitors|visiting team|prior period|previo
 const TITLE_WORDS = /\b(distribution|breakdown|statistics|metrics|summary|analysis|status|odds and)\b/i
 // A date as the data holds it.
 const RAW_DATE = /\b(19|20)\d\d-\d\d-\d\d\b/
-// Words that say a percentage in a reading line is a change, which may stay a percentage; a share or a chance is a count.
+// Words that say a percentage in an explanation is a change, which may stay a percentage; a share or a chance is a count.
+// A phrase that marks a sentence nobody would say aloud.
+const STOCK = /\b(it(?:'|’)s worth noting|in other words|at a glance|tells? the story|paints? a picture|the bottom line|a testament to|plays? a (key|crucial) role|delves? into|underscores?|showcas(es|ing))\b/i
 const CHANGE = /\b(rose|rise|fell|fall|grew|growth|dropped|drop|up|down|more|fewer|less|higher|lower|change|faster|slower)\b/i
 const findings = []
 let entityView = null // the first entity page a link opened: checked like a view, once
@@ -190,9 +192,10 @@ async function checkView(page, view) {
   if (firstRole) find(label, 'first screen', `names a side by its role in the data ("${firstRole[0]}")`)
   let clickable = 0
   let older = 0
+  const openers = [] // the first words of each card's explanation: the same ones again and again read as a formula
   for (let i = 0; i < cardNames.length; i++) {
     const card = () => page.locator(CARDS).nth(i)
-    // What the card gives a stranger: its reading line, and each statistics word its front uses without a meaning.
+    // What the card gives a stranger: its explanation, and each statistics word its front uses without a meaning.
     const reader = await card().evaluate((c, stats) => {
       const read = c.querySelector(':scope > .card__read')
       if (!read) return null
@@ -204,7 +207,7 @@ async function checkView(page, view) {
       const bare = stats.filter(([, src, flags, gsrc, gflags]) => front.some((t) => new RegExp(src, flags).test(t)) && !given.some((g) => new RegExp(gsrc, gflags).test(g))).map(([word]) => word)
       const bold = (sel) => [...c.querySelectorAll(`:scope > ${sel} :is(strong, b)`)].map((n) => n.textContent.trim()).filter(Boolean)
       const state = c.querySelector(':scope > .card__body > .state:not(.state--loading):not(.state--error)')
-      return { read: [...read.childNodes].slice(1).map((n) => n.textContent).join('').trim(), bare, front: front.join(' \n '), title: c.querySelector('.card__title')?.textContent || '',
+      return { read: read.textContent.trim().replace(/^read it like this\s*/i, ''), bare, front: front.join(' \n '), title: c.querySelector('.card__title')?.textContent || '',
         readBold: bold('.card__read'), foundBold: bold('.card__finding'), empty: state ? state.textContent.trim() : null }
     }, STATS)
     if (!reader) older++
@@ -214,16 +217,22 @@ async function checkView(page, view) {
       if (role) find(label, cardNames[i], `names a side by its role in the data ("${role[0]}"): name it as the reader would`)
       const named = TITLE_WORDS.exec(reader.title)
       if (named) find(label, cardNames[i], `its title names a table or a statistic ("${named[0]}"), not what the card answers`)
-      if (/\d%/.test(reader.read) && !CHANGE.test(reader.read)) find(label, cardNames[i], 'its reading line gives a share or a chance as a percentage: write it as a count (C.outOf)')
-      // The mark a reading line names is in bold, and so is the one a finding names: the same name in both is one mark read twice.
+      if (/\d%/.test(reader.read) && !CHANGE.test(reader.read)) find(label, cardNames[i], 'its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)')
+      // The mark an explanation names is in bold, and so is the one a finding names: the same name in both is one mark read twice.
       const names = reader.readBold.filter((t) => !/^[\d\s.,%<>+−-]+$/.test(t) && !/\d in \d/.test(t))
-      if (names.length && names.every((t) => reader.foundBold.includes(t))) find(label, cardNames[i], 'its reading line and its finding name the same thing: read a different mark, one that teaches the chart')
+      if (names.length && names.every((t) => reader.foundBold.includes(t))) find(label, cardNames[i], 'its explanation and its finding name the same thing: explain with a different mark, one that teaches the chart')
+      const words = reader.read.split(/\s+/).filter(Boolean)
+      if (words.length > 45) find(label, cardNames[i], `its explanation runs to ${words.length} words: two or three short sentences, one idea each`)
+      if (/;|:\s+(?=[A-Za-z“"])/.test(reader.read)) find(label, cardNames[i], 'its explanation joins its thoughts with a colon or a semicolon: write them as separate short sentences')
+      const stock = STOCK.exec(`${reader.read} ${reader.front}`)
+      if (stock) find(label, cardNames[i], `uses a stock phrase ("${stock[0]}"): say it the way you would to a friend`)
+      if (words.length >= 3) openers.push(words.slice(0, 3).join(' ').toLowerCase())
       if (reader.empty === 'Nothing to show here.' || (reader.empty === 'Nothing matches these filters.' && !filtered)) find(label, cardNames[i], `is empty and says only "${reader.empty}": give the card's empty a reason in the reader's words, or leave the card out`)
     }
     // A chart, not a sparkline or an icon: an svg drawing more than a handful of shapes.
     const charted = await card().evaluate((c) => [...c.querySelectorAll('svg')].some((s) => s.querySelectorAll('rect, circle, path, line').length > 8 && s.getBoundingClientRect().height > 80))
     if (!charted) continue
-    if (reader && !reader.read) find(label, cardNames[i], 'a chart with no "Read it like this" line (the card\'s read)')
+    if (reader && !reader.read) find(label, cardNames[i], 'a chart with no explanation under it (the card\'s read)')
     if (reader) {
       // The info mark opens on how to read the card, and closes again.
       const info = card().locator('.card__info')
@@ -346,7 +355,10 @@ async function checkView(page, view) {
     }
   }
   if (!clickable) notes.push(`${label}: no chart takes a click or a drag`)
-  if (older) notes.push(`${label}: ${older} card(s) on a frame from before "Read it like this": the reader's checks were skipped (a revisit brings the frame)`)
+  const counts = new Map()
+  for (const o of openers) counts.set(o, (counts.get(o) || 0) + 1)
+  for (const [o, n] of counts) if (n >= 3) find(label, 'view', `${n} explanations open with "${o}": that reads as a formula, so start each from what its own chart shows`)
+  if (older) notes.push(`${label}: ${older} card(s) on a frame from before the explanation under each chart: the reader's checks were skipped (a revisit brings the frame)`)
 
   // Every scope control outside the cards redraws some card.
   const controls = await page.locator('select:visible').evaluateAll((els, sel) => els.map((e, k) => (e.closest(sel) ? -1 : k)).filter((k) => k >= 0), CARDS)
