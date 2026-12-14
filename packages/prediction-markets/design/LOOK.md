@@ -111,13 +111,16 @@ One scale on every page:
 | Page opening (lede) | 16.5 px, 400, line height 1.55, at most 700 px wide | ink 2 |
 | Section title (h2): what the chart shows | 19 px, 600 | ink |
 | Finding: one sentence with its number | 16 px, 400, plain: no rule or bar, so it reads as a dek, not a template block | ink |
-| How to read (one line, only where needed) | 13.5 px | ink 2 |
+| How to read, under the chart: one real mark read aloud | 14.5 px | ink |
+| Method, under that: what the chart leaves out | 13 px | ink 2 |
 | Notes, legends, axis titles | 12 to 13.5 px | ink 2 or ink 3 |
 | Prices on the board | 30 px Geist Mono 500 (27 px on a phone); 46 px on a question's quote row | ink |
 
 Sections are separated by a hairline rule with 34 px above it and 30 px below. Every page opens with two sentences:
-what the page answers and what it shows. Every section reads title, finding, how to read, chart, in that order; the
-finding is computed from the rows the chart draws, so it changes when the data does.
+what the page answers and what it shows. Every section reads title, finding, chart, how to read, method, in that
+order, following the studio's reader guide: the how-to-read line has no label in front, reads one real mark from the
+rows, never the one the finding names, and says chances and shares as counts. The finding and the how-to-read line are
+computed from the rows the chart draws, so they change when the data does.
 
 ## Form, section by section
 
@@ -152,7 +155,8 @@ strange page's "prices before the news").
 **A question**
 - Outcome picker (outcomes joined by `outcome_key`): segments up to four outcomes, a select beyond that, labelled "(Kalshi only)" where only one venue
   lists it. Quote row, then the signature panel. A Manifold listing without a price is one line, not an outcome.
-- Price paths: venue lines with end labels, then page views (and news articles, where counted) on the same dates.
+- Price paths: venue lines with a legend, then page views (and news articles, where counted) on exactly the same dates,
+  with the three days attention peaked marked on all of them.
 - Rules side by side, each market's own text.
 - Money: a four-column table (paid, contracts at $1, money at risk), dashes where a venue does not publish a figure.
   The paired-bar chart was cut: with Polymarket's open interest missing, half its bars were dashes.
@@ -160,8 +164,8 @@ strange page's "prices before the news").
 
 **How far to trust a price** (strongest first)
 - *Look up a price*, then: calibration at 180, 30 and 1 day before the answer (three curves on the indigo ramp, light
-  far out, dark near); what a dollar on Yes returned by price paid (Kalshi and Polymarket side by side, before fees
-  thick, after fees thin); each venue at one distance (venue colours); skill by kind of question (a dot plot sorted
+  far out, dark near); what a dollar on Yes returned by price paid (an arrow per venue and band, from the
+  return before fees to the return after); each venue at one distance (venue colours); skill by kind of question (a dot plot sorted
   best to worst, all venues in ink, each venue in its colour, a venue dot only above 100 markets); skill by money paid
   (the same dot plot by premium band); the midterms by final margin (bars with "favourites won x of n races" in the
   label); when the price
@@ -171,7 +175,8 @@ strange page's "prices before the news").
 
 **The Fed and the economy**
 - Next meeting: lines per outcome, cuts in indigo, hold grey, hikes ochre and orange, legend below.
-- Past meetings: a strip of dots over time with a line at 50¢ and the lowest dot labelled directly.
+- Past meetings: an upright line per meeting and venue from the price 30 days before through 7 days to the day
+  before, the picked distance filled, a line at 50¢ and the lowest picked price labelled directly.
 - CPI and payrolls: one strip per release on a shared value axis, the last 12 releases, each range a cell placed where
   its values are and shaded by its price, the first print an ink tick. Ranges change from month to month, so cells sit
   by value, never in fixed columns.
@@ -179,7 +184,7 @@ strange page's "prices before the news").
 **The business**
 - Volume counted two ways (one venue at a time; the partial month is left off the lines, not off the totals); what is
   traded as two stacked areas on one scale; sports' share by venue with dated marks; money held against money paid
-  (Kalshi, paired bars); combo markups as strip rows on a log axis (one faint dot per combo, the median a dark tick, the
+  (Kalshi, a slope from each group's share of dollars paid to its share of money held); combo markups as strip rows on a log axis (one faint dot per combo, the median a dark tick, the
   share above fair at the right); the price gap on matched contracts as a histogram with the fee band shaded; matched
   contracts that paid differently as a plain table.
 - Cut: venue share (Polymarket's dollar figures end months before Kalshi's, so the stack turned all Kalshi) and the

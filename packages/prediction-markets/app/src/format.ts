@@ -141,6 +141,38 @@ export const fmt = {
     if (a >= 1e3) return `${Math.round(n / 1e3)}K`;
     return String(Math.round(n));
   },
+  /** a chance or a share said as a count, for sentences (axes stay in percent): "57 in 100", "fewer than 1 in 100" */
+  outOf(v: unknown): string {
+    const p = num(v);
+    if (p == null) return DASH;
+    if (p > 0 && p < 0.005) return "fewer than 1 in 100";
+    if (p < 1 && p > 0.995) return "more than 99 in 100";
+    return `${Math.round(p * 100)} in 100`;
+  },
+  /** "57 times in 100", for a rate of coming true */
+  timesIn(v: unknown): string {
+    const p = num(v);
+    if (p == null) return DASH;
+    if (p > 0 && p < 0.005) return "less than once in 100";
+    if (p < 1 && p > 0.995) return "more than 99 times in 100";
+    const k = Math.round(p * 100);
+    return k === 1 ? "once in 100" : `${k} times in 100`;
+  },
+  /** a share of money said as money: "40 cents of every dollar", "3 dollars in every 1,000" */
+  perDollar(v: unknown): string {
+    const p = num(v);
+    if (p == null) return DASH;
+    if (p >= 0.0095) { const c = Math.round(p * 100); return c === 100 ? "every dollar" : `${c} cent${c === 1 ? "" : "s"} of every dollar`; }
+    const k = Math.round(p * 1000);
+    return k < 1 ? "less than 1 dollar in every 1,000" : `${k} dollar${k === 1 ? "" : "s"} in every 1,000`;
+  },
+  /** a return per dollar paid as what came back: −0.33 -> "67 cents" */
+  cameBack(v: unknown): string {
+    const p = num(v);
+    if (p == null) return DASH;
+    const c = Math.round((1 + p) * 100);
+    return c === 100 ? "$1" : c > 100 ? `$${(c / 100).toFixed(2)}` : `${c} cents`;
+  },
   /** a ratio: "1.07 times" */
   times(v: unknown, d = 2): string {
     const n = num(v);

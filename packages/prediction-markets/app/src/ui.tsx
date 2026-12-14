@@ -89,15 +89,17 @@ export function Load2({ a, b, h, soon, empty, children }: { a: Q; b: Q; h: numbe
   return <Load q={q} h={h} soon={soon} empty={empty}>{() => children(a.rows, b.rows)}</Load>;
 }
 
-/** A section of a page: a title that says what the chart shows, the finding in one sentence with its number, and at
- * most one line on how to read the chart. */
-export function Section({ id, title, finding, how, children, wide }: { id?: string; title: ComponentChildren; finding?: ComponentChildren; how?: ComponentChildren; children: ComponentChildren; wide?: boolean }) {
+/** A section of a page: a title in the reader's words, the finding with its number, the chart, then under it the
+ * explanation (`read`: how to read the chart, by reading one real mark aloud, with no label in front) and one plain
+ * method line on what the chart leaves out. */
+export function Section({ id, title, finding, read, method, children, wide }: { id?: string; title: ComponentChildren; finding?: ComponentChildren; read?: ComponentChildren; method?: ComponentChildren; children: ComponentChildren; wide?: boolean }) {
   return (
     <section class={"sec" + (wide ? " wide" : "")} id={id}>
       <h2>{title}</h2>
       {finding ? <p class="finding">{finding}</p> : null}
-      {how ? <p class="how">{how}</p> : null}
       {children}
+      {read ? <p class="read">{read}</p> : null}
+      {method ? <p class="method">{method}</p> : null}
     </section>
   );
 }

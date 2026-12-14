@@ -132,11 +132,13 @@ export function BoardPage({ params }: P) {
   const big = movers.rows[0];
   const bigText = big ? moverText(big) : null;
   const kN = movers.rows.filter((r) => r.venue === "kalshi").length, pN = movers.rows.filter((r) => r.venue === "polymarket").length;
+  // the mover the explanation reads aloud: of the ten shown, the one now nearest an even price, never the week's largest
+  const mvMark = (() => { const r = movers.rows.slice(1, MOVERS_SHOWN).filter((x) => n(x.price_now) != null && n(x.price_7d_ago) != null).sort((a, b) => Math.abs(n(a.price_now)! - 0.5) - Math.abs(n(b.price_now)! - 0.5))[0]; if (!r) return null; const t = moverText(r); return { r, text: t.tail ? `${t.tail}, in “${t.head}”` : `“${t.head}”` }; })();
 
   return (
     <>
       <PageHead title="What the markets say now, and how often prices like these came true"
-        lede={<>Each price is what traders paid, in cents, for a contract that pays $1 if the answer is Yes. Beside it is how often past markets of the same kind, priced the same about as far from their answer, came true, and whether that price has run high or low. "Now" is Polymarket's latest quote and, on Kalshi, the average of its last 24 hours of trades.</>} />
+        lede={<>Each price is what traders paid, in cents, for a contract that pays $1 if the answer is Yes. Beside it is how often past markets like it came true. Like it means the same kind of question, at the same price, about as far from its answer. On Polymarket the price now is its latest quote. On Kalshi it is the average of the last day's trades.</>} />
       <nav class="chips" aria-label="Board sections">
         <a href={href(["board"])} aria-current={home ? "page" : undefined}>Top of each</a>
         {SECTION_ORDER.filter((s) => counts[s]).map((s) => <a href={href(["board"], { s })} aria-current={sec === s ? "page" : undefined}>{SECTION[s]} <span class="num">{counts[s]}</span></a>)}
@@ -181,11 +183,12 @@ export function BoardPage({ params }: P) {
           );
         }}
       </Load2>
-      <p class="note board-note">Kalshi and Polymarket only. Manifold, a play-money site, has no live prices here, so it counts in the track records but is not on the board. A record needs at least 20 past markets of the same kind and price at one of the distances we keep (a day, a week, 30, 90 and 180 days, a year, two years); where there are fewer, the line says so. The front page leaves out thin and new markets; each section's page has them all.</p>
+      <p class="note board-note">Prices come from Kalshi and Polymarket. Manifold is a play-money site with no live prices here, so it counts in the track records but is not on the board. A record needs at least 20 past markets of the same kind and price, at one of the distances we keep. Those are a day, a week, 30, 90 and 180 days, a year and two years. Where there are fewer, the line says so. The front page leaves out thin and new markets. Each section's own page has them all.</p>
 
       <Section id="movers" title="The biggest price moves of the last 7 days"
-        finding={big && bigText ? <>The week's largest move: {bigText.tail ? <>{bigText.tail}, in “{bigText.head}”</> : <>“{bigText.head}”</>}, went from {fmt.cents(big.price_7d_ago)} to {fmt.cents(big.price_now)} on {venueName(big.venue)}.</> : null}
-        how={<>Busy markets only, one line per question ({kN} on Kalshi, {pN} on Polymarket): on Kalshi, at least $100,000 paid for contracts in the 7 days; on Polymarket, at least 250,000 contracts traded in the week by Polymarket's own count, which pay out up to $250,000. Each line runs from the price 7 days ago (hollow dot) to now.</>}>
+        finding={big && bigText ? <>The week's largest move was {bigText.tail ? <>{bigText.tail}, in “{bigText.head}”</> : <>“{bigText.head}”</>}. It went from {fmt.cents(big.price_7d_ago)} to {fmt.cents(big.price_now)} on {venueName(big.venue)}.</> : null}
+        read={mvMark ? <>Each line runs from the hollow dot, the price 7 days ago, to the price now. <b>{mvMark.text}</b> went from {fmt.cents(mvMark.r.price_7d_ago)} to {fmt.cents(mvMark.r.price_now)}.</> : null}
+        method={<>Busy markets only, one line per question, {kN} on Kalshi and {pN} on Polymarket. On Kalshi that means at least $100,000 paid in the week. On Polymarket it means at least 250,000 contracts traded in the week, by Polymarket's own count.</>}>
         <ul class="legend ladder-key"><li><i class="sw hollow-dot" />7 days ago</li><li><i class="sw dot" style={{ background: "var(--yes)" }} />now, after a rise</li><li><i class="sw dot" style={{ background: "var(--no)" }} />now, after a fall</li></ul>
         <Load q={movers} h={640} soon="The week's moves fill in once the score step has built them.">
           {(all) => { const rows = params.m === "all" ? all : all.slice(0, MOVERS_SHOWN); return <>

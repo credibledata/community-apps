@@ -11,6 +11,13 @@ import "tables.malloy"
 import "model/pages.malloy"
 import "model/records.malloy"
 
+// The one source agents can query ad hoc, declared here so it joins this file's surface beside the named queries:
+// the scored markets, so a track record can be cut any way a question needs (a venue, a category, a distance, a money
+// band). Every other source stays hidden behind the named queries below. An `export { }` list would also have to name
+// every query, or they stop being queryable.
+#(doc) Settled markets scored at a fixed distance before their answer: one row per market and horizon, on Kalshi, Polymarket and Manifold, with the track-record measures (n, yes_rate, the 95% interval lo and hi, brier, skill, the returns per dollar) and the calibration view. A track record as the app shows it leaves out is_thin rows, groups by horizon and bin_lo (with category or venue as needed), and is read only where n is 20 or more.
+source: scored_markets is pm_scored
+
 given: Q :: string is 'fed-jan-2027'
 given: CAT :: string is 'all'
 given: HZ :: string is 'h7'

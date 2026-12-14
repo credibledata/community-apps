@@ -12,7 +12,9 @@ the community-apps environment of the community org, and there is no community c
 ## Pages
 
 Every number comes from a named query in `index.malloy`. Most read one small page table; the track records are
-Malloy measures over `pm_scored`, one row per scored market and distance, defined in `model/records.malloy`.
+Malloy measures over `pm_scored`, one row per scored market and distance, defined in `model/records.malloy`. That one
+source is also on the package's surface as `scored_markets`, so an agent can cut a track record its own way; every
+other source stays behind the named queries.
 
 - **The board** (`#/board`): open questions in the news by section (politics, elections, the Fed and the economy,
   world, culture, sports), each venue's price now, its move this week, a 30-day line, and the track record beside

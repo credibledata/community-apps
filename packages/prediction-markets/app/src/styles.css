@@ -95,6 +95,9 @@ h1 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.12; letter-spacing: -0.
 .finding { font-size: 16px; line-height: 1.5; font-weight: 400; color: var(--ink); margin: 0 0 10px; max-width: 720px; text-wrap: pretty; }
 .finding .num, .finding b { font-weight: 600; }
 .how { color: var(--ink-2); margin: 0 0 16px; max-width: 720px; font-size: 13.5px; line-height: 1.5; text-wrap: pretty; }
+.read { color: var(--ink); margin: 12px 0 0; max-width: 720px; font-size: 14.5px; line-height: 1.5; text-wrap: pretty; }
+.read b { font-weight: 600; }
+.method { color: var(--ink-2); margin: 6px 0 0; max-width: 720px; font-size: 13px; line-height: 1.5; text-wrap: pretty; }
 .note { color: var(--ink-2); font-size: 13.5px; margin: 6px 0 10px; max-width: 720px; }
 .small { font-size: 13px; }
 .prose { max-width: 700px; font-size: 15.5px; line-height: 1.6; margin: 0; }
@@ -220,6 +223,16 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .ref, .diag { stroke: var(--ink-3); stroke-width: 1; opacity: 0.7; }
 .band { fill: var(--band); }
 .whisk { stroke-width: 1.5; stroke-opacity: 0.45; }
+.arrow-ln { stroke-width: 2; }
+.slope-ln line { stroke: var(--ink-3); stroke-width: 1.5; }
+.slope-ln circle { fill: var(--ink-3); stroke: var(--bg); stroke-width: 1.5; }
+.slope-ln.strong line { stroke: var(--ink); stroke-width: 2.5; }
+.slope-ln.strong circle { fill: var(--ink); }
+.slope-ln.dim { opacity: 0.35; }
+.slope-ln .hit-ln, .slope-ln.strong .hit-ln { stroke: transparent; stroke-width: 14; }
+.slope-lab { font: 12.5px var(--sans); fill: var(--ink); }
+.epath polyline { fill: none; stroke-width: 1.5; stroke-opacity: 0.7; }
+.epath.dim { opacity: 0.3; }
 .evmark line { stroke: var(--ink-3); stroke-width: 1; opacity: 0.55; }
 .marker line { stroke-width: 2; }
 .marker text { fill: var(--ink); font-weight: 500; }
@@ -297,7 +310,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .tbl.narrow { max-width: 860px; }
 .tv-scroll .tbl.money-tbl { min-width: 0; }
 @media (max-width: 560px) { .money-tbl th, .money-tbl td { font-size: 12.5px; padding-right: 6px; } }
-.rule p, .tbl td, .prose, .finding, .how, .note { overflow-wrap: anywhere; }
+.rule p, .tbl td, .prose, .finding, .how, .read, .method, .note { overflow-wrap: anywhere; }
 
 /* the board's section chips: the way into each section, one scrolling row on a phone */
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 18px 0 6px; padding-bottom: 2px; }
@@ -347,3 +360,4 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .also-key { font-weight: 600; margin-right: 5px; color: var(--ink); }
 .evlab { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .tbl td.num { white-space: nowrap; }
+.slope-ln.strong .slope-lab { font-weight: 600; }

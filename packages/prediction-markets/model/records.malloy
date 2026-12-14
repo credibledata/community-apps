@@ -4,7 +4,7 @@
 // bins, rates, intervals, base rates and skill, is defined here, so a record can be cut any way a question needs.
 import "../tables.malloy"
 
-#(doc) Settled markets scored at a fixed distance before their answer: one row per market and horizon, on Kalshi, Polymarket and Manifold. Only prices that passed the scoring rules are here (taken before the answer was known, on a market that settled and was not voided). Rows below the money floor are kept and marked is_thin.
+#(doc) Settled markets scored at a fixed distance before their answer: one row per market and horizon, on Kalshi, Polymarket and Manifold. Only prices that passed the scoring rules are here (taken before the answer was known, on a market that settled and was not voided). Rows below the money floor are kept and marked is_thin. A track record as the app shows it leaves out is_thin rows, groups by horizon and bin_lo (with category or venue as needed), and is read only where n is 20 or more.
 source: pm_scored is pm_scored_t extend {
   dimension:
     #(doc) The price's 10-cent bin, 0 to 0.9; a price of 90 cents or more falls in the 0.9 bin.

@@ -56,7 +56,7 @@ const BANNED = [
   /\bit's not (just )?[\w ]{1,30}, it's\b/i,
   /\bnot just\b[^.]{1,60}\bbut\b/i,
 ];
-const PROSE = "h1, h2, h3, .lede, .finding, .how, .note, .muted, .legend, .tip, .rwords, .q-meta, .sec-label, .stated, .prose, .rules-list, .plain, .foot, .controls, .big-answer, .panel-lab, .mast nav, th";
+const PROSE = "h1, h2, h3, .lede, .finding, .how, .read, .method, .note, .muted, .legend, .tip, .rwords, .q-meta, .sec-label, .stated, .prose, .rules-list, .plain, .foot, .controls, .big-answer, .panel-lab, .mast nav, th";
 const shots = !args.includes("--no-shots");
 await mkdir(OUT, { recursive: true });
 
@@ -163,6 +163,17 @@ for (const [name, hash] of routes) {
         const pm = new RegExp(promo, "i").exec(body); if (pm) out.words.push(`promotion: ${pm[0]}`);
         const prose = [...document.querySelectorAll(prose_sel)].map((e) => e.textContent).join("\n") + "\n" + tips.join("\n");
         for (const b of banned) { const m = new RegExp(b[0], b[1]).exec(prose); if (m) out.words.push(`banned phrase: ${m[0]}`); }
+        // the reader guide (studio data-app-explorer reference/reader.md, "Say it plainly"): an explanation under a chart
+        // runs to 45 words at most; no sentence in an explanation, a finding, a method line or a lede joins two thoughts
+        // with a colon or a semicolon or puts an aside in brackets; a chance or share in those sentences is a count
+        for (const el of document.querySelectorAll(".read, .finding, .method, .lede")) {
+          const t = el.textContent.replace(/\s+/g, " ").trim();
+          const cls = el.className.split(" ")[0];
+          if (cls === "read" && t.split(" ").length > 45) out.words.push(`plain: ${cls} over 45 words: "${t.slice(0, 60)}"`);
+          if (/;|\(|\)/.test(t)) out.words.push(`plain: ${cls} has a semicolon or brackets: "${t.slice(0, 80)}"`);
+          if (/[a-z”’]: [a-zA-Z“]/.test(t)) out.words.push(`plain: ${cls} joins with a colon: "${t.slice(0, 80)}"`);
+          if ((cls === "read" || cls === "finding") && /(?<![.\d])\d{1,3}%/.test(t)) out.words.push(`plain: ${cls} gives a share as a percentage: "${t.slice(0, 80)}"`);
+        }
         for (const s of document.querySelectorAll(".soon")) out.soon.push(s.textContent.replace(/^Coming soon\.\s*/, "").slice(0, 90));
         for (const s of document.querySelectorAll(".error")) out.errors.push(s.textContent.slice(0, 200));
         return out;

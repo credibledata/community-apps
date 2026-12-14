@@ -54,13 +54,19 @@ export function StrangePage() {
   const late = (k: string) => { const rs = dp.rows.filter((r) => r.market_key === k); const mx = Math.max(...rs.map((r) => Number(r.week))); return median(rs.filter((r) => Number(r.week) > mx - 4).map((r) => n(r.impact_cents_per_100k)!).filter((x) => x != null)); };
   const tr = depthKeys.find((k) => k.market_key === "trump_2024");
 
+  // the marks each explanation reads aloud
+  const washMark = [...ww.rows].filter((r) => n(r.share_wash) != null).sort((a, b) => +toDate(b.week)! - +toDate(a.week)!)[0];
+  const afterMark = topAfter[2] ?? topAfter[0];
+  const whaleMark = [...gapRows].filter((r) => toDate(r.day)! <= new Date("2024-11-05T23:59:59Z")).sort((a, b) => (n(b.whale_net_buy) ?? 0) - (n(a.whale_net_buy) ?? 0))[0];
+  const depthMark = (() => { const rs = dp.rows.filter((r) => r.market_key === "trump_2024" && (n(r.impact_cents_per_100k) ?? 0) > 0).sort((a, b) => Number(a.week) - Number(b.week)); const r = rs[Math.floor(rs.length / 2)]; return r ? { week: Number(r.week), v: n(r.impact_cents_per_100k)! } : null; })();
   return (
     <>
-      <PageHead title="Strange trading" lede="Patterns in the trading that a headline volume number hides: trades that change nothing, trades placed after the answer was public, and single buyers large enough to move a price. These are patterns in the data, not findings about anyone; no person, wallet or account is named." />
+      <PageHead title="Strange trading" lede="A headline volume number hides some patterns in the trading. Some trades change nothing. Some come after the answer was public. Some buyers are large enough to move a price. These are patterns in the data, and no person, wallet or account is named." />
 
       <Section title="Share of Polymarket's dollars flagged as wash trading, week by week"
-        finding={peak ? <>Round trips between linked wallets made up {fmt.pct(yr(2024))} of Polymarket's dollars in 2024, peaking at {fmt.pct(peak.share_wash)} in the week of {fmt.day(peak.week)}. In {latestYear} so far it is {fmt.pct(yr(latestYear), 1)}.</> : null}
-        how="Wash trading: the same wallet, or wallets that trade with each other, buying and selling within a short window. It adds volume without anyone changing position. Only pairs are caught, so this is a floor. Polymarket only, because its trades carry wallet ids.">
+        finding={peak ? <>Round trips between linked wallets made up {fmt.perDollar(yr(2024))} paid on Polymarket in 2024. In the week of {fmt.day(peak.week)} they reached {Math.round(n(peak.share_wash)! * 100)} cents. In {latestYear} so far they are {fmt.perDollar(yr(latestYear))}.</> : null}
+        read={washMark ? <>The shaded area is the share flagged each week. In the week of <b>{fmt.day(washMark.week)}</b>, the latest here, it was {fmt.perDollar(washMark.share_wash)}.</> : null}
+        method="Wash trading is the same wallet, or wallets that trade with each other, buying and selling within a short window. It adds volume without anyone changing position. Only pairs are caught, so this is a floor. Polymarket only, because its trades carry wallet ids.">
         <Load2 a={ww} b={dates} h={260} soon="Fills in once the Polymarket builder has flagged wallets.">
           {(rows, ds) => <LineChart name="wash" label="Weekly share of Polymarket dollars flagged as wash trading" area endLabels={false} yFmt={(x) => fmt.pct(x)} yDomain={[0, 0.5]} tipX={(d) => `Week of ${fmt.day(d)}`}
             marks={ds.filter((d) => String(d.pages).includes("strange")).map((d) => ({ x: toDate(d.day)!, label: d.label }))}
@@ -69,8 +75,9 @@ export function StrangePage() {
       </Section>
 
       <Section title="Dollars paid after the price passed 99¢ for good"
-        finding={after ? <>{fmt.pct(after.value, 1)} of the dollars paid on Polymarket came after a market's price passed 99¢ and stayed there, the app's test for an answer being known (on-chain trades to 4 Oct 2026). In the {fmt.int(aa.rows.length)} markets of $100,000 or more where that share was highest, it was {fmt.pct(minShare)} or more.</> : null}
-        how={`The ${TOP_AFTER} of those markets with the most dollars paid after that point, with the month it came. Past 99¢, a buyer pays 99 cents or more for a $1 payout on a question already decided.`}>
+        finding={after ? <>Of the dollars paid on Polymarket, {fmt.perDollar(after.value)} came after a market's price passed 99¢ and stayed there. That is the app's sign that the answer was known. In the {fmt.int(aa.rows.length)} markets of $100,000 or more where that share was highest, it was {Math.round(minShare! * 100)} cents or more.</> : null}
+        read={afterMark ? <>A longer bar means more money paid after the answer was known. <b>{short(String(afterMark.title).replace(/\?$/, ""), 60)}</b> drew {fmt.usd(afterMark.premium_after)} after its price passed 99¢ on {fmt.day(afterMark.answer_ts)}.</> : null}
+        method={`The ${TOP_AFTER} of those markets with the most dollars paid after that point, with the month it came. Past 99¢, a buyer pays 99 cents or more for $1 on a question already decided. On-chain trades run to 4 Oct 2026.`}>
         <Load q={aa} h={400} soon="Fills in once the score step has built it.">
           {() => <HBars name="after-answer" label="Dollars paid after the price passed 99¢ for good" fmtV={fmt.usd} labelW={440} wrap
             rows={topAfter.map((r) => ({ key: r.market_id, text: `${r.title} (${fmt.month(r.answer_ts)})`, label: <>{r.title} <span class="muted">{fmt.month(r.answer_ts)}</span></>, value: n(r.premium_after), color: venueColor(r.venue),
@@ -79,8 +86,9 @@ export function StrangePage() {
       </Section>
 
       <Section title="October 2024: two venues' price for a Trump win, and four wallets' buying"
-        finding={whaleNet ? <>Four wallets put a net {fmt.usd(whaleNet)} on Trump from 1 Oct to 5 Nov 2024. Polymarket priced him {meanGap != null ? (meanGap * 100).toFixed(1) : "–"} cents above Kalshi on average (at most {maxGap != null ? (maxGap * 100).toFixed(1) : "–"}), and the daily gap rose with their buying (correlation {rho != null ? rho.toFixed(2) : "–"} over {gapRows.length} days).</> : null}
-        how="Top: each venue's daily price that Trump wins. Bottom: the four most active wallets' net buying that day, on the same dates. A correlation this size is a loose link, not proof that the buying set the price.">
+        finding={whaleNet ? <>Four wallets put a net {fmt.usd(whaleNet)} on Trump from 1 Oct to 5 Nov 2024. Polymarket priced him {meanGap != null ? (meanGap * 100).toFixed(1) : "–"} cents above Kalshi on average, and up to {maxGap != null ? (maxGap * 100).toFixed(1) : "–"} cents. On days they bought more, the gap tended to be wider.</> : null}
+        read={whaleMark ? <>The top chart is each venue's daily price for a Trump win. The bars under it are the four wallets' net buying that day. On <b>{fmt.day(whaleMark.day)}</b>, they bought {fmt.usd(whaleMark.whale_net_buy)} net, and Polymarket sat {(n(whaleMark.gap)! * 100).toFixed(1)} cents above Kalshi.</> : null}
+        method={<>The link between the buying and the gap is loose. Its correlation is {rho != null ? rho.toFixed(2) : "–"} over {gapRows.length} days, where 1 would mean they moved in step. It does not show that the buying set the price.</>}>
         <Load q={wh} h={380} soon="Fills in once the Polymarket builder has built it.">
           {() => <>
             <LineChart name="whale-price" label="Polymarket and Kalshi price for a Trump win, October 2024" h={220} endLabels={false} yDomain={[0.45, 0.7]} yTicks={[0.45, 0.5, 0.55, 0.6, 0.65, 0.7]} xFmt={(d) => fmt.dayShort(d)} xDomain={whaleDom} xTicks={whaleTicks}
@@ -94,8 +102,8 @@ export function StrangePage() {
       </Section>
 
       <Section title="Prices that moved before scheduled news"
-        finding={nChk && nOver && maxMv ? <>In the 24 hours before {nStat && nCpi ? <>{fmt.int(nStat.value)} Fed statements and {fmt.int(nCpi.value)} CPI releases</> : "scheduled Fed statements and CPI releases"}, {nOver.value === 0 ? "no price" : `${fmt.int(nOver.value)} prices`} moved more than 30 cents toward the result. The largest move, {fmt.int(maxMv.value)} cents, was {maxText ?? "on one release"}{medMv ? <>; the typical move was {fmt.int(medMv.value)} cent{medMv.value === 1 ? "" : "s"}</> : null}.</> : null}
-        how={<>The {nChk ? fmt.int(nChk.value) : ""} checks count each venue's market on each release{nKf && nKc && nPf && nPc ? <> (Kalshi: {fmt.int(nKf.value)} on Fed statements, {fmt.int(nKc.value)} on CPI; Polymarket: {fmt.int(nPf.value)} and {fmt.int(nPc.value)})</> : null}, priced both 24 hours before and just before. 30 cents is the line for a move big enough to suggest someone knew early. Unscheduled news, such as an arrest or a prize, needs an announcement time this data does not have, so it is left out.</>}>
+        finding={nChk && nOver && maxMv ? <>In the 24 hours before {nStat && nCpi ? <>{fmt.int(nStat.value)} Fed statements and {fmt.int(nCpi.value)} CPI releases</> : "scheduled Fed statements and CPI releases"}, {nOver.value === 0 ? "no price" : `${fmt.int(nOver.value)} prices`} moved more than 30 cents toward the result. The largest move, {fmt.int(maxMv.value)} cents, was {maxText ?? "on one release"}.{medMv ? <> Half the moves were {fmt.int(medMv.value)} cent{medMv.value === 1 ? "" : "s"} or less.</> : null}</> : null}
+        method={<>Each check is one venue's market on one release, priced 24 hours before and just before.{nKf && nKc && nPf && nPc ? <> Kalshi had {fmt.int(nKf.value)} on Fed statements and {fmt.int(nKc.value)} on CPI, and Polymarket {fmt.int(nPf.value)} and {fmt.int(nPc.value)}.</> : null} A move over 30 cents is big enough to suggest someone knew early. Unscheduled news, such as an arrest or a prize, needs an announcement time this data does not have, so it is left out.</>}>
         <Load q={facts} h={120} soon="Fills in once the score step has written its facts table." empty="The facts table has no rows.">
           {() => nChk && nOver && maxMv ? (
             <Stated figures={[{ v: fmt.int(nChk.value), l: "Market checks before a release" }, { v: fmt.int(nOver.value), l: "Moved over 30¢ first" }, { v: `${fmt.int(maxMv.value)}¢`, l: "Largest move" }]}>
@@ -107,7 +115,8 @@ export function StrangePage() {
 
       <Section title="How far $100,000 of buying moved the price, by week since the market opened"
         finding={tr && early("trump_2024") != null ? <>In the 2024 Trump market, $100,000 of net buying moved the price {early("trump_2024")!.toFixed(1)} cents in its first four weeks and {late("trump_2024")!.toFixed(2)} in its last four. Early weeks are thin, so those first numbers are rough.</> : null}
-        how={<>The median price change per $100,000 of net buying across each week's hours, on a log scale: each gridline is ten times the one below. A gap is a week with too little buying to measure. Polymarket only. The 2026 markets had too few trades in their first weeks to measure; in their latest four weeks, $100,000 moved {["house_2026", "senate_2026", "texas_senate_2026"].filter((k) => late(k) != null).map((k, i, all) => <>{i ? (i === all.length - 1 ? " and " : ", ") : ""}{String(dp.rows.find((r) => r.market_key === k)?.market_label ?? k).replace(/, 2026$/, "")} {late(k)!.toFixed(2)} cents</>)}.</>}>
+        read={depthMark ? <>Each gridline is ten times the one below. In week <b>{depthMark.week}</b> of the Trump market, $100,000 of buying moved the price {depthMark.v.toFixed(2)} cents.</> : null}
+        method={<>Each point is the middle hour's price change per $100,000 of net buying in that week. A gap is a week with too little buying to measure. Polymarket only. The 2026 markets had too few trades in their first weeks to measure. In their latest four weeks, $100,000 moved {["house_2026", "senate_2026", "texas_senate_2026"].filter((k) => late(k) != null).map((k, i, all) => <>{i ? (i === all.length - 1 ? " and " : ", ") : ""}{String(dp.rows.find((r) => r.market_key === k)?.market_label ?? k).replace(/, 2026$/, "")} {late(k)!.toFixed(2)} cents</>)}.</>}>
         <Load q={dp} h={280} soon="Fills in once the score step has built it.">
           {(rows) => {
             const series = depthKeys.map((k, i) => {

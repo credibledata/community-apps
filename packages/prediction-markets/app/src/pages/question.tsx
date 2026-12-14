@@ -30,7 +30,9 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
   const outMap = new Map<string, Row[]>();
   for (const r of [...priced].sort((a, b) => Number(a.outcome_rank) - Number(b.outcome_rank))) { const k = okeyOf(r); if (!outMap.has(k)) outMap.set(k, []); outMap.get(k)!.push(r); }
   const outs = [...outMap.keys()];
-  const outLabel = (k: string) => outcomeName(outMap.get(k) ?? []) || "Yes";
+  // two outcomes that share a name (a Yes on each venue, not matched as one contract) are told apart by venue
+  const baseLabel = (k: string) => outcomeName(outMap.get(k) ?? []) || "Yes";
+  const outLabel = (k: string) => { const l = baseLabel(k); const rs = outMap.get(k) ?? []; return outs.some((o) => o !== k && baseLabel(o) === l) && rs.length === 1 ? `${l}, ${venueName(rs[0].venue)}` : l; };
   // ?o= holds an outcome's label (readable links); a key works too
   const want = params.o == null ? null : outs.includes(params.o) ? params.o : outs.find((k) => (outMap.get(k) ?? []).some((r) => r.outcome_label === params.o) || outLabel(k) === params.o) ?? null;
   const out = want != null && outs.includes(want) ? want : outs[0] ?? "";
@@ -40,6 +42,27 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
   const inRange = (d: Date | null) => !!d && (!cut || d >= cut);
   const outName = out ? outLabel(out) : "Yes";
 
+  // the attention peaks marked on the price chart, and the one the explanation reads aloud: the highest
+  // every chart in the price section shares the price chart's dates
+  const pDays = path.rows.filter((r) => okeyOf(r) === out && inRange(toDate(r.day))).map((r) => +toDate(r.day)!);
+  const dom: [Date, Date] | undefined = pDays.length ? [new Date(Math.min(...pDays)), new Date(Math.max(...pDays))] : undefined;
+  const inDom = (d: Date | null) => inRange(d) && (!dom || (!!d && d >= dom[0] && d <= dom[1]));
+  const att = attentionPeaks(news.rows, inDom);
+  const priceOn = (d: Date) => { const ps = path.rows.filter((r) => r.venue === lead?.venue && okeyOf(r) === out && n(r.price) != null && toDate(r.day)! <= d).sort((a, b) => +toDate(b.day)! - +toDate(a.day)!); return ps[0] ? n(ps[0].price) : null; };
+  const unit = att.key === "news_articles" ? "articles" : "views";
+  const peaks = att.peaks.map((p) => ({ ...p, short: `${fmt.dayShort(p.day)}, ${fmt.int(p.v)} ${unit}` }));
+  const top = [...att.peaks].sort((a, b) => b.v - a.v)[0];
+  const topPrice = top ? priceOn(top.day) : null;
+  const peak = top && lead && topPrice != null ? { day: top.day, venue: lead.venue, price: topPrice, what: att.key === "news_articles" ? "news coverage" : "Wikipedia reading",
+    said: att.key === "news_articles" ? `GDELT counted ${fmt.int(top.v)} news articles` : `the article was read ${fmt.int(top.v)} times` } : null;
+  const moneyRow = moneyBy(markets.rows).sort((a, b) => (b.prem ?? -1) - (a.prem ?? -1))[0];
+  const relMark = (() => {
+    const hz = lead?.rec_horizon ?? nearestHorizon(n(lead?.days_to_anchor)) ?? "h30";
+    const r = record.rows.filter((x) => x.horizon === hz && n(x.bin_lo)! >= 0 && n(x.n)! >= 20).sort((a, b) => Math.abs(n(a.bin_lo)! + 0.05 - 0.5) - Math.abs(n(b.bin_lo)! + 0.05 - 0.5))[0];
+    if (!r) return null;
+    const lo = Math.round(n(r.bin_lo)! * 100);
+    return { y: n(r.yes_rate), band: lo >= 90 ? "90¢ or more" : `${lo} to ${lo + 10}¢` };
+  })();
   const picker = (
     <div class="controls">
       <Load q={qs} h={40} stamp={false} soon="The list of tracked questions fills in once the score step has built it.">
@@ -55,7 +78,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
   return (
     <>
       {picker}
-      {q ? <PageHead title={q.title} lede={<>{/\b(?:[A-Z]\.){1,3}$/.test(String(q.blurb ?? "").trim()) ? null : q.blurb} <span class="muted">{catName(q.category)}. Listed to close {fmt.day(q.scheduled_close_ts)}.</span></>} /> : <PageHead title="A question" />}
+      {q ? <><PageHead title={q.title} lede={<>{catName(q.category)}. Listed to close {fmt.day(q.scheduled_close_ts)}.</>} />{/\b(?:[A-Z]\.){1,3}$/.test(String(q.blurb ?? "").trim()) || !q.blurb ? null : <p class="note q-rules">{sentences(q.blurb)}</p>}</> : <PageHead title="A question" />}
 
       <Load q={markets} h={180} soon="Prices fill in once the score step has built them." empty="No venue lists this question.">
         {() => (
@@ -74,7 +97,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
                 </div>
               ))}
             </div>
-            {/\bbp\b/.test(outs.map(outLabel).join(" ")) ? <p class="note">bp: basis points. 25 bp is a quarter of a percentage point.</p> : null}
+            {/\bbp\b/.test(outs.map(outLabel).join(" ")) ? <p class="note">A basis point, bp, is a hundredth of a percentage point. 25 bp is a quarter of a point.</p> : null}
             {listedOnly.length ? <p class="note">Also listed on {[...new Set(listedOnly.map((r) => venueName(r.venue)))].join(" and ")}, which has no live price in this data.</p> : null}
             {lead ? (
               <div class="sig">
@@ -82,7 +105,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
                 <div class="sig-strip"><RecordStrip rec={{ ...recOf(lead), category: q?.category }} h={36} /></div>
                 <StripKey record={lead.rec_yes_rate != null} />
                 <p>{recordSentence(lead, record.rows, q?.category)}</p>
-                {lead.rec_base_rate != null ? <p class="muted">At that distance, {fmt.pct(lead.rec_base_rate)} of all {catName(q?.category).toLowerCase().replace(/^us /, "US ")} markets came true, whatever their price.</p> : null}
+                {lead.rec_base_rate != null ? <p class="muted">At that distance, {fmt.outOf(lead.rec_base_rate)} of all {catName(q?.category).toLowerCase().replace(/^us /, "US ")} markets came true, whatever their price.</p> : null}
               </div>
             ) : null}
           </>
@@ -90,7 +113,8 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
       </Load>
 
       <Section title={`Price on each venue: ${outName}`} finding={pathFinding(path.rows, out, inRange, range)}
-        how="Daily price. Below, on the same dates: news articles a day where they were counted, and Wikipedia page views.">
+        read={peak ? <>Each line is one venue's daily price, and the charts under it share its dates. The upright lines mark the days {peak.what} peaked. On <b>{fmt.day(peak.day)}</b>, {peak.said}, and {venueName(peak.venue)} stood at {fmt.cents(peak.price)}.</> : null}
+        method={news.status === "ok" && !news.rows.some((r) => r.news_articles != null) ? "News articles were counted for only a few questions, so this one shows page views alone." : undefined}>
         <div class="controls"><Seg label="Range" value={range} onChange={(v) => setParams({ r: v === "90" ? null : v })} options={RANGES} /></div>
         <Load q={path} h={300} soon="Price paths fill in once the score step has built them." empty="No daily prices for this question yet.">
           {(rows) => {
@@ -100,29 +124,29 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
               points: rows.filter((r) => r.venue === v && okeyOf(r) === out).map((r) => ({ x: toDate(r.day)!, y: n(r.price) })).filter((p) => inRange(p.x)),
             })).filter((s) => s.points.length);
             return <>
-              <LineChart name="q-path" label={`Daily price on each venue for ${q?.title ?? "this question"}`} series={series} yDomain={[0, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} h={280} />
-              {series.length > 1 ? <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} /> : null}
+              <LineChart name="q-path" label={`Daily price on each venue for ${q?.title ?? "this question"}`} series={series} yDomain={[0, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} h={280} endLabels={false} xDomain={dom} marks={peaks.map((p) => ({ x: p.day, label: p.short }))} />
+              <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />
             </>;
           }}
         </Load>
         <Load q={news} h={140} soon="News and page views fill in once the open-data builder has fetched them." empty="No news counts or page views are tracked for this question.">
           {(rows) => {
-            const rs = rows.filter((r) => inRange(toDate(r.day)));
+            const rs = rows.filter((r) => inDom(toDate(r.day)));
             const hasNews = rs.some((r) => r.news_articles != null);
             const hasViews = rs.some((r) => r.page_views != null);
             return (
               <div class="news-panels">
                 {hasNews ? <>
-                  <p class="panel-lab">News articles a day (GDELT)</p>
-                  <LineChart name="q-news" label="News articles a day (GDELT)" area endLabels={false} h={80} yFmt={(v) => fmt.int(v)} tipY={(v) => `${fmt.int(v)} articles`}
+                  <p class="panel-lab">News articles a day, counted by GDELT</p>
+                  <LineChart name="q-news" label="News articles a day, counted by GDELT" area endLabels={false} h={80} yFmt={(v) => fmt.int(v)} tipY={(v) => `${fmt.int(v)} articles`} xDomain={dom} marks={peaks.map((p) => ({ x: p.day, label: "" }))}
                     series={[{ key: "news", label: "News articles", color: "var(--ink-3)", width: 1.5, points: rs.map((r) => ({ x: toDate(r.day)!, y: n(r.news_articles) })) }]} />
                 </> : null}
                 {hasViews ? <>
                   <p class="panel-lab">Wikipedia page views a day{q?.wiki_article ? `, “${String(q.wiki_article).replace(/_/g, " ")}”` : ""}</p>
-                  <LineChart name="q-views" label="Wikipedia page views a day" area endLabels={false} h={80} yFmt={(v) => fmt.int(v)} tipY={(v) => `${fmt.int(v)} views`}
+                  <LineChart name="q-views" label="Wikipedia page views a day" area endLabels={false} h={80} yFmt={(v) => fmt.int(v)} tipY={(v) => `${fmt.int(v)} views`} xDomain={dom} marks={hasNews ? [] : peaks.map((p) => ({ x: p.day, label: "" }))}
                     series={[{ key: "views", label: "Page views", color: "var(--ink-3)", width: 1.5, points: rs.map((r) => ({ x: toDate(r.day)!, y: n(r.page_views) })) }]} />
                 </> : null}
-                {!hasNews ? <p class="note">News articles were counted for 4 of the 43 questions; this one shows {hasViews ? "page views only" : "neither news nor page views in this range"}.</p> : null}
+                {!hasNews && !hasViews ? <p class="note">This question has neither news counts nor page views in this range.</p> : null}
               </div>
             );
           }}
@@ -130,7 +154,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
       </Section>
 
       <Section title="What each venue settles on" finding={rulesFinding(markets.rows, out)}
-        how="Similar wording is not always the same contract. Where the rules were checked by hand and differ, it says how.">
+        method="Similar wording is not always the same contract. Where the rules were checked by hand and differ, it says how.">
         <Load q={markets} h={160} soon="Rules fill in once the score step has built them.">
           {(rows) => (
             <div class="rules">
@@ -139,9 +163,9 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
                   <h3><i class="vdot" style={{ background: venueColor(r.venue) }} />{venueName(r.venue)}</h3>
                   <p>{r.rules ?? "No rules text in this data."}</p>
                   {r.settles_on ? <p class="muted">Settles on: {/^https?:\/\//.test(String(r.settles_on)) ? <a href={r.settles_on} rel="noopener noreferrer" target="_blank">{new URL(String(r.settles_on)).hostname.replace(/^www\./, "")}</a> : r.settles_on}</p> : null}
-                  {r.same_terms === false && r.terms_note ? <p class="note warn"><b>Not the question as asked:</b> {r.terms_note}</p> : null}
-                  {r.match_note && r.match_note !== r.terms_note ? <p class="muted"><b>How it differs:</b> {r.match_note}</p> : null}
-                  {r.url ? <p class="muted"><a href={r.url} rel="noopener noreferrer" target="_blank">This market on {venueName(r.venue)}</a>{n(r.price_now) != null ? " (the source of its price)" : ""}</p> : null}
+                  {r.same_terms === false && r.terms_note ? <p class="note warn"><b>Not the question as asked.</b> {sentences(r.terms_note)}</p> : null}
+                  {r.match_note && r.match_note !== r.terms_note ? <p class="muted"><b>How it differs.</b> {sentences(r.match_note)}</p> : null}
+                  {r.url ? <p class="muted"><a href={r.url} rel="noopener noreferrer" target="_blank">This market on {venueName(r.venue)}</a>{n(r.price_now) != null ? ", the source of its price" : ""}</p> : null}
                 </div>
               ))}
             </div>
@@ -150,14 +174,11 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
       </Section>
 
       <Section title="Money on this question, by venue" finding={moneyFinding(markets.rows)}
-        how="Dollars paid: what traders spent on contracts, each trade counted once. Volume as venues count it: every contract at its $1 payout. Still at stake: dollars in contracts not yet settled.">
+        read={moneyRow ? <>Read a row left to right. On <b>{venueName(moneyRow.venue)}</b>, traders have paid {fmt.usd(moneyRow.prem)} for contracts on this question.{moneyRow.notional != null ? <> Venues count the same trades as {fmt.usd(moneyRow.notional)}, because they count every contract at its $1 payout.</> : null}{moneyRow.oi != null ? <> {fmt.usd(moneyRow.oi)} is still at stake in contracts that have not settled.</> : null}</> : null}
+        method="Each trade is counted once.">
         <Load q={markets} h={120} soon="Volumes fill in once the score step has built them.">
           {(rows) => {
-            const by = [...new Set(rows.map((r) => r.venue as string))].filter((v) => rows.some((r) => r.venue === v && n(r.price_now) != null)).map((v) => {
-              const rs = rows.filter((r) => r.venue === v);
-              const sum = (k: string) => rs.some((r) => n(r[k]) != null) ? rs.reduce((s, r) => s + (n(r[k]) ?? 0), 0) : null;
-              return { venue: v, prem: sum("volume_premium"), notional: sum("volume_notional"), oi: sum("open_interest") };
-            });
+            const by = moneyBy(rows);
             return (
               <div class="tv-scroll"><table class="tbl money-tbl">
                 <thead><tr><th>Venue</th><th class="num">Dollars paid</th><th class="num">Volume as venues count it</th><th class="num">Still at stake</th></tr></thead>
@@ -170,7 +191,8 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
       </Section>
 
       <Section title={`How often ${q ? catName(q.category).toLowerCase().replace(/^us /, "US ") : ""} prices came true at this distance`}
-        how="All venues pooled. Each dot is a 10-cent price band; on the diagonal, a price was right. The vertical line is this question's price now.">
+        read={relMark ? <>Each dot is a 10-cent band of prices. Markets priced <b>{relMark.band}</b> came true {fmt.timesIn(relMark.y)}, so a dot on the diagonal would mean prices there were right. The upright line is this question's price now.</> : null}
+        method="All venues pooled.">
         <Load q={record} h={360} soon="The track record fills in once the score step has built it.">
           {(rows) => {
             const hz = lead?.rec_horizon ?? nearestHorizon(n(lead?.days_to_anchor)) ?? "h30";
@@ -180,7 +202,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
               <p class="muted small">Prices taken {HORIZON[hz]}{dn ? <>, {dn}</> : null}.</p>
               <Reliability name="q-record" label="How often prices came true at this distance from the answer" curves={[{ key: hz, label: catName(q?.category), color: "var(--rec)", points: pts }]}
                 marker={lead ? { x: n(lead.price_now)!, label: `${fmt.cents(lead.price_now)} now`, color: "var(--yes)" } : undefined} />
-              <ul class="legend"><li><i class="sw dot" style={{ background: "var(--rec)" }} />20 or more markets</li><li><i class="sw hollow-dot" />fewer than 20 markets: too few to read</li><li><i class="sw tick" />this question now</li></ul>
+              <ul class="legend"><li><i class="sw dot" style={{ background: "var(--rec)" }} />20 or more markets</li><li><i class="sw hollow-dot" />fewer than 20 markets, too few to read</li><li><i class="sw tick" />this question now</li></ul>
             </>;
           }}
         </Load>
@@ -188,6 +210,35 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
       <VenueSources venues={[...new Set(priced.map((r) => r.venue as string))]} extra={[{ name: "GDELT" }, { name: "Wikimedia page views" }]} />
     </>
   );
+}
+
+/** a hand-written note said as sentences: a semicolon that joins two thoughts ends the first */
+const sentences = (t: unknown) => String(t ?? "").replace(/;\s+(\S)/g, (_, c: string) => `. ${c.toUpperCase()}`);
+
+/** each venue that prices this question: dollars paid, volume at $1 a contract and money still at stake */
+function moneyBy(rows: Row[]) {
+  return [...new Set(rows.map((r) => r.venue as string))].filter((v) => rows.some((r) => r.venue === v && n(r.price_now) != null)).map((v) => {
+    const rs = rows.filter((r) => r.venue === v);
+    const sum = (k: string) => rs.some((r) => n(r[k]) != null) ? rs.reduce((s, r) => s + (n(r[k]) ?? 0), 0) : null;
+    return { venue: v, prem: sum("volume_premium"), notional: sum("volume_notional"), oi: sum("open_interest") };
+  });
+}
+
+/** the days attention peaked in the range: news articles where they were counted, else page views; the three
+ * highest days at least a week apart, each at least twice the range's middle day */
+function attentionPeaks(rows: Row[], inRange: (d: Date | null) => boolean) {
+  const rs = rows.filter((r) => inRange(toDate(r.day)));
+  const key = rs.some((r) => n(r.news_articles) != null) ? "news_articles" : rs.some((r) => n(r.page_views) != null) ? "page_views" : null;
+  if (!key) return { key: null, peaks: [] as { day: Date; v: number }[] };
+  const vals = rs.map((r) => ({ day: toDate(r.day)!, v: n(r[key]) })).filter((x): x is { day: Date; v: number } => x.v != null);
+  const sorted = [...vals].map((x) => x.v).sort((a, b) => a - b);
+  const mid = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+  const peaks: { day: Date; v: number }[] = [];
+  for (const x of [...vals].sort((a, b) => b.v - a.v)) {
+    if (peaks.length >= 3 || x.v < Math.max(1, mid * 2)) break;
+    if (peaks.every((p) => Math.abs(+p.day - +x.day) >= 7 * 86400000)) peaks.push(x);
+  }
+  return { key, peaks: peaks.sort((a, b) => +a.day - +b.day) };
 }
 
 function pathFinding(rows: Row[], out: string, inRange: (d: Date | null) => boolean, range: string) {
@@ -201,7 +252,7 @@ function pathFinding(rows: Row[], out: string, inRange: (d: Date | null) => bool
   if (parts.length === 1) return <>{venueName(parts[0].v)} moved from {fmt.cents(parts[0].a)} to {fmt.cents(parts[0].b)} {since}.</>;
   const gap = Math.abs(parts[0].b - parts[1].b);
   const c = Math.round(gap * 100);
-  return <>{parts.map((p, i) => <>{i ? " and " : ""}{venueName(p.v)} {fmt.cents(p.a)} to {fmt.cents(p.b)}</>)} {since}; {c < 1 ? "they now sit within a cent of each other" : `they now sit ${c} cent${c === 1 ? "" : "s"} apart`}.</>;
+  return <>{parts.map((p, i) => <>{i ? " and " : ""}{venueName(p.v)} went from {fmt.cents(p.a)} to {fmt.cents(p.b)}</>)} {since}. {c < 1 ? "They now sit within a cent of each other" : `They now sit ${c} cent${c === 1 ? "" : "s"} apart`}.</>;
 }
 
 /** The box's sentence: the record, or, where there is none, what the band holds at the nearest distance, so the
@@ -219,18 +270,18 @@ function recordSentence(lead: Row, rows: Row[], category?: string) {
   const dn = distanceNote({ ...rec, rec_horizon: hz });
   if (!r || !n(r.n)) return <>No past {kind} were priced {band} at {HORIZON_SHORT[hz]}{dn ? <>, {dn}</> : null}, so there is no record to set beside this price.</>;
   const k = Math.round(n(r.n)! * n(r.yes_rate)!);
-  return <>Too few to call a record: only {fmt.int(r.n)} past {kind} were priced {band} at {HORIZON_SHORT[hz]}{dn ? <> ({dn})</> : null}, and {fmt.int(k)} of them came true. The chart below shows that band as a hollow dot.</>;
+  return <>Too few to call a record. Only {fmt.int(r.n)} past {kind} were priced {band} at {HORIZON_SHORT[hz]}, and {fmt.int(k)} of them came true.{dn ? <> {HORIZON_SHORT[hz][0].toUpperCase() + HORIZON_SHORT[hz].slice(1)} is {dn}.</> : null} The chart below shows that band as a hollow dot.</>;
 }
 
 function rulesFinding(rows: Row[], out: string) {
   const shown = rows.filter((r) => okeyOf(r) === out || n(r.price_now) == null);
   const off = shown.filter((r) => r.same_terms === false);
   const rs = shown.filter((r) => n(r.price_now) != null);
-  if (off.length) return <>{off.map((r, i) => <>{i ? " " : ""}{r.terms_note ? String(r.terms_note).replace(/\.?$/, ".") : `${venueName(r.venue)}'s listing is not the question as asked.`}</>)}{rs.length > 1 && rs.every((r) => r.same_terms !== false && r.same_contract) ? <> {rs.map((r) => venueName(r.venue)).join(" and ")} settle on the same terms.</> : null}</>;
+  if (off.length) return <>{off.map((r, i) => <>{i ? " " : ""}{r.terms_note ? sentences(r.terms_note).replace(/\.?$/, ".") : `${venueName(r.venue)}'s listing is not the question as asked.`}</>)}{rs.length > 1 && rs.every((r) => r.same_terms !== false && r.same_contract) ? <> {rs.map((r) => venueName(r.venue)).join(" and ")} settle on the same terms.</> : null}</>;
   if (rs.length < 2) return null;
   const diff = rs.find((r) => r.match_note);
-  if (rs.every((r) => (r.same_terms ?? r.same_contract) && r.same_contract) && !diff) return "Checked by hand: the venues settle this on the same terms.";
-  return diff ? <>The rules differ: {String(diff.match_note).replace(/\.$/, "")}.</> : "The venues' rules were not confirmed as the same contract; read both before comparing prices.";
+  if (rs.every((r) => (r.same_terms ?? r.same_contract) && r.same_contract) && !diff) return "We checked by hand, and the venues settle this on the same terms.";
+  return diff ? <>The rules differ. {sentences(diff.match_note).replace(/\.$/, "")}.</> : "The venues' rules were not confirmed as the same contract. Read both before comparing prices.";
 }
 
 function moneyFinding(rows: Row[]) {
