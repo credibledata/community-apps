@@ -9,9 +9,9 @@ export const SOURCES = 'nflverse-data schedules and teams releases (CC BY 4.0), 
 
 // The words cards use, with what each means to a reader who does not follow the NFL's rules closely.
 export const TERMS = {
-  'Playoff chance': 'How often a team makes the playoffs when the rest of the season is played out many thousands of times on a computer. 57 in 100 means it got in 57 of every 100 times.',
-  'Play-through': 'One run of every game left in the season, and then the playoffs, on a computer. Each game is won by one side or the other, with the team that has played better so far winning more often. The app runs many thousands and counts what happens.',
-  'Playoff places that move': 'Add up how far every team’s playoff chance moves between a game’s two results, and halve it. 1.00 means one whole place in the playoffs changes hands on that game.',
+  'Playoff chance': 'How often a team makes the playoffs when we play the rest of the season out many thousands of times. 57 times in 100 means it got in 57 of every 100 times.',
+  'Playing the season out': 'A computer plays every game left in the season, and then the playoffs. In each game the team that has played better so far wins more often. We do this many thousands of times and count what happens.',
+  'Playoff places that move': 'How much of a playoff place a game decides. We add up how far every team’s playoff chance moves between the game’s two results, and halve it. A game worth 1.00 decides one whole playoff place.',
   Seed: 'A playoff team’s rank in its conference, 1 to 7. Seeds 1 to 4 are the four division winners; 5 to 7 are the best three of the rest.',
   Bye: 'The #1 seed in each conference skips the first round of the playoffs. That week off is the bye.',
   'Controls own fate': 'If the team wins every game it has left, it gets there whatever anyone else does.',
