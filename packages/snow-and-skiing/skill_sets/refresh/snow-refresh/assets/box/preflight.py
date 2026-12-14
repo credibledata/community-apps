@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import shutil
+import ssl
 import subprocess
 import sys
 import urllib.error
@@ -50,16 +51,24 @@ HOSTS = {
 PYTHON_DOWNLOAD = "https://github.com/astral-sh/python-build-standalone/releases"
 
 
-def reach(url: str) -> str | None:
-    """None when the host answers at all (any status below 500), else why not."""
+def reach(url: str) -> tuple[bool, str]:
+    """Whether the host answers at all (any status below 500), and what it said. A certificate this computer's own list
+    does not know still counts as an answer: the job checks certificates against the certifi it pins, which can be
+    newer than the system's list. www.env.gov.bc.ca has a SwissSign root that Mozilla added in 2025, which the agent
+    computer's list lacks."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "snow-and-skiing-preflight"})
         with urllib.request.urlopen(req, timeout=15) as r:
-            return None if r.status < 500 else f"HTTP {r.status}"
+            return r.status < 500, f"HTTP {r.status}"
     except urllib.error.HTTPError as e:
-        return None if e.code < 500 else f"HTTP {e.code}"
+        return e.code < 500, f"HTTP {e.code}"
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, ssl.SSLCertVerificationError):
+            return True, (f"answered with a certificate this computer's list does not know ({e.reason.verify_message}); "
+                          "the job checks it against the certifi it pins")
+        return False, f"URLError: {e}"[:160]
     except Exception as e:  # noqa: BLE001 - any failure to connect is the answer
-        return f"{type(e).__name__}: {e}"[:160]
+        return False, f"{type(e).__name__}: {e}"[:160]
 
 
 def run(cmd: list[str]) -> str | None:
@@ -113,18 +122,19 @@ def main(argv=None) -> int:
     if py312:
         add("Python 3.12", True, py312)
     elif not a.skip_network:
-        err = reach(PYTHON_DOWNLOAD)
-        add("Python 3.12", err is None, "none here; uv downloads it from GitHub, which answers" if err is None
-            else f"none here, and uv cannot download it: {PYTHON_DOWNLOAD}: {err}")
+        ok, said = reach(PYTHON_DOWNLOAD)
+        add("Python 3.12", ok, "none here; uv downloads it from GitHub, which answers" if ok
+            else f"none here, and uv cannot download it: {PYTHON_DOWNLOAD}: {said}")
     duck = run(["duckdb", "--version"])
     add("duckdb CLI (the IMS step, pipeline/app/build.sh)", duck, duck or "missing from PATH")
     ok, detail = publisher_answers()
     add("read-back Publisher answers a daily_* query", ok, detail)
     if not a.skip_network:
         with ThreadPoolExecutor(8) as ex:
-            errs = dict(zip(HOSTS, ex.map(reach, HOSTS.values())))
+            answers = dict(zip(HOSTS, ex.map(reach, HOSTS.values())))
         for name, url in HOSTS.items():
-            add(f"egress to {name}", errs[name] is None, url if errs[name] is None else f"{url}: {errs[name]}")
+            ok, said = answers[name]
+            add(f"egress to {name}", ok, f"{url}: {said}")
     out = {"ok": all(c["ok"] for c in checks), "checks": checks}
     (work / "preflight.json").write_text(json.dumps(out, indent=1))
     for c in checks:
