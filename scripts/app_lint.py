@@ -8,6 +8,7 @@ It reads only files, so it runs anywhere. What it checks, for an app built on th
 - The shared files are the templates', byte for byte: `card.js`, `cards.css`, `charts.js`, `charts.css`,
   `themes.css`. An app never edits them; a stale one is copied again.
 - `index.html` links `cards.css`, and `app.js` takes its cards from `card.js` and defines no card of its own.
+- `index.html` has the header's "More apps" link, to this package's card on the community's Apps page, in a new tab.
 - `checks/interaction.json`, the receipt `check_interactions.mjs --receipt` writes, is for these very files (its
   digest of `public/` is theirs), its headline check passed at both sizes, and it holds no finding, or only
   findings that `checks/accepted.md` repeats word for word beside a reason.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -27,6 +29,7 @@ SHARED = ("card.js", "cards.css", "charts.js", "charts.css", "themes.css")
 RECEIPT = Path("checks") / "interaction.json"
 ACCEPTED = Path("checks") / "accepted.md"
 SIZES = ("1280x800", "390x844")
+APPS_PAGE = "https://community.credibledata.com/apps/#"
 
 
 def digest_of(directory: Path) -> str:
@@ -58,6 +61,13 @@ def lint(package: Path, templates: Path) -> tuple[list[str], list[str]]:
     index = (public / "index.html").read_text(errors="replace") if (public / "index.html").is_file() else ""
     if "cards.css" not in index:
         problems.append("public/index.html does not link cards.css, so the card's explanation and its back are unstyled")
+    link = re.search(r'<a\b[^>]*href="' + re.escape(APPS_PAGE) + r'([^"]*)"[^>]*>', index)
+    if not link:
+        problems.append(f'public/index.html has no "More apps" link to {APPS_PAGE}{package.name}: copy the header\'s app-name block from the templates\' index.html, and its two rules from styles.css')
+    elif link.group(1) != package.name:
+        problems.append(f'the "More apps" link in public/index.html names {link.group(1) or "no package"}: its address ends in this package\'s name, {APPS_PAGE}{package.name}')
+    elif 'target="_blank"' not in link.group(0):
+        problems.append('the "More apps" link in public/index.html must open a new tab (target="_blank"): an app in Credible cannot move the page it sits in')
     app = (public / "app.js").read_text(errors="replace")
     if "from './card.js'" not in app and 'from "./card.js"' not in app:
         problems.append("public/app.js does not import its cards from ./card.js")

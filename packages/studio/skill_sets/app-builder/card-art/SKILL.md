@@ -23,7 +23,7 @@ Every listed card sits beside these, and should look like it belongs with them:
 | 2026 Wildfire Season | the US as hexagons, darkest in the West, in a fire ramp | the place, shaded by the data |
 | New York EVs | New York's counties in a teal ramp, with a round accent badge holding a lightning bolt | the place, plus one symbol that names the subject |
 | FeederWatch | a northern cardinal on a tube feeder | the thing the app is about, not a chart at all |
-| Colorado Avalanche | the app's aspect rose: wedges by compass direction | a chart, but one nothing else looks like and that only this subject has |
+| Avalanches in Colorado | the app's aspect rose: wedges by compass direction | a chart, but one nothing else looks like and that only this subject has |
 
 What they share:
 
