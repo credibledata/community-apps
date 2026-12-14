@@ -26,7 +26,9 @@ ask.
 
 1. **Check first, spend nothing.** Make a scratch directory under `/workspace/jobs` or `/tmp` and run
    `python3 -I /workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/assets/box/preflight.py --work <it>`.
-   If any line says `FAIL`, stop: report those lines and that nothing ran. Do not work around a failed check.
+   If any line says `FAIL`, stop: report those lines and that nothing ran. Do not work around a failed check. A
+   `WARN` line is a source host that did not answer: go on, and carry the line into the report. The job tries that
+   source anyway and holds it alone if its fetch fails.
 2. **Start the job.** `start_job` with the command
    `bash /workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/assets/box/daily_job.sh <YYYY-MM-DD>`
    and a deadline of 60 minutes. The day is today in UTC unless the run's message names one. A cold run takes about
@@ -35,9 +37,13 @@ ask.
    exits. Do not poll.
 3. **Read the outcome.** Read the job's log. Exit 0 means the rows to add and `load_plan.json` are written. Exit 2
    is a refused start (a day after today among them); 3 the preflight, whose `FAIL` lines you report; 4 the install;
-   5 a failed refresh step, which the log's last lines name; 6 a file that failed its check, or a table that would
+   5 a failed refresh step, which the log's last lines name, or more than a third of the sources held at once, which
+   points at the computer or its network rather than the sources; 6 a file that failed its check, or a table that would
    remove more than a tenth of its stored keys (a source may have answered empty); 7 a refused day: the stored tables
    are as new as this run, so there is nothing to add. On any exit but 0, load nothing.
+   Exit 0 with sources held is a good run: `load_plan.json`'s `held_sources` names each source whose fetch or build
+   failed, with the last line of its log. Its stations and areas keep their stored rows and dates, and the tables
+   under `held_tables` are not loaded. Load the plan as usual.
 4. **Append, in the plan's order.** Read `/workspace/jobs/<id>/work/load_plan.json`. Take each entry of `loads` in
    order; `area_now` is last, because the app dates itself from it. A table listed under `nothing_to_add` had no
    change: it is not loaded.
@@ -49,9 +55,12 @@ ask.
      0: note its counts and go on. `LOADING`: call again. `FAILED`, any refusal, or a `SUCCEEDED` that replaced or
      deleted any row: stop loading. Load no further table, `area_now` above all, so the app keeps the day it had, and
      report the table and its counts. The tables loaded before it keep their new rows.
-5. **Report.** One short message: the day and `built_at`, each table's rows added (and, from the job's log, how many
-   were new, changed and removed keys), the tables with nothing to add, anything refused or not loaded and why, and
-   the job's time from the log's last line.
+5. **Report.** Open with one line that says how it went: "Loaded the day.", "Loaded the day, with N sources held:
+   <names>." or "Loaded nothing: <the reason>." Then the day and `built_at`, each table's rows added (and, from the
+   job's log, how many were new, changed, removed and held keys), the tables with nothing to add, each held source
+   with the line the plan gives for it, anything refused or not loaded and why, and the job's time from the log's
+   last line. Give the cause in the log's own words. Do not add a cause the log does not name: say what failed, and
+   that the reason beyond that line is not known.
 
 ## What it can and cannot do
 
@@ -60,6 +69,8 @@ ask.
   loads. A key that leaves the table gets a row with `removed` true, and the pages stop showing it. A rerun of a day
   adds only what changed since the last run, stamped later; a run whose `built_at` is not newer than every stored one
   is refused (exit 7).
+- A source that is down holds only itself. Its stations and areas, and its date in the credits, stay as the last good
+  run left them, so the app shows them a day older rather than wrong or gone. The next run tries it again.
 - Each run adds rows; a person's full refresh replaces each table with one version per key, which compacts it.
 - The normals, the analogs and every table that is not daily change only with a person's full refresh.
 - The first keyed load of each table and the schedule are a person's. The preflight's read-back query answers only

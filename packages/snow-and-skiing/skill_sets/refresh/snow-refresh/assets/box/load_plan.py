@@ -11,7 +11,8 @@ the rows the manifest says, have every key column present, never null and never 
 run's on every row and newer than the stored one, and removed never null; and no table may remove more than a
 tenth of its stored keys, or 25 if that is more. Otherwise nothing is planned and the exit status is 1. The plan
 names each table as snow_and_skiing.<name> in the `community` database, with its key (the table's key and built_at)
-and each file's name, size, SHA-256 (hex) and MD5 (base64).
+and each file's name, size, SHA-256 (hex) and MD5 (base64). It also names the sources the run held (run.py) with the
+reason each gave, and the tables held whole, which keep their stored rows and are not loaded.
 """
 from __future__ import annotations
 
@@ -52,8 +53,11 @@ def main(out: Path, day: str) -> int:
     stamp, stored = man.get("built_at"), man.get("stored_built_at")
     if not stamp or (stored is not None and not dt.datetime.fromisoformat(stamp) > dt.datetime.fromisoformat(stored)):
         faults.append(f"this run's built_at {stamp} is not newer than the stored {stored}")
-    plan, skipped = [], []
+    plan, skipped, held_tables = [], [], []
     for t in sorted(man["tables"], key=lambda t: t["table"] == LAST):
+        if t.get("held") and t["rows"] == 0 and not t.get("file"):
+            held_tables.append(t["table"])
+            continue
         stored_keys = t.get("changed", 0) + t.get("removed", 0) + t.get("unchanged", 0)
         if t.get("removed", 0) > max(MIN_REMOVED, MAX_REMOVED * stored_keys):
             faults.append(f"{t['table']}: {t['removed']} of {stored_keys} stored keys would be removed, more than a "
@@ -86,12 +90,18 @@ def main(out: Path, day: str) -> int:
         print("\n".join(f"refused: {x}" for x in faults), file=sys.stderr)
         print("nothing is planned: load nothing", file=sys.stderr)
         return 1
-    json.dump({"day": day, "built_at": stamp, "loads": plan, "nothing_to_add": skipped}, sys.stdout, indent=1)
+    held = man.get("held", {})
+    json.dump({"day": day, "built_at": stamp, "loads": plan, "nothing_to_add": skipped, "held_sources": held,
+               "held_tables": held_tables}, sys.stdout, indent=1)
     print()
     for p in plan:
         print(f"{p['table']:36} {p['rows']:>8} rows to add  key {', '.join(p['key'])}", file=sys.stderr)
     if skipped:
         print(f"nothing to add: {', '.join(skipped)}", file=sys.stderr)
+    for group, why in sorted(held.items()):
+        print(f"held source {group}: its stored rows stay as they were ({why})", file=sys.stderr)
+    if held_tables:
+        print(f"held whole, not loaded: {', '.join(held_tables)}", file=sys.stderr)
     return 0
 
 
