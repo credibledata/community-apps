@@ -40,7 +40,10 @@ is the only path that changes the normals, the analogs and the tables that are n
 deletes stored rows.
 
 **The `daily-refresh` workflow, on Credible's agent computer.** A run checks first and spends nothing if a check
-fails: Python, uv, the DuckDB CLI, disk, a `daily_*` query on the computer's own Publisher, and egress to every source.
+fails: Python, uv, the DuckDB CLI, disk, a `daily_*` query on the computer's own Publisher, and egress to PyPI. A
+source host that does not answer is only a warning: a source whose fetch or build fails, after one retry, is held, and
+its stations and areas keep their stored rows while the rest load. More than a third of the sources failing at once
+stops the run.
 It then starts a job, `skill_sets/refresh/snow-refresh/assets/box/daily_job.sh`, with a 60-minute deadline (a cold run
 takes about 9 minutes). The job installs Python 3.12 and the pinned libraries, runs `pipeline/daily/run.py` for the
 day, compares each table with the newest stored version of every key and writes only the rows to add: new or changed

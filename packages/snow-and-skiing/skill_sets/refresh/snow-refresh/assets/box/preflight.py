@@ -1,6 +1,7 @@
-"""Preflight for the daily-refresh job on Credible's agent computer: checks what the job needs before it spends
-anything (no install, no fetch, no load). Writes preflight.json in the work directory and exits 1 when any check
-fails, so the run stops early and says why.
+"""Preflight for the daily-refresh job on Credible's agent computer: checks what the job cannot start without
+before it spends anything (no install, no fetch, no load). Writes preflight.json in the work directory and exits 1
+when any of those fails, so the run stops early and says why. A source host that does not answer is a warning, not
+a failure: the job tries its fetch anyway and holds that source alone if it fails (pipeline/daily/sources.py).
 
   python3 -I preflight.py --work /workspace/jobs/<id>/work [--skip-network]
 
@@ -25,10 +26,14 @@ from concurrent.futures import ThreadPoolExecutor
 # the libraries, 0.9 GB; data-local at its peak, 0.4 GB; DuckDB's httpfs extension and the tables, a few MB
 NEED_DISK_GB = 3.0
 PACKAGE = "snow-and-skiing"
-# every host the job reaches: the installs, then each daily fetcher's (pipeline/daily/steps.py and the steps run.py starts)
-HOSTS = {
+# the hosts the install needs: without them nothing can run
+NEEDED = {
     "PyPI (the pinned libraries)": "https://pypi.org/simple/duckdb/",
     "PyPI files": "https://files.pythonhosted.org/",
+}
+# each daily fetcher's hosts (pipeline/daily/steps.py and the steps run.py starts): one that does not answer holds
+# only its own source
+HOSTS = {
     "DuckDB extensions (httpfs, for GHCN-Daily)": "https://extensions.duckdb.org/",
     "NRCS SNOTEL": "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/",
     "GHCN-Daily on AWS": "https://noaa-ghcn-pds.s3.amazonaws.com/",
@@ -107,8 +112,8 @@ def main(argv=None) -> int:
     work = pathlib.Path(a.work).resolve()
     checks = []
 
-    def add(name, ok, detail):
-        checks.append({"check": name, "ok": bool(ok), "detail": detail})
+    def add(name, ok, detail, needed=True):
+        checks.append({"check": name, "ok": bool(ok), "detail": detail, "needed": needed})
 
     pipe = pathlib.Path(__file__).resolve().parents[5] / "pipeline" / "daily" / "run.py"
     add("the package's pipeline on the mount", pipe.is_file(), str(pipe.parents[1]))
@@ -130,17 +135,24 @@ def main(argv=None) -> int:
     ok, detail = publisher_answers()
     add("read-back Publisher answers a daily_* query", ok, detail)
     if not a.skip_network:
+        hosts = {**NEEDED, **HOSTS}
         with ThreadPoolExecutor(8) as ex:
-            answers = dict(zip(HOSTS, ex.map(reach, HOSTS.values())))
-        for name, url in HOSTS.items():
+            answers = dict(zip(hosts, ex.map(reach, hosts.values())))
+        for name, url in hosts.items():
             ok, said = answers[name]
-            add(f"egress to {name}", ok, f"{url}: {said}")
-    out = {"ok": all(c["ok"] for c in checks), "checks": checks}
+            add(f"egress to {name}", ok, f"{url}: {said}", needed=name in NEEDED)
+    out = {"ok": all(c["ok"] for c in checks if c["needed"]), "checks": checks}
     (work / "preflight.json").write_text(json.dumps(out, indent=1))
     for c in checks:
-        print(f"ok   {c['check']}: {c['detail']}" if c["ok"] else f"FAIL {c['check']}: {c['detail']}; nothing ran")
+        if c["ok"]:
+            print(f"ok   {c['check']}: {c['detail']}")
+        elif c["needed"]:
+            print(f"FAIL {c['check']}: {c['detail']}; nothing ran")
+        else:
+            print(f"WARN {c['check']}: {c['detail']}; the job tries it anyway and holds this source alone if its fetch fails")
     if not out["ok"]:
-        print(f"preflight failed ({sum(not c['ok'] for c in checks)} of {len(checks)} checks): nothing was installed, fetched or loaded")
+        failed = sum(not c["ok"] for c in checks if c["needed"])
+        print(f"preflight failed ({failed} of {sum(c['needed'] for c in checks)} needed checks): nothing was installed, fetched or loaded")
     return 0 if out["ok"] else 1
 
 

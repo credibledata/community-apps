@@ -3,6 +3,7 @@ every row carrying built_at and removed).
 
   pipeline/.venv/bin/python -I tooling/append_check.py rows STORE OUT
   pipeline/.venv/bin/python -I tooling/append_check.py view FULL_TABLES DAY
+  pipeline/.venv/bin/python -I tooling/append_check.py held OUT DRIVER
 
 rows: append-only. For each file of rows to add in OUT (pipeline/daily/run.py OUT, its manifest.json): the columns
 and their types are the stored table's, in any order (STORE/<table>/*.parquet), every row's key (the manifest's: the table's key
@@ -14,6 +15,10 @@ by tooling/gen_tables.sh): each daily table as the pages read it (<name>_t, thro
 newest version of each key that is not removed) against FULL_TABLES, a full refresh for DAY. Rows outside the daily
 part (area_curve's other seasons, the curves' past seasons) must be equal; inside it, the rows up to DAY, as
 tooling/daily_check.py compares them (rows dated later depend on when each run fetched).
+
+held: a held source changes nothing. For each source the manifest of OUT names as held (pipeline/daily/sources.py), no
+file of rows to add holds a row, changed or removed, for a station, an area or a credit that source feeds (DRIVER: the
+run's read-back daily_area_driver.parquet), and no table it feeds whole has a file. Prints what each held source kept.
 
 Exit status 1 when any check fails.
 """
@@ -31,8 +36,9 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
-sys.path[:0] = [str(PKG / "pipeline"), str(HERE)]
+sys.path[:0] = [str(PKG / "pipeline"), str(PKG / "pipeline" / "daily"), str(HERE)]
 import daily_check as D  # noqa: E402
+import sources as SRC  # noqa: E402
 from shared import seasons as S  # noqa: E402
 
 
@@ -118,7 +124,35 @@ def view(full_dir: Path, day: pd.Timestamp) -> int:
     return 1 if faults else 0
 
 
+def held(out: Path, driver_file: Path) -> int:
+    man = json.loads((out / "manifest.json").read_text())
+    hold = set(man.get("held", {}))
+    driver = pd.read_parquet(driver_file, columns=["area_id", "snow_source", "station_source"])
+    faults = 0
+    print(f"held-source check for {man['day']}, built_at {man['built_at']}: held {sorted(hold) or 'none'}")
+    whole = SRC.held_tables(hold)
+    for t in man["tables"]:
+        name = t["table"]
+        if name in whole:
+            ok = not t["file"] and t["rows"] == 0
+            print(f"{'ok  ' if ok else 'FAIL'} {name}: held whole, {t.get('held', 0)} stored keys kept"
+                  + ("" if ok else f", but {t['rows']} rows written"))
+            faults += not ok
+            continue
+        if not t["file"]:
+            print(f"ok   {name}: nothing to add, {t.get('held', 0)} held keys kept")
+            continue
+        df = pd.read_parquet(out / t["file"])
+        bad = int(SRC.held_rows(name, df, hold, driver).sum())
+        print(f"{'ok  ' if not bad else 'FAIL'} {name}: {t['rows']} rows to add, {bad} of them for a held source, "
+              f"{t.get('held', 0)} held keys kept")
+        faults += bad > 0
+    return 1 if faults else 0
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "held":
+        sys.exit(held(Path(sys.argv[2]), Path(sys.argv[3])))
     if sys.argv[1] == "rows":
         sys.exit(rows(Path(sys.argv[2]), Path(sys.argv[3])))
     if sys.argv[1] == "view":
