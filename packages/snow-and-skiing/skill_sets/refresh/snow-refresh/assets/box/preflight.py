@@ -58,9 +58,9 @@ PYTHON_DOWNLOAD = "https://github.com/astral-sh/python-build-standalone/releases
 
 def reach(url: str) -> tuple[bool, str]:
     """Whether the host answers at all (any status below 500), and what it said. A certificate this computer's own list
-    does not know still counts as an answer: the job checks certificates against the certifi it pins, which can be
-    newer than the system's list. www.env.gov.bc.ca has a SwissSign root that Mozilla added in 2025, which the agent
-    computer's list lacks."""
+    does not know still counts as an answer: the job adds the roots of the certifi it pins to that list
+    (daily_job.sh), and a source that still fails is held alone. www.env.gov.bc.ca has a SwissSign root that Mozilla
+    added in July 2025, which the agent computer's list lacks."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "snow-and-skiing-preflight"})
         with urllib.request.urlopen(req, timeout=15) as r:
@@ -70,7 +70,7 @@ def reach(url: str) -> tuple[bool, str]:
     except urllib.error.URLError as e:
         if isinstance(e.reason, ssl.SSLCertVerificationError):
             return True, (f"answered with a certificate this computer's list does not know ({e.reason.verify_message}); "
-                          "the job checks it against the certifi it pins")
+                          "the job adds the roots of the certifi it pins")
         return False, f"URLError: {e}"[:160]
     except Exception as e:  # noqa: BLE001 - any failure to connect is the answer
         return False, f"{type(e).__name__}: {e}"[:160]

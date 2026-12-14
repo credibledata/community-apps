@@ -46,6 +46,20 @@ if ! { uv venv --quiet --python 3.12 "$PKG/pipeline/.venv" && uv pip install --q
   say "stopped at the install (exit 4): nothing fetched"; exit 4
 fi
 
+# The agent computer points SSL_CERT_FILE, REQUESTS_CA_BUNDLE and the other CA variables at its own bundle: the
+# sandbox image's system roots and the sandbox proxy's CA. requests reads REQUESTS_CA_BUNDLE before its own certifi,
+# so a source on a root newer than that image (BC's SwissSign root, in Mozilla's list since July 2025) failed though
+# the pinned certifi has it. The run gets one bundle with both: the pinned certifi's roots, then every file the
+# computer names. It only adds roots.
+CA="$WORK/ca-bundle.pem"
+"$PY" -I -c 'import certifi, sys; sys.stdout.write(open(certifi.where()).read())' > "$CA"
+seen=""
+for f in "${SSL_CERT_FILE:-}" "${REQUESTS_CA_BUNDLE:-}" "${CURL_CA_BUNDLE:-}" "${AWS_CA_BUNDLE:-}"; do
+  if [ -n "$f" ] && [ -f "$f" ] && [[ " $seen " != *" $f "* ]]; then printf '\n' >> "$CA"; cat "$f" >> "$CA"; seen="$seen $f"; fi
+done
+say "certificates: the pinned certifi's roots plus${seen:- nothing else}"
+export SSL_CERT_FILE="$CA" REQUESTS_CA_BUNDLE="$CA" CURL_CA_BUNDLE="$CA" AWS_CA_BUNDLE="$CA"
+
 say "daily refresh for $DAY, reading back from $SNOWLINE_PUBLISHER ($SNOWLINE_ENVIRONMENT)"
 # HOME in the job directory: DuckDB installs its httpfs extension under ~/.duckdb
 mkdir -p "$WORK/home"
