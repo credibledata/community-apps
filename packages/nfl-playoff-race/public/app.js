@@ -823,8 +823,22 @@ function picker() {
       chosen.size ? Object.assign(h('button', { type: 'button', class: 'btn', text: 'Clear picks' }), { onclick: () => { chosen.clear(); render() } }) : '')
   }
   if (pickable) draw(pickable)
-  else query('run: week_games -> pickable').then((rows) => { pickable = rows; draw(rows) })
+  else loadPickable().then(draw)
   return box
+}
+
+let pickableP = null
+const loadPickable = () => (pickableP ??= query('run: week_games -> pickable').then((rows) => (pickable = rows)))
+
+// The picker's heading names the week, since week_games holds only its unplayed games: late in a week, maybe one.
+function pickHead() {
+  const title = h('h2', { text: 'This week’s games' })
+  const name = (rows) => { if (rows[0]) title.textContent = `Week ${rows[0].week}’s remaining games` }
+  if (pickable) name(pickable)
+  else loadPickable().then(name)
+  return h('div', { class: 'section__head' }, title,
+    h('p', { text: 'Games already played this week are counted in the standings and chances. When these are played too, the next update shows next week’s games.' }),
+    h('p', { text: 'The number beside each team is how often it wins this game, out of 100.' }))
 }
 
 function picks() {
@@ -840,7 +854,7 @@ function picks() {
   }
   return h('div', { class: 'view wrap' },
     ...viewHead('Pick the winners', 'Choose the winner of up to five of this week’s games. We then count every team’s chances again, using only the times your picks came true.'),
-    h('section', { class: 'section' }, h('div', { class: 'section__head' }, h('h2', { text: 'This week’s games' }), h('p', { text: 'The number beside each team is how often it wins this game, out of 100.' })), picker()),
+    h('section', { class: 'section' }, pickHead(), picker()),
     section('What your picks do', 'Every team’s chances if your picks come true. The small number shows how far each one moved.',
       tile({
         title: 'Chances after your picks', cls: 'span-2',
