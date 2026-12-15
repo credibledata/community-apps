@@ -11,22 +11,30 @@ the community-apps environment of the community org, and there is no community c
 
 ## Pages
 
-Every number comes from a named query in `index.malloy`; each query reads one small page table.
+Every number comes from a named query in `index.malloy`. Most read one small page table; the track records are
+Malloy measures over `pm_scored`, one row per scored market and distance, defined in `model/records.malloy`. That one
+source is also on the package's surface as `scored_markets`, so an agent can cut a track record its own way; every
+other source stays behind the named queries.
 
-- **The board** (`#/board`): open questions in the news by section (politics, elections, the Fed and the economy,
-  world, culture, sports), each venue's price now, its move this week, a 30-day line, and the track record beside
-  it. Then the week's biggest moves.
+- **The board** (`#/board`): first, how to read a line and how far a price has been worth trusting, a week before the
+  answer. Then the open questions in the news by section (politics, elections, the Fed and the economy, world,
+  culture, sports), each venue's price now, its move this week, a 30-day line, and the track record beside it; where
+  Kalshi and Polymarket price the same outcome differently today; and the week's biggest moves.
 - **A question** (`#/q/<id>`): one question across every venue that lists it: price paths on one chart, news
   articles and Wikipedia views a day, the rules each venue settles on, the money traded, and the track record for
   its kind of question.
 - **How far to trust a price** (`#/trust`): calibration by distance from the answer, by kind of question and by
-  venue; whether more money means a better forecast; what longshots return before and after fees; how much the
-  scoring choice changes the answer; and the 2026 midterm favourites by final margin.
+  venue; how prices close in on the answer; how often the favourite changed in the last month; the confident prices
+  that lost; what longshots return before and after fees, and year by year; each venue's skill year by year; whether
+  more money means a better forecast; how much the scoring choice changes the answer; and the 2026 midterm
+  favourites by final margin.
 - **The Fed and the economy** (`#/fed`): the next FOMC meeting's prices, the day-before price on every past
-  decision, and CPI and payrolls brackets against the first published number.
+  decision, CPI and payrolls brackets against the first published number, and what the price knew in the week
+  before each Fed decision, CPI release and payrolls release.
 - **How much is traded** (`#/business`): volume counted at $1 a contract against what traders paid, by venue and
   kind of market; where the money sits against where the trading is; combos against the product of their legs;
-  the same contract at two prices; and contracts the two venues settled differently.
+  the same contract at two prices; contracts the two venues settled differently; and, on contracts both settled
+  the same way, whose price was closer to the answer.
 - **Strange trading** (`#/strange`): wash trading on Polymarket over time, trading after the answer was known, the
   2024 presidential markets against the largest wallets' buying, and how much money it took to move a price. These
   are patterns, never findings about anyone: no trader or wallet is named.
@@ -93,25 +101,28 @@ No data file is committed here: the tables live in the `community` database, loa
 
 ## What publishes
 
-`publisher.json`, `README.md`, `index.malloy`, `model/`, `tables.malloy` (the tables in the `community` database,
-each prefixed `prediction_markets__`) and `public/` (the built app). Everything else is local tooling the app never
-reads. `cred publish` leaves it out (`.credignore`); a merge into `main` publishes every committed file, so there it
-rides along unused. The pipeline's three hand-checked lists hold market ids, verdicts and short reasons in our own
+`publisher.json`, `README.md`, `index.malloy`, `model/`, `tables.malloy` (the tables in the `community` database:
+those the daily refresh writes in the schema `prediction_markets`, the rest prefixed `prediction_markets__`),
+`public/` (the built app), and `skill_sets/` and `workflows/` (the daily refresh and the weekly pick, below). The
+daily refresh and the weekly pick also read `pipeline/` and `tooling/tables.txt` from the published package. A merge
+into `main` publishes every committed file; `cred publish` leaves out the app source, the design notes and local data
+(`.credignore`). The rest is local tooling the app never reads. The pipeline's three hand-checked lists hold market ids, verdicts and short reasons in our own
 words, with no prices or venue rule text. `tables.local.malloy`, `data-local/` and `.credible/` never enter git
 (`.gitignore`).
 
 ## Load the tables (before a merge)
 
-Merging publishes the package, and every named query reads the `community` database, so the 29 page tables, about
-1 MB, load first, by a person. Only the page layer loads: the `pm_app_*` tables, `pm_meta` and `pm_credits`. The
-venue tables stay on the machine that built them.
+Merging publishes the package, and every named query reads the `community` database, so its 28 tables load first,
+by a person: the `pm_app_*` page tables, `pm_meta` and `pm_credits`, about 1 MB, and `pm_scored`, about 80 MB. The
+venue tables stay on the machine that built them. The tables `tooling/tables.txt` lists with a key load into the
+schema `prediction_markets`, stored by that key, so the daily refresh can add to them; the rest load whole.
 
 1. Rebuild the tables (below), or keep the last build in `data-local/tables`.
 2. `tooling/load_tables.sh plan`: copies the files and lists each table, its rows and size; loads nothing. It
    refuses a table that is missing (the local twin may be reading a stub), is empty or holds sample rows.
 3. `tooling/load_tables.sh first` the first time (it skips a table already loaded with the same rows), or
-   `tooling/load_tables.sh refresh` after a rebuild (it refuses a table that would lose more than a tenth of its
-   rows).
+   `tooling/load_tables.sh refresh` after a rebuild (it refuses a whole table that would lose more than a tenth of
+   its rows).
 4. `tooling/load_tables.sh verify`: each table's row count on Credible against the file's. It compares row counts
    only, not contents, so a table with the same count but older rows passes.
 
@@ -123,6 +134,26 @@ community` and `cred set environment community-apps`, then check with `cred stat
 tables `tables.malloy` reads differ from `tooling/tables.txt`, repeat a name or come to none. `first` and `refresh`
 wait 20 seconds before each load after the first, because creating many tables at once is heavy on the service; set
 `PACE_SECONDS` to change it. Undo: `cred rm table community <name> -y` for each name the plan prints.
+
+## The daily refresh and the weekly pick
+
+Two workflows run on Credible's agent computer, each on a workspace schedule; neither runs on GitHub.
+
+- **daily-refresh** (the `pm-refresh` skill): rebuilds the board, the question pages, the biggest moves, the next
+  FOMC meeting's odds and Kalshi's volume this month from the venues' public APIs, and scores the markets settled
+  since the last run. It reads the stored tables back through Publisher, writes only the rows that changed, each
+  stamped with the run's `built_at`, and appends them to the `prediction_markets` tables, `pm_meta` last. It never
+  replaces or deletes a stored row; the pages read the newest version of each key. A run for a day not newer than
+  the stored one is refused. Kalshi and Polymarket score at most 36 hours of settlements a run, and a late scoring
+  step leaves the day's prices to load: the next run scores from where the stored ones stop. `pipeline/daily/run.py` documents the steps; `tooling/rehearse_daily.sh` runs the whole
+  job on this machine against the local Publisher and loads nothing.
+- **weekly-questions** (the `pm-weekly` skill): proposes the week's tracked questions as a pull request that
+  changes only `pipeline/daily/questions.json`. It drops questions closed on every venue and adds the most-traded
+  open ones of the last seven days, matched across venues by the rule in `pipeline/weekly/pick.py`. A person reads
+  the matches it flags, edits and merges; the daily refresh reads the list from the published package.
+
+A full rebuild and `tooling/load_tables.sh refresh` replace every keyed table whole, which drops the versions the
+daily refresh added: the next daily run starts from the rebuilt rows.
 
 ## Rebuild the data locally
 
@@ -143,10 +174,11 @@ rules behind each column. In order:
    `manifold_build.py`; then `tracked_candidates.py`, `tracked_questions.py`, `pageviews.py`, `news.py`; and
    `credits.py` last, then `checks.py`.
 4. **Scores, trust and the board** (`pipeline/score/trust/`): `horizon.py answers`, `horizon.py build`,
-   `calibration.py`, `meta.py`, `gamma_week.py`, `board.py`, `fed.py`, `facts.py`, then `checks.py`.
+   `calibration.py`, `scored.py`, `meta.py`, `gamma_week.py`, `board.py`, `fed.py`, `release_hours.py`, `facts.py`,
+   then `checks.py`.
 5. **The business and strange trading** (`pipeline/score/business/`): `volume.py`, `dates.py`, `parlays.py fetch`
    and `build`, `multi_sums.py`, `matches.py`, `settle_diff.py`, `two_prices.py fetch` and `build`, `strange.py`,
-   `depth.py`, then `checks.py`. `matches.py` also reads the hand-checked verdicts in
+   `depth.py`, `venue_pairs.py` (after `scored.py`), then `checks.py`. `matches.py` also reads the hand-checked verdicts in
    `pipeline/score/business/handcheck.txt`, which override each family's default.
 
 `design/tables-app.md` is the contract between the score step and the app: every page table, its grain and columns.

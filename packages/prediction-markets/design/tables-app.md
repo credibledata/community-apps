@@ -11,6 +11,9 @@ reads the real file when there is one and the stub otherwise, so tables can land
   the names DESIGN.md gives them.
 - **Size.** Every table here is pre-filtered and pre-aggregated in the pipeline. The bound in each table's heading is a
   ceiling; past it, aggregate further or ask. None needs more than a few MB.
+- **Tables the daily refresh writes** (`tooling/tables.txt` lists each with its key): the score step builds them as
+  for any page table; the load stamps each row with `built_at` and `removed` false, and the refresh adds new versions
+  of rows, which the pages read newest first (`tables.malloy`). Their columns change only with a person's full rebuild.
 - **`is_sample` (boolean, not null) on every `pm_app_` table.** The score step writes `false`; the stubs write `true`.
   The app stamps any section whose rows say `true` as sample data. `pm_meta` and `pm_credits` may omit it.
 - Times are UTC `TIMESTAMP`; days are `DATE`; prices are `DOUBLE` 0 to 1; money is `DOUBLE` US dollars, taker side
@@ -30,14 +33,16 @@ reads the real file when there is one and the stub otherwise, so tables can land
   whose price fell in the same 10-cent
   bin: `rec_n` markets, `rec_yes_rate` the share that settled Yes (settled value averaged, voids excluded),
   `rec_lo`/`rec_hi` its 95% Wilson interval, `rec_base_rate` the share of Yes over all bins in that category and
-  horizon. It must equal the matching `pm_app_calibration` row (venue `all`); the app's checks compare them.
+  horizon. The model attaches it (`pm_record_cells` in `model/records.malloy`, joined in `model/pages.malloy`): a
+  table stores only where to look it up, `record_horizon_at` (the nearest standard horizon) and `record_bin_at` (the
+  price's bin). `tooling/parity.mjs` checks every record against the score step's own `pm_app_calibration`.
 
 ## Givens
 
 | Given | Type | Default | Used by |
 | --- | --- | --- | --- |
 | `Q` | string | `fed-jan-2027` | the question page: `q_header`, `q_markets`, `q_path`, `q_news`, `q_record` |
-| `CAT` | string | `all` | trust page: `calibration_by_horizon`; question page: `q_record` |
+| `CAT` | string | `all` | trust page: `track_grid`, `calibration_by_horizon`; question page: `q_record` |
 | `HZ` | string | `h7` | trust page: `calibration_by_venue` |
 
 Everything else is small enough to load whole; the page filters it in the browser and keeps the filter in the URL.
@@ -86,13 +91,15 @@ asked`, or `not asked, terms unclear`). The About page reads every column.
 | anchor_ts | timestamp | the earlier of `scheduled_close_ts` and a decision time known in advance |
 | days_to_anchor | double | from `price_ts` to `anchor_ts`; the record's distance |
 | is_thin | boolean | below a floor now (premium under $1,000 or spread over 10 cents) |
-| rec_horizon | string | the horizon the record uses; null when none is near enough |
-| rec_bin_lo | double | the price bin of `price_now` |
-| rec_n, rec_yes_rate, rec_lo, rec_hi, rec_base_rate | bigint, double x4 | the track record, as defined above |
+| record_horizon_at | string | the standard horizon nearest `days_to_anchor`; null when none is near enough |
+| record_bin_at | double | the price bin of `price_now` |
 | outcome_key | string | the cross-venue outcome key (see `pm_app_q_markets`) |
-| has_record | boolean | a record is shown |
-| rec_verdict | string | `about_right` (price inside the record's 95% range), `came_true_more` (price below it), `came_true_less` (price above it); null with no record |
 | is_new | boolean | no price 7 days before (`price_7d_ago` null) |
+
+The model adds, from the track record as defined above: `rec_horizon` (null when the cell has fewer than 20
+markets), `rec_bin_lo`, `rec_n`, `rec_yes_rate`, `rec_lo`, `rec_hi`, `rec_base_rate`, `has_record` (a record is shown)
+and `rec_verdict` (`about_right`: the price is inside the record's 95% range; `came_true_more`: below it;
+`came_true_less`: above it; null with no record).
 | is_sample | boolean | |
 
 ### `pm_app_spark`: market x day, the last 30 days, for every market in `pm_app_board` and `pm_app_movers`; key (venue, market_id, day); under 30,000 rows
@@ -110,17 +117,17 @@ url, notional_7d, notional_7d_source, is_sample`.
 
 ### `pm_app_questions`: one row per tracked question; key question_id; under 200 rows
 `question_id, title, short_title (under 40 characters, for the picker), category, board_section, kind (binary or
-multi), blurb (one plain sentence on what settles it), scheduled_close_ts, n_venues, first_day (date of the earliest
+multi), blurb (the question's note, up to 299 characters: its first sentence says what settles it, the rest how the venues differ), scheduled_close_ts, n_venues, first_day (date of the earliest
 price), news_terms (the GDELT query), wiki_article (title), is_sample`.
 
 ### `pm_app_q_markets`: question x venue x outcome; key (question_id, venue, outcome_label); under 1,000 rows
-`question_id, venue, market_id, outcome_label, outcome_rank, price_now, price_7d_ago, price_basis,
+`question_id, venue, market_id, outcome_label, outcome_rank, category (the question's), price_now, price_7d_ago, price_basis,
 scheduled_close_ts, days_to_close, anchor_ts and days_to_anchor (as on the board; the page states the record's
 distance from `days_to_anchor`), rules (the venue's settlement rule, shortened to plain words, under 300
 characters), settles_on (the source the venue names), same_contract (boolean from pm_matches: true when the rules
 were hand-checked as the same), match_note (what differs, plain words; null when the same), volume_notional,
-volume_premium, open_interest, url, is_thin, rec_horizon, rec_bin_lo, rec_n, rec_yes_rate, rec_lo, rec_hi,
-rec_base_rate, outcome_key, is_sample`. `rules` is each market's own text (Kalshi `rules_primary`); Polymarket's is
+volume_premium, open_interest, url, is_thin, record_horizon_at, record_bin_at, outcome_key, is_sample`, and the
+model adds the record as on the board. `rules` is each market's own text (Kalshi `rules_primary`); Polymarket's is
 the event's. `outcome_key` (also in `pm_app_board` and `pm_app_q_path`) joins one outcome across venues: two markets
 share it only when `pm_matches` reads them as the same contract with Kalshi's Yes paying when Polymarket's outcome
 pays (the Kalshi ticker, lower case), or when a hand-checked pair in `pipeline/score/trust/outcome_pairs.txt` says so;
@@ -138,25 +145,24 @@ wiki_article; null when none), is_sample`. Read with given `Q`.
 
 ## How far to trust a price
 
-### `pm_app_calibration`: venue x category x horizon x bin; key all four; under 5,000 rows
-Scored, non-thin markets; multi-outcome events normalised. `venue (and all), category (and all), horizon, bin_lo, n,
-mean_price, yes_rate, lo, hi (95% Wilson), base_rate (Yes share over all bins of that venue, category and horizon),
-is_sample`. A bin with n under 20 is kept; the app greys it, and the lookup on the trust page shows "too little
-history" for it, as the board does.
+### `pm_scored` (score): one row per scored market and horizon; key (venue, market_id, horizon); about 1.8 million rows
+Not a page table: the track records are measures over it (`model/records.malloy`), so any cut of them is a query.
+`pipeline/score/trust/scored.py` writes it from `pm_horizon_scored`, keeping the rows that passed the scoring rules
+(`is_scored`: a standard horizon, priced, not dropped, settled, not void). `venue, market_id, horizon, event_key
+(venue:event, so a multi-outcome question counts once), category, question, outcome_label, url, currency, ts (when the
+price was taken), anchor_ts, anchor_basis, days_to_anchor, scheduled_close_ts, answer_ts, settled_ts (when the venue
+settled the market; Manifold's is the whole question's resolution; the daily refresh appends markets settled after the
+newest stored), price (event-normalised),
+price_raw (the venue's own), y (the settled value), is_thin, is_multi, spread, premium_to_date, base_rate (the Yes share
+of its category and horizon, all venues, above the floor), fee and half_spread (per contract, what a buyer of Yes paid
+the venue and the market: Kalshi's taker fee and half its quoted spread, else the bucket's median quoted spread;
+Polymarket's fee where the market charged one), built_at, is_sample`. The trust page's queries
+(`track_grid`, `calibration_by_horizon`, `calibration_by_venue`, `skill_grid`, `money`, `money_all`, `longshot`) and
+the question page's `q_record` read it.
 
-### `pm_app_skill`: venue x category x horizon; key all three; under 500 rows
-`venue, category, horizon, n_markets, n_events, brier, log_loss, base_rate, brier_base (Brier of always saying the
-base rate), skill (1 - brier / brier_base), slope (logistic calibration slope; 1 is right, above 1 means prices are
-too timid), slope_lo, slope_hi (95%), is_sample`.
-
-### `pm_app_money`: venue x premium band at h7; key (venue, band); under 30 rows
-`venue (and all), band (premium paid before the horizon: under_1k, 1k_10k, 10k_100k, 100k_1m, over_1m), band_label,
-band_order, is_thin (true for under_1k), n, brier, brier_base, skill, is_sample`.
-
-### `pm_app_longshot`: venue x entry-price bucket at h7; key (venue, bucket_lo); under 60 rows
-Buying Yes at the scored price and holding to settlement, per $1 paid. Buckets 0 to 5, 5 to 10, 10 to 20, then 10
-cents wide to 100. `venue (kalshi, polymarket), bucket_lo, bucket_hi, n, return_before (mean of settled / price - 1),
-return_after (after the venue's taker fee and half the spread at the time), is_sample`.
+The score step still writes `pm_app_calibration`, `pm_app_skill`, `pm_app_money` and `pm_app_longshot`
+(`calibration.py`): they do not load, and `tooling/parity.mjs` compares every number the model's queries return with
+them.
 
 ### `pm_app_scoring`: scoring method x venue; key (method_key, venue); under 60 rows
 `method_key, method_label, method_order, venue, n, brier, baseline_brier, is_sample`. Methods: last trade before
@@ -201,6 +207,14 @@ first_print, venue, bracket_lo, bracket_hi (null for an open top bracket), brack
 release, normalised), has_print (true for the bracket holding the first print), prev_print (the previous month's
 first print), has_prev_print (true for the bracket holding it: the naive "same as last month" guess), is_sample`.
 
+### `pm_app_release_hours`: series x event x hour before the number; key (series, event_id, hours_before); under 3,000 rows
+Kalshi's Fed decisions (KXFEDDECISION), CPI (KXCPIYOY) and payrolls (KXPAYROLLS) events that settled, at 14 set hours
+from a week before the number to the last hour before it (`pipeline/score/trust/release_hours.py` has the rules).
+`series (fed, cpi, payrolls), series_label, event_id, release_ts (the FOMC statement or the BLS release; payrolls a
+minute after Kalshi's close), hours_before (168, 120, 96, 72, 48, 36, 24, 18, 12, 6, 3, 2, 1, 0), n_markets (the event's
+markets in doubt a week out, priced 5 to 95 cents, with a price at that hour), price_on_outcome (the price on the side
+that happened, averaged over them), is_sample`. Rebuilt by a person; the daily refresh does not touch it.
+
 ## The business
 
 ### `pm_app_volume_month`: venue x month x category; key all three; under 3,000 rows
@@ -224,6 +238,13 @@ is_sample`.
 
 ### `pm_app_settle_diff`: matched pairs that settled differently or not at 0 or 1; key match_id; under 100 rows
 `match_id, title, venue_a, settled_a, venue_b, settled_b, premium_total, note (plain words), is_sample`.
+
+### `pm_app_venue_pairs`: matched pair x distance; key (match_id, horizon); under 5,000 rows
+The same contract on Kalshi and Polymarket (`pm_matches`, same_contract), both scored above the money floor at the
+same distance (h30, h7, h1 in `pm_scored`), priced within 24 hours of each other, and settled the same way at 0 or 1. `match_id, horizon, family, category,
+question (Polymarket's), outcome_label, price_kalshi (Kalshi's price_raw on Polymarket's side), price_polymarket,
+y, gap (the absolute difference), closer (kalshi, polymarket or tie: whose price was nearer y), is_sample`. Built by
+`pipeline/score/business/venue_pairs.py`; rebuilt by a person; the daily refresh does not touch it.
 
 ### `pm_app_dates`: dated events for chart marks; key (day, label); under 60 rows
 `day (date), label (under 40 characters), kind (court, regulator, venue), pages (comma list: business, strange),

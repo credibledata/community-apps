@@ -1,7 +1,7 @@
 question_id,venue,same_terms,note
-fed-jan-2027,manifold,false,"Manifold's rules name the March FOMC statement for a January meeting; we show it but do not count it as the same contract."
-hantavirus-2026,polymarket,false,"Polymarket's rules need the WHO to call it a pandemic; a global health emergency alone does not count. We show it but do not count it as the same contract."
-hantavirus-2026,manifold,false,"Manifold copies Polymarket's rules: the WHO must call it a pandemic; a global health emergency alone does not count. We show it but do not count it as the same contract."
-cpi-nov-2026,manifold,false,"Manifold's market is the one-month seasonally adjusted change, not the 12-month change; we show it but do not count it as the same contract."
-fed-dec-2026,manifold,false,"Manifold lists only one outcome, a 25 bp hike, as a mirror of Polymarket; we show it but do not count it as the same contract."
-oil-high-2026,polymarket,false,"Polymarket's event asks when crude sets a new all-time high, with dates into 2027; we show it but do not count it as the same contract."
+fed-jan-2027,manifold,false,"For a January meeting, Manifold's rules name the March statement of the Fed's rate-setting committee."
+hantavirus-2026,polymarket,false,"Polymarket's rules need the World Health Organization to call it a pandemic. A global health emergency alone does not count."
+hantavirus-2026,manifold,false,"Manifold copies Polymarket's rules. The World Health Organization must call it a pandemic, and a global health emergency alone does not count."
+cpi-nov-2026,manifold,false,"Manifold's market settles on the change over one month, adjusted for the season. Kalshi and Polymarket use the change over 12 months."
+fed-dec-2026,manifold,false,"Manifold lists only one outcome, a quarter-point rise in rates, copied from Polymarket."
+oil-high-2026,polymarket,false,"Polymarket's event asks when crude oil sets a new all-time high, with dates running into 2027."

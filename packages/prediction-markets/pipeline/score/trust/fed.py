@@ -8,6 +8,10 @@
 - Macro: Kalshi's CPI year-on-year (KXCPIYOY) and payrolls (KXPAYROLLS) ladders of "above X" markets, turned into
   brackets (the price of "above a" minus "above b"), forced to fall with the threshold, normalised, at h1 (the day
   before the release; the markets close at the release). Polymarket's CPI events are left out (see the table doc).
+
+meetings() and next_meeting() hold the rules for the next meeting's table. main() feeds them the local tables; the
+daily refresh (pipeline/daily/now.py) feeds them the same inputs fetched from the venues' APIs. The past meetings
+and macro read the scored horizons and are built here only.
 """
 from __future__ import annotations
 
@@ -37,15 +41,24 @@ def poly_outcome(label: str | None, question: str | None) -> str | None:
     return ("hike_" if up else "cut_") + ("50" if n >= 50 else "25")
 
 
-def main() -> None:
-    con = duck()
+def load_local(con):
+    """The inputs meetings() and next_meeting() read, from the local tables; returns the day the next meeting is
+    looked up after (the newest hour in Polymarket's hourly prices)."""
+    for view, table in (("fomc_src", "pm_fomc"), ("mk_k", "pm_markets_kalshi"), ("mk_p", "pm_markets_polymarket"),
+                        ("pd_k", "pm_price_daily_kalshi"), ("pd_p", "pm_price_daily_polymarket")):
+        con.execute(f"create temp view {view} as select * from {t(table)}")
+    return con.execute(f"select max(hour_ts)::date from {t('pm_price_hourly_polymarket')}").fetchall()[0][0]
+
+
+def meetings(con, log=print) -> None:
+    """fm1: one event per meeting and venue, one market per outcome, from fomc_src, mk_k and mk_p."""
     con.create_function("poly_outcome", poly_outcome, ["VARCHAR", "VARCHAR"], "VARCHAR", null_handling="special")
-    con.execute(f"""create temp table fomc as
+    con.execute("""create temp table fomc as
         select meeting_date, decision, change_bp, statement_ts,
                case when decision = 'hold' then 'hold' when decision = 'cut' and change_bp <= -50 then 'cut_50'
                     when decision = 'cut' then 'cut_25' when decision = 'hike' and change_bp >= 50 then 'hike_50'
                     when decision = 'hike' then 'hike_25' end outcome
-        from {t('pm_fomc')} where not coalesce(is_notation_vote, false)""")
+        from fomc_src where not coalesce(is_notation_vote, false)""")
     mon = "|".join(MONTHS)
     # ---- every meeting market on both venues, with its meeting and outcome
     con.execute(f"""create temp table fm as
@@ -53,14 +66,14 @@ def main() -> None:
                case regexp_extract(m.market_id, '-([CH]\\d+)$', 1) when 'C26' then 'cut_50' when 'C25' then 'cut_25'
                     when 'H0' then 'hold' when 'H25' then 'hike_25' when 'H26' then 'hike_50' end outcome,
                m.settled_value, m.open_ts, m.volume_notional vol
-        from {t('pm_markets_kalshi')} m join fomc f
+        from mk_k m join fomc f
           on year(f.meeting_date) = 2000 + try_cast(regexp_extract(m.event_id, '-(\\d{{2}})[A-Z]{{3}}$', 1) as int)
          and upper(strftime(f.meeting_date, '%b')) = regexp_extract(m.event_id, '-\\d{{2}}([A-Z]{{3}})$', 1)
         where m.series_id = 'KXFEDDECISION'
         union all
         select 'polymarket', m.market_id, m.event_id, f.meeting_date, poly_outcome(m.outcome_label, m.question),
                m.settled_value, m.open_ts, m.volume_notional
-        from {t('pm_markets_polymarket')} m join fomc f
+        from mk_p m join fomc f
           on regexp_extract(lower(m.question), '({mon})', 1) = lower(strftime(f.meeting_date, '%B'))
          and coalesce(try_cast(regexp_extract(m.question, '(20\\d\\d)', 1) as int), year(m.scheduled_close_ts)) = year(f.meeting_date)
          and abs(date_diff('day', f.meeting_date, m.scheduled_close_ts::date)) <= 3
@@ -74,8 +87,10 @@ def main() -> None:
             select venue, meeting_date, event_id, count(distinct outcome) n, coalesce(sum(vol), 0) vol from fm group by all) group by all""")
     con.execute("""create temp table fm1 as select fm.* from fm join fev using (venue, meeting_date, event_id)
                    qualify row_number() over (partition by venue, meeting_date, outcome order by market_id) = 1""")
-    print("meetings by venue", con.execute("select venue, count(distinct meeting_date), count(*) from fm1 group by 1").fetchall())
+    log("meetings by venue", con.execute("select venue, count(distinct meeting_date), count(*) from fm1 group by 1").fetchall())
 
+
+def past(con, emit) -> None:
     # ---- past meetings: the normalised price of what happened, at h1, h7, h30
     con.execute(f"""create temp table hp as
         select fm1.venue, fm1.meeting_date, fm1.outcome, h.horizon, h.price_raw, h.ts
@@ -85,7 +100,7 @@ def main() -> None:
         select venue, meeting_date, outcome, horizon, price_raw / sum(price_raw) over (partition by venue, meeting_date, horizon) p,
                count(*) over (partition by venue, meeting_date, horizon) n_out
         from hp""")
-    write(con, f"""
+    emit(f"""
         select f.meeting_date, f.decision,
                case f.outcome when 'hold' then 'Held' when 'cut_25' then 'Cut 25 bp' when 'cut_50' then 'Cut ' || (-f.change_bp) || ' bp'
                     when 'hike_25' then 'Hiked 25 bp' else 'Hiked ' || f.change_bp || ' bp' end decision_label,
@@ -100,19 +115,21 @@ def main() -> None:
         group by all having max(p) filter (where h.outcome = f.outcome) is not null
         order by 1, 4""", "pm_app_fed_past", ["meeting_date", "venue"])
 
+
+def next_meeting(con, after, emit, log=print) -> None:
+    """pm_app_fed_next for the first meeting after the day `after`, from fm1 and the daily prices pd_k and pd_p."""
     # ---- next meeting: daily path per outcome. `price` is the raw daily price (Kalshi daily VWAP, Polymarket end-of-day
     # midpoint), an outcome's last price carried forward at most 3 days. `price_norm` scales a venue's outcomes to sum
     # to 1, only on days when every outcome listed that day has a price; other days keep it null (is_normalised false).
-    nxt = con.execute(f"""select min(meeting_date) from fomc where meeting_date > (
-        select max(hour_ts)::date from {t('pm_price_hourly_polymarket')})""").fetchone()[0]
-    print("next meeting", nxt)
+    nxt = con.execute(f"select min(meeting_date) from fomc where meeting_date > DATE '{after}'").fetchone()[0]
+    log("next meeting", nxt)
     con.execute(f"""create temp table nd as
         select 'kalshi' venue, fm1.outcome, d."day" "day", d.vwap p
-        from fm1 join {t('pm_price_daily_kalshi')} d on fm1.venue = 'kalshi' and d.market_id = fm1.market_id
+        from fm1 join pd_k d on fm1.venue = 'kalshi' and d.market_id = fm1.market_id
         where fm1.meeting_date = DATE '{nxt}' and d.vwap is not null
         union all
         select 'polymarket', fm1.outcome, d."day", coalesce(d.midpoint, d.vwap)
-        from fm1 join {t('pm_price_daily_polymarket')} d on fm1.venue = 'polymarket' and d.market_id = fm1.market_id
+        from fm1 join pd_p d on fm1.venue = 'polymarket' and d.market_id = fm1.market_id
         where fm1.meeting_date = DATE '{nxt}' and coalesce(d.midpoint, d.vwap) is not null""")
     con.execute(f"""create temp table listed as
         select venue, outcome, open_ts::date open_day from fm1 where meeting_date = DATE '{nxt}'""")
@@ -130,15 +147,27 @@ def main() -> None:
         from filled f group by all""")
     con.execute("create temp table lab (outcome varchar, outcome_label varchar, outcome_order bigint)")
     con.executemany("insert into lab values (?, ?, ?)", [(k, v[0], v[1]) for k, v in LABEL.items()])
-    write(con, f"""
+    emit(f"""
         select DATE '{nxt}' meeting_date, f.outcome, l.outcome_label, l.outcome_order, f.venue, f."day", f.p price,
                case when d.n_priced >= d.n_listed then f.p / sum(f.p) over (partition by f.venue, f."day") end price_norm,
                d.n_priced >= d.n_listed is_normalised, f.is_carried, false is_sample
         from filled f join lab l using (outcome) join dayok d using (venue, "day")
         order by venue, outcome_order, "day" """, "pm_app_fed_next", ["outcome", "venue", "day"])
-    print("fed_next days not normalised:", con.execute(f"""select venue, count(distinct "day") filter (where not is_normalised),
-        count(distinct "day") from '{TABLES / 'pm_app_fed_next.parquet'}' group by 1""").fetchall())
+    log("fed_next days not normalised:", con.execute("""select venue, count(distinct "day") filter (where not is_normalised),
+        count(distinct "day") from out_pm_app_fed_next group by 1""").fetchall())
 
+
+def main() -> None:
+    con = duck()
+    after = load_local(con)
+
+    def emit(sql: str, name: str, key: list[str]) -> None:
+        write(con, sql, name, key)
+        con.execute(f"create or replace temp table out_{name} as select * from '{TABLES / f'{name}.parquet'}'")
+
+    meetings(con)
+    past(con, emit)
+    next_meeting(con, after, emit)
     macro(con)
 
 

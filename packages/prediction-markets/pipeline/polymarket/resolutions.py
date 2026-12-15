@@ -36,8 +36,21 @@ ASKED = WORK / "resolutions_asked.txt"
 _lock = __import__("threading").Lock()
 
 
-def batch(i, conds):
-    path = PARTS / f"b{conds[0][2:14]}_{i:06d}.parquet"
+# Which conditions to ask about, over a relation with pm_markets_polymarket's columns.
+CONDITIONS = """
+        select distinct condition_id from {src}
+        where closed and condition_id is not null and (
+              result_flag is null or result_flag in ('void', 'scalar', 'disputed') or status <> 'resolved'
+              or (category not in ('sports', 'crypto', 'weather_climate') and volume_notional >= 1000))
+        order by 1"""
+# One row per condition from the answers (rows in SCH).
+COLLAPSE = """select condition_id, arg_max(v2_status, v2_resolved_at) v2_status, bool_or(v2_was_disputed) v2_was_disputed,
+                         arg_max(v2_price, v2_resolved_at) v2_price, bool_or(v2_extended_review) v2_extended_review
+                  from {src} group by 1"""
+
+
+def ask(conds):
+    """/v2/resolutions for up to 20 conditions; rows in SCH."""
     st, d = get_json(f"{DATA}/v2/resolutions", {"condition": ",".join(conds)}, gate=GATE, ok_status=(200, 400, 404))
     rows = []
     for r in (d or {}).get("data", []) if st == 200 else []:
@@ -45,6 +58,12 @@ def batch(i, conds):
                      "v2_was_disputed": r.get("was_disputed"), "v2_price": price(r.get("price")),
                      "v2_extended_review": r.get("extended_review"),
                      "v2_resolved_at": r.get("resolved_at") or r.get("last_update_timestamp")})
+    return rows
+
+
+def batch(i, conds):
+    path = PARTS / f"b{conds[0][2:14]}_{i:06d}.parquet"
+    rows = ask(conds)
     pq.write_table(pa.Table.from_pylist(rows, schema=SCH), path)
     with _lock, open(ASKED, "a") as f:
         f.write("".join(c + "\n" for c in conds))
@@ -53,12 +72,7 @@ def batch(i, conds):
 
 def main():
     c = duck()
-    conds = [r[0] for r in c.execute(f"""
-        select distinct condition_id from read_parquet('{TABLES}/pm_markets_polymarket.parquet')
-        where closed and condition_id is not null and (
-              result_flag is null or result_flag in ('void', 'scalar', 'disputed') or status <> 'resolved'
-              or (category not in ('sports', 'crypto', 'weather_climate') and volume_notional >= 1000))
-        order by 1""").fetchall()]
+    conds = [r[0] for r in c.execute(CONDITIONS.format(src=f"read_parquet('{TABLES}/pm_markets_polymarket.parquet')")).fetchall()]
     asked = set(ASKED.read_text().split()) if ASKED.exists() else set()
     conds = [x for x in conds if x not in asked]
     log("conditions to ask", len(conds), "already asked", len(asked))
@@ -69,9 +83,7 @@ def main():
             n += 1
             if n % 1000 == 0:
                 log(n, len(batches))
-    c.execute(f"""copy (select condition_id, arg_max(v2_status, v2_resolved_at) v2_status, bool_or(v2_was_disputed) v2_was_disputed,
-                         arg_max(v2_price, v2_resolved_at) v2_price, bool_or(v2_extended_review) v2_extended_review
-                  from read_parquet('{PARTS}/*.parquet') group by 1)
+    c.execute(f"""copy ({COLLAPSE.format(src=f"read_parquet('{PARTS}/*.parquet')")})
                   to '{WORK}/resolutions.parquet' (format parquet)""")
     log("done")
 
