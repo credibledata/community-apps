@@ -23,6 +23,12 @@ DAY="${1:-$(date -u +%F)}"
 # a later day would stamp built_at in the future, and every run before that day would be refused (exit 7)
 [[ ! "$DAY" > "$(date -u +%F)" ]] || { echo "refusing a day after today in UTC: $DAY" >&2; exit 2; }
 export PM_PUBLISHER="${PM_PUBLISHER:-http://127.0.0.1:4000}" PM_ENVIRONMENT="${PM_ENVIRONMENT:-box}"
+# Sized for the agent computer: 8 GiB shared with its own Publisher and with this job's files (the install, DuckDB's
+# spill), which on that computer count against its memory. The steps run side by side, and with the full build's
+# sizes (2-3 GB a connection, three venues at once) they asked for more than the computer has. pipeline/daily/duck.py
+# applies the first two to every connection; settled.py fetches one venue at a time.
+export PM_DUCKDB_MEMORY_LIMIT="${PM_DUCKDB_MEMORY_LIMIT:-1GB}" PM_DUCKDB_THREADS="${PM_DUCKDB_THREADS:-2}" \
+  PM_SETTLED_WORKERS="${PM_SETTLED_WORKERS:-1}"
 PKG="$WORK/pkg"
 say() { echo "$(date -u +%FT%TZ) $*"; }
 T0=$(date +%s)

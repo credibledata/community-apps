@@ -34,10 +34,11 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-import duckdb
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+
+import duck
 
 PKG = Path(__file__).resolve().parents[2]
 DAILY = PKG / "data-local" / "work" / "daily"
@@ -63,7 +64,7 @@ def tables_txt() -> dict[str, tuple[list[str], bool]]:
 
 def stored_built_at() -> datetime | None:
     """The newest built_at among the stored versions run.py read back."""
-    con = duckdb.connect()
+    con = duck.connect()
     con.execute("set TimeZone='UTC'")
     stamps = [con.execute(f"select max(built_at)::TIMESTAMP from '{f}'").fetchall()[0][0] for f in STORED.glob("*.parquet")]
     stamps = [s for s in stamps if s is not None]
@@ -150,7 +151,7 @@ def main(out: Path) -> list[dict]:
     if newest is not None and stamp <= newest:
         raise SystemExit(f"this run's built_at {stamp} is not newer than the stored {newest}: nothing written")
     spec = tables_txt()
-    con = duckdb.connect()
+    con = duck.connect()
     con.execute("set TimeZone='UTC'")
     tables = []
     for t in man["tables"]:
