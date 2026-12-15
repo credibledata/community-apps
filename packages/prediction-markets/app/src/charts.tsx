@@ -132,7 +132,7 @@ export function LineChart({ name, label, series, h = 260, yDomain, yFmt = fmt.ax
     const px = x(+mk.x as any);
     if (px < m.l - 1 || px > m.l + iw + 1) continue;
     const last = markPos[markPos.length - 1];
-    if (last && px - last.px < 12) { last.text = `${last.text}; ${mk.label}`; continue; }
+    if (last && px - last.px < 14) { last.text = `${last.text} · ${mk.label}`; continue; }
     markPos.push({ m: mk, px, text: mk.label });
   }
   for (const mp of markPos) if (mp.text.length > maxChars) mp.text = mp.text.slice(0, maxChars - 1).trimEnd() + "…";

@@ -195,7 +195,7 @@ function ReleaseWeek() {
   const mark = at("payrolls", 24);
   return (
     <Section id="release-week" title="What the price knew in the week before the number"
-      finding={order.length === 3 ? <>A week before the number, what then happened was priced {fmt.cents(at("fed", 168)?.price)} on average before Fed decisions, {fmt.cents(at("cpi", 168)?.price)} before inflation numbers and {fmt.cents(at("payrolls", 168)?.price)} before jobs numbers. In the last hour those were {fmt.cents(at("fed", 0)?.price)}, {fmt.cents(at("cpi", 0)?.price)} and {fmt.cents(at("payrolls", 0)?.price)}. The rest came out with the number.</> : null}
+      finding={order.length === 3 ? <>Where the outcome was still in doubt a week before the number, what then happened was priced {fmt.cents(at("fed", 168)?.price)} on average before Fed decisions, {fmt.cents(at("cpi", 168)?.price)} before inflation numbers and {fmt.cents(at("payrolls", 168)?.price)} before jobs numbers. In the last hour those were {fmt.cents(at("fed", 0)?.price)}, {fmt.cents(at("cpi", 0)?.price)} and {fmt.cents(at("payrolls", 0)?.price)}. The rest came out with the number.</> : null}
       read={mark ? <>Each line is one kind of number, with the price on what happened averaged over its releases. A day before the jobs number, it stood at <b>{fmt.cents(mark.price)}</b>.</> : null}
       method={<>Kalshi only. Kalshi closes these markets when the number comes out, so the lines stop there. They count only markets still in doubt a week out, priced from 5 to 95¢. That covers {order.map((s, i) => <>{i ? (i === order.length - 1 ? " and " : ", ") : ""}{fmt.int(at(s, 168)?.events)} {RW[s].said}</>)}.</>}>
       <Load q={q} h={300} soon="Fills in once the score step has built it.">

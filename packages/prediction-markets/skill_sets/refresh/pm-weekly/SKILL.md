@@ -71,7 +71,9 @@ run. It runs unattended: decide, and say what you assumed; never ask.
 ## What a person does with the pull request
 
 For each added question: read each venue's rules, set the verdicts ("same" where they settle alike), reword the
-title, check the category and the GDELT query, add Wikipedia articles, and write `rules_note` in place of the rule's.
+title, check the category and the GDELT query, add Wikipedia articles, and write `rules_note` in place of the rule's:
+plain sentences, the first saying what the question is and what settles it (the question page shows it under the
+title), the rest saying how the venues differ.
 Read the possible matches and suggestions. Then merge, or close to keep the list as it is.
 
 ## What must never happen

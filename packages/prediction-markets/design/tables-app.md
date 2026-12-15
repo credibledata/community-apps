@@ -117,7 +117,7 @@ url, notional_7d, notional_7d_source, is_sample`.
 
 ### `pm_app_questions`: one row per tracked question; key question_id; under 200 rows
 `question_id, title, short_title (under 40 characters, for the picker), category, board_section, kind (binary or
-multi), blurb (one plain sentence on what settles it), scheduled_close_ts, n_venues, first_day (date of the earliest
+multi), blurb (the question's note, up to 299 characters: its first sentence says what settles it, the rest how the venues differ), scheduled_close_ts, n_venues, first_day (date of the earliest
 price), news_terms (the GDELT query), wiki_article (title), is_sample`.
 
 ### `pm_app_q_markets`: question x venue x outcome; key (question_id, venue, outcome_label); under 1,000 rows
@@ -241,7 +241,7 @@ is_sample`.
 
 ### `pm_app_venue_pairs`: matched pair x distance; key (match_id, horizon); under 5,000 rows
 The same contract on Kalshi and Polymarket (`pm_matches`, same_contract), both scored above the money floor at the
-same distance (h30, h7, h1 in `pm_scored`) and settled the same way at 0 or 1. `match_id, horizon, family, category,
+same distance (h30, h7, h1 in `pm_scored`), priced within 24 hours of each other, and settled the same way at 0 or 1. `match_id, horizon, family, category,
 question (Polymarket's), outcome_label, price_kalshi (Kalshi's price_raw on Polymarket's side), price_polymarket,
 y, gap (the absolute difference), closer (kalshi, polymarket or tie: whose price was nearer y), is_sample`. Built by
 `pipeline/score/business/venue_pairs.py`; rebuilt by a person; the daily refresh does not touch it.

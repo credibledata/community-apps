@@ -439,4 +439,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .sw.line.diag-sw { background: var(--ink-3) !important; height: 1px; opacity: 0.8; }
 .diag-key { margin-top: 2px; }
 .rw-n { white-space: nowrap; }
-@media (max-width: 720px) { .howto p { display: none; } }
+@media (max-width: 720px) { .howto p:not(.howto-h) { display: none; } }
+/* a line with too little history shows no strip: the price is already set large beside it */
+.line.quiet .rstrip { visibility: hidden; }
+@media (max-width: 720px) { .line.quiet .rstrip { display: none; } .line.quiet { gap: 0 12px; } }

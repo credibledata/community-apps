@@ -163,7 +163,7 @@ export function BusinessPage({ params }: { params: Record<string, string> }) {
 
       <Section title="When two venues paid out differently on the same question"
         finding={settled ? <>Of {fmt.int(settled.n)} pairs checked as the same contract and settled on both venues, {settled.value === 0 ? "none" : fmt.int(settled.value)} paid out differently.{sd.rows.length ? <> {sd.rows.length === 1 ? "One near match" : `${sd.rows.length === 2 ? "Two" : fmt.int(sd.rows.length)} near matches`} with different rules did. {sd.rows.length === 1 ? "It is" : "They are"} in the table below.</> : null}</> : null}
-        read={sd.rows[0] ? <>Read a row left to right. <b>{String(sd.rows[0].title).replace(/\?$/, "")}</b> paid {fmt.axisCents(sd.rows[0].venue_a === "kalshi" ? sd.rows[0].settled_a : sd.rows[0].settled_b)} a contract on Kalshi and {fmt.axisCents(sd.rows[0].venue_a === "kalshi" ? sd.rows[0].settled_b : sd.rows[0].settled_a)} on Polymarket.</> : null}
+        read={sd.rows[0] ? <>Read a row left to right. The market <b>“{String(sd.rows[0].title)}”</b> paid {fmt.axisCents(sd.rows[0].venue_a === "kalshi" ? sd.rows[0].settled_a : sd.rows[0].settled_b)} a contract on Kalshi and {fmt.axisCents(sd.rows[0].venue_a === "kalshi" ? sd.rows[0].settled_b : sd.rows[0].settled_a)} on Polymarket.</> : null}
         method="Paid is what one Yes contract paid at settlement.">
         <Load q={sd} h={140} soon="Fills in once the score step has built the matched contracts." empty="No matched contracts paid out differently.">
           {(rows) => (
@@ -195,9 +195,9 @@ function VenuePairs({ params }: { params: Record<string, string> }) {
   const cents = (v: unknown) => `${(n(v)! * 100).toFixed(1)} cents`;
   return (
     <Section id="venue-pairs" layout="side" title="The same contract on both venues: whose price was closer to the answer"
-      finding={s ? <>On {fmt.int(s.pairs)} contracts both venues listed and settled the same way, their prices {PAIR_OUT[hz]} were {cents(s.gap_avg)} apart on average. Polymarket's price was closer to the answer {fmt.int(s.polymarket_closer)} times and Kalshi's {fmt.int(s.kalshi_closer)} times. Where they were 5 cents or more apart, Polymarket was closer {fmt.int(s.wide_polymarket_closer)} times and Kalshi {fmt.int(s.wide_kalshi_closer)}.</> : null}
-      read={mark ? <>Each dot is one contract, placed by its price on each venue, so a dot on the diagonal means they agreed. <b>{String(mark.question)}</b> was {fmt.cents(mark.price_kalshi)} on Kalshi and {fmt.cents(mark.price_polymarket)} on Polymarket, and it {n(mark.y) === 1 ? "came true" : "did not come true"}.</> : null}
-      method="Kalshi's price is the average of its trades over the day before, and Polymarket's the middle of its quotes where it has them, so part of a gap is how each venue is priced. Contracts the venues paid out differently are left out, and so are prices with under $1,000 paid before them.">
+      finding={s ? <>On {fmt.int(s.pairs)} contracts both venues listed and settled the same way, their prices {PAIR_OUT[hz]} were {cents(s.gap_avg)} apart on average. Polymarket's price was closer to the answer {fmt.int(s.polymarket_closer)} times and Kalshi's {fmt.int(s.kalshi_closer)} times.</> : null}
+      read={mark ? <>A dot sits at a contract's price on Kalshi, across, and on Polymarket, up, so on the diagonal the two agreed. <b>“{String(mark.question)}”</b> was {fmt.cents(mark.price_kalshi)} on Kalshi and {fmt.cents(mark.price_polymarket)} on Polymarket, and it {n(mark.y) === 1 ? "came true" : "did not come true"}.</> : null}
+      method="Each price is the middle of the venue's best offers to buy and sell where it has them, else the average of its trades over the day before. The two prices are taken within a day of each other. Contracts the venues paid out differently are left out, and so are prices with under $1,000 paid before them.">
       <div class="controls"><Seg label="Time before the answer" value={hz} onChange={(x) => setParams({ ph: x === "h7" ? null : x })} options={PAIR_HZ} /></div>
       <Load q={rows} h={420} soon="Fills in once the business builder has matched the two venues." empty="No pairs at this distance.">
         {(rs) => <>

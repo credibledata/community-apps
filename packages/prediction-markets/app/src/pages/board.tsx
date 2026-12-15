@@ -263,7 +263,7 @@ function VenueGaps() {
   const within = rows.filter((r) => n(r.gap)! < 0.02).length;
   const shown = rows.slice(0, GAPS_SHOWN);
   const mark = shown.length > 2 ? shown[Math.floor(shown.length / 2)] : null;
-  const label = (r: Row) => `${name(r)}, ${short(r.question_id) || r.title}`;
+  const label = (r: Row) => `${short(r.question_id) || r.title} · ${name(r)}`;
   return (
     <Section id="venue-gaps" layout="side" title="Where Kalshi and Polymarket disagree now"
       finding={top ? <>{within} of the {rows.length} outcomes both venues list sit within 2 cents of each other. The widest gap is {name(top)} in “{top.title}”, at {fmt.cents(top.price_kalshi)} on Kalshi and {fmt.cents(top.price_polymarket)} on Polymarket.</> : null}

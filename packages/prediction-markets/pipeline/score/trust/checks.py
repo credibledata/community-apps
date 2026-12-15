@@ -126,22 +126,43 @@ def main() -> int:
           f"{r[2]} events without a week-out row, {r[3]} rows with no market, {r[4]} events in two series")
     if not ok:
         bad.append("pm_app_release_hours: rows break the table's rules")
-    # one event read from the hourly prices directly: the last hour before the newest Fed statement
-    ev, rel, want = con.execute(f"""select event_id, release_ts, price_on_outcome from '{f}'
-        where series = 'fed' and hours_before = 0 order by release_ts desc limit 1""").fetchone()
-    got = con.execute(f"""with d as (select market_id from {t('pm_price_hourly_kalshi')} h join {t('pm_markets_kalshi')} m using (market_id)
-               where m.event_id = ? and m.settled_value in (0, 1)
-                 and h.hour_ts + interval 1 hour <= ?::timestamptz - interval {max(HOURS)} hour
-                 and h.hour_ts >= ?::timestamptz - interval {max(HOURS)} hour - interval 7 day
-               group by 1 having arg_max(h.price, h.hour_ts) between 0.05 and 0.95)
-        select avg(case when m.settled_value = 1 then p else 1 - p end) from (
-          select h.market_id, arg_max(h.price, h.hour_ts) p from {t('pm_price_hourly_kalshi')} h semi join d using (market_id)
-          where h.price is not null and h.hour_ts + interval 1 hour <= ?::timestamptz and h.hour_ts >= ?::timestamptz - interval 7 day group by 1) x
-        join {t('pm_markets_kalshi')} m using (market_id)""", [ev, rel, rel, rel, rel]).fetchone()[0]
-    ok = got is not None and abs(got - want) < 1e-9
-    print(f"  {'ok' if ok else 'FAIL'} {ev}: the last hour before the statement, {want:.4f} in the table, {got} from the hourly prices")
+    # every event's first and last hour recomputed from the hourly prices, its time against Kalshi's close, and enough
+    # events in each series to average
+    evs = con.execute(f"select distinct series, event_id, release_ts from '{f}' order by 1, 3").fetchall()
+    con.execute(f"""create temp table chk_hk as select h.market_id, h.hour_ts, h.price from {t('pm_price_hourly_kalshi')} h
+        where h.price is not null and h.market_id in (select market_id from {t('pm_markets_kalshi')}
+                                                      where event_id in (select distinct event_id from '{f}'))""")
+    wrong, far = [], []
+    for series, ev, rel in evs:
+        # Kalshi lists its close a minute before the release; a release that was put off (September 2025's CPI, in the
+        # shutdown) comes after the listed close, and the market then settles after the release
+        close, settled = con.execute(f"select max(scheduled_close_ts), max(settled_ts) from {t('pm_markets_kalshi')} where event_id = ?", [ev]).fetchone()
+        r0 = rel.replace(tzinfo=None) if rel.tzinfo is None else rel.astimezone(__import__("datetime").timezone.utc).replace(tzinfo=None)
+        if close is None or not (abs((r0 - close).total_seconds()) <= 31 * 60 or (close < r0 and settled is not None and settled >= r0)):
+            far.append(f"{ev}: released {r0}, Kalshi's close {close}, settled {settled}")
+        for h in (0, max(HOURS)):
+            want = con.execute(f"select price_on_outcome from '{f}' where event_id = ? and hours_before = ?", [ev, h]).fetchone()
+            got = con.execute(f"""with mk as (select market_id, settled_value from {t('pm_markets_kalshi')} where event_id = ? and settled_value in (0, 1)),
+                   atk as (select h.market_id, arg_max(h.price, h.hour_ts) p, ? hb from chk_hk h semi join mk using (market_id)
+                          where h.hour_ts + interval 1 hour <= ?::timestamptz - (? * interval 1 hour)
+                            and h.hour_ts >= ?::timestamptz - (? * interval 1 hour) - interval 7 day group by 1),
+                   wk as (select h.market_id from chk_hk h semi join mk using (market_id)
+                          where h.hour_ts + interval 1 hour <= ?::timestamptz - interval {max(HOURS)} hour
+                            and h.hour_ts >= ?::timestamptz - interval {max(HOURS)} hour - interval 7 day
+                          group by 1 having arg_max(h.price, h.hour_ts) between 0.05 and 0.95)
+                select avg(case when mk.settled_value = 1 then p else 1 - p end) from atk join mk using (market_id) semi join wk using (market_id)""",
+                [ev, h, rel, h, rel, h, rel, rel]).fetchone()[0]
+            if (want is None) != (got is None) or (want is not None and abs(want[0] - got) > 1e-9):
+                wrong.append(f"{ev} at {h}h: table {want and round(want[0], 4)}, hourly prices {got if got is None else round(got, 4)}")
+    per = dict(con.execute(f"select series, count(distinct event_id) from '{f}' group by 1").fetchall())
+    few = {k: v for k, v in per.items() if v < 10} | {k: 0 for k in ("fed", "cpi", "payrolls") if k not in per}
+    ok = not wrong and not far and not few
+    print(f"  {'ok' if ok else 'FAIL'} {len(evs)} events: {len(wrong)} first or last hours differ from the hourly prices, "
+          f"{len(far)} release times over 31 minutes from Kalshi's close, events per series {per}")
+    for w in (wrong + far)[:5]:
+        print("    ", w)
     if not ok:
-        bad.append(f"pm_app_release_hours: {ev} differs from the hourly prices")
+        bad.append("pm_app_release_hours: rows differ from the hourly prices, a release time is off, or a series has under 10 events")
 
     print("== horizon checks")
     for m in ("PRES-2024-DJT",):

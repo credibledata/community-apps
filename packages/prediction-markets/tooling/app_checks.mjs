@@ -182,6 +182,10 @@ for (const [name, hash] of routes) {
           const hr = lines.filter((l) => !l.classList.contains("quiet")).map((l) => l.getBoundingClientRect().height).sort((a, b) => a - b);
           const med = hr[Math.floor(hr.length / 2)];
           for (const l of lines) if (!l.classList.contains("quiet") && !l.querySelector(".rwords:not(.none)")) out.board.push("a line without a record is not marked quiet");
+          // with no line that has a record to compare with (a section where none has one), a quiet line holds to 48px
+          // on a wide screen and 72px on a phone, where the price and the line's words stack
+          const cap = window.innerWidth >= 720 ? 48 : 72;
+          if (hq.length && !med && Math.max(...hq) > cap) out.board.push(`a quiet line is ${Math.round(Math.max(...hq))}px tall, over ${cap}px`);
           if (hq.length && med && Math.max(...hq) > med + 1) out.board.push(`a quiet line is ${Math.round(Math.max(...hq))}px tall, taller than a line with a record (${Math.round(med)}px)`);
           const tags = [...document.querySelectorAll(".board .tag, .board .mv, .board .also")].map((t) => t.textContent.trim()).filter((t) => /^(thin|new|also\b.*)$/i.test(t));
           if (tags.length) out.board.push(`${tags.length} board labels in shorthand, such as "${tags[0].slice(0, 24)}"`);
@@ -190,9 +194,10 @@ for (const [name, hash] of routes) {
         if (location.hash.replace(/[?&]theme=\w+/, "") === "#/board") {
           const hc = document.querySelector('.hero [data-chart="hero-cal"]');
           if (!hc) out.board.push("the front page has no record chart in its first screen");
-          else if (window.innerWidth >= 1000 && hc.getBoundingClientRect().top > 900) out.board.push("the front page's record chart starts below the first screen");
+          // measured on the page, not the window: the hover pass may have scrolled it
+          else if (window.innerWidth >= 1000 && hc.getBoundingClientRect().top + window.scrollY > 900) out.board.push("the front page's record chart starts below the first screen");
           const first = document.querySelector(".board .line");
-          if (first && window.innerWidth >= 1000 && first.getBoundingClientRect().top > 1200) out.board.push("the board's first price starts below the second screen");
+          if (first && window.innerWidth >= 1000 && first.getBoundingClientRect().top + window.scrollY > 1200) out.board.push("the board's first price starts below the second screen");
         }
         for (const ch of document.querySelectorAll("[data-chart]")) {
           const has = ch.querySelector("svg *, canvas");

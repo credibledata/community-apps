@@ -26,7 +26,7 @@ export function verdictOf(rec: Rec): string | null {
 }
 
 /** When the record's distance is not this market's own, say so in plain words: "This one is 3 days from its answer,
- * so it is read against markets 7 days out, the nearest of the distances records are kept at." Null when they match. */
+ * so it is read against markets 7 days out, the closest distance the records use." Null when they match. */
 export function distanceNote(rec: Rec): string | null {
   const hz = rec.rec_horizon ?? nearestHorizon(rec.days);
   if (!hz || rec.days == null || rec.days < 0) return null;
@@ -34,7 +34,7 @@ export function distanceNote(rec: Rec): string | null {
   if (!d) return null;
   const r = Math.max(rec.days, 0.5) / d;
   if (r > 0.75 && r < 1.34) return null;
-  return `This one is ${fmt.span(rec.days)} from its answer, so it is read against markets ${HORIZON_OUT[hz]}, the nearest of the distances records are kept at.`;
+  return `This one is ${fmt.span(rec.days)} from its answer, so it is read against markets ${HORIZON_OUT[hz]}, the closest distance the records use.`;
 }
 
 /** how far out a record's markets were priced, as a reader says it */
@@ -60,7 +60,7 @@ export function nearestHorizon(days: number | null | undefined): string | null {
   return best;
 }
 const KIND: Record<string, string> = { markets_finance: "finance markets", other: "other markets", combos: "combo markets" };
-const kindOf = (cat?: string) => (cat === "all" || !cat ? "markets" : KIND[cat] ?? `${catName(cat).toLowerCase().replace(/^us /, "US ")} markets`);
+export const kindOf = (cat?: string) => (cat === "all" || !cat ? "markets" : KIND[cat] ?? `${catName(cat).toLowerCase().replace(/^us /, "US ")} markets`);
 const outWords = (days: number | null | undefined) => { const h = nearestHorizon(days); return h ? `with about ${HORIZON_TOGO[h]}` : "at this distance"; };
 
 /** why a price has no record, in plain words: the reason the table left it null, not a guess */

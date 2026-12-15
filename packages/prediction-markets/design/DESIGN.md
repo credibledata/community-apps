@@ -117,20 +117,23 @@ events, a race map), not a grid of boxed cards.
 
 1. **The board (home).** Open questions in the news across venues (politics, elections, the Fed and economy, world,
    culture, the biggest sports titles), each with price now, its move this week, a sparkline, and the track record
-   beside it. Then "what moved most this week" (20 largest seven-day moves above a volume floor).
+   beside it; first, how to read a line and how far to trust a price. Then where the two venues disagree on the same
+   outcome today, and "what moved most this week" (20 largest seven-day moves above a volume floor).
 2. **A question.** One event across every venue that lists it: price paths on one chart with news marks (GDELT
    volume and Wikipedia pageviews), the rules each venue settles on, volume and money at risk, and the track record
    for its kind. Bookmarkable; every state in the URL.
 3. **How far to trust a price.** Calibration by horizon and category, by venue at the same horizon (Kalshi,
    Polymarket, Manifold), does more money mean a better forecast, longshots before and after fees, and how much the
-   scoring choice changes the answer. One midterms chart belongs here: how often the venues' favourites won, split
+   scoring choice changes the answer; how prices close in on the answer, how often the favourite changed, the confident
+   prices that lost, and returns and skill year by year. One midterms chart belongs here: how often the venues' favourites won, split
    by final margin (0 to 5, 5 to 15, over 15 points) with race counts. Race-by-race detail, polls and election night are the
    midterms2026 app's job; link to it, don't repeat it.
 4. **The Fed and the economy.** Each FOMC meeting's odds path and the day-before price on what happened; CPI and
-   jobs markets against the first print.
+   jobs markets against the first print; what the price knew in the week before each number.
 5. **The business.** Volume really (notional, premium, taker-only, wash-flagged), where the money sits against
    where the trading is, sports' share by venue over time with court and CFTC dates, venue share, parlays against
-   the product of their legs, the same question at two prices, venues settling differently.
+   the product of their legs, the same question at two prices, venues settling differently, and on the same contract
+   whose price was closer to the answer.
 6. **Strange trading.** Trading after the answer was known, wash trading over time with the fee start and US launch
    marked, the 2024 whale against Kalshi's price, how deep a market had to be before one buyer could not move it,
    prices that moved before the news. Framed as patterns, never accusations; no trader named.

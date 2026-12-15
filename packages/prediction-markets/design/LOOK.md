@@ -139,8 +139,8 @@ strange page's "prices before the news").
   reliability chart with its finding and explanation, and a link to the lookup. Then a row of section chips ("Top of each", "Politics 5",
   "World 15" ...), the only control on the home view. Each section sits under a heavy rule whose label links to the
   section and whose right end says "All 5 →". The home view shows the two most traded questions per section with two
-  outcomes each; on a phone, one question per section, so the first screen at 390 px holds a whole line with its
-  record. A section's own view (`?s=`) shows every question with three outcomes, adds the venue and order controls, and
+  outcomes each; on a phone, one question per section. On a phone the first screen holds the title, the strip's key
+  and the start of how far to trust a price; the first line follows it. A section's own view (`?s=`) shows every question with three outcomes, adds the venue and order controls, and
   ends with a link back.
 - *A line*: outcome and venue, the price large in mono, the week's move with ▲ or ▼ ("new this week" when the market
   was not open a week ago), a 30-day sparkline (hollow dot at 7 days ago, end dot in the move's colour), then the record strip
@@ -163,19 +163,28 @@ strange page's "prices before the news").
   label is the cleaned title with its outcome joined on (or set bold after a colon) and a second line with the venue and
   the week's contracts traded; the how-to-read line says what "busy" means on each venue in dollars and contracts.
 **A question**
+- The title under a kicker with the kind of question and its listed close; the question's note in one sentence as
+  the lede. On a wide screen the quotes sit beside the signature panel.
 - Outcome picker (outcomes joined by `outcome_key`): segments up to four outcomes, a select beyond that, labelled "(Kalshi only)" where only one venue
   lists it. Quote row, then the signature panel. A Manifold listing without a price is one line, not an outcome.
 - Price paths: venue lines with a legend, then page views (and news articles, where counted) on exactly the same dates,
   with the three days attention peaked marked on all of them.
-- Rules side by side, each market's own text.
+- Rules side by side, each market's own text. The finding says how the venues differ, from the question's note past
+  its first sentence, once; a venue whose own rules make it a different contract says so on its card.
 - Money: a four-column table (paid, contracts at $1, money at risk), dashes where a venue does not publish a figure.
   The paired-bar chart was cut: with Polymarket's open interest missing, half its bars were dashes.
-- The record for its kind: the reliability diagram at the question's horizon with a line at today's price.
+- The record for its kind: the reliability diagram at the question's horizon with a line at today's price, its label
+  above the plot. Money and the record sit side by side on a wide screen.
 
 **How far to trust a price** (strongest first)
-- *Look up a price*, then: calibration at 180, 30 and 1 day before the answer (three curves on the indigo ramp, light
-  far out, dark near); what a dollar on Yes returned by price paid (an arrow per venue and band, from the
-  return before fees to the return after); each venue at one distance (venue colours); skill by kind of question (a dot plot sorted
+- *Look up a price* beside calibration at 180, 30 and 1 day before the answer (three curves on the indigo ramp, light
+  far out, dark near; the diagonal explained in a key under every reliability diagram, since the curves hug it);
+  how prices close in on the answer (two lines over 90, 30, 7 and 1 day, one fixed set of markets, Yes and No
+  colours); how often the favourite changed in the last month (a flow from stayed or changed to right or wrong)
+  beside each venue at one distance (venue colours); the confident prices that lost (the ladder, from the price a
+  week out to where it settled); what a dollar on Yes returned by price paid (an arrow per venue and band, from the
+  return before fees to the return after, the value after fees in its own column at the right); longshots and
+  favourites year by year beside each venue's skill year by year (lines with dots); skill by kind of question (a dot plot sorted
   best to worst, all venues in ink, each venue in its colour, a venue dot only above 100 markets); skill by money paid
   (the same dot plot by premium band); the midterms by final margin (bars with "favourites won x of n races" in the
   label); when the price
@@ -190,13 +199,16 @@ strange page's "prices before the news").
 - CPI and payrolls: one strip per release on a shared value axis, the last 12 releases, each range a cell placed where
   its values are and shaded by its price, the first print an ink tick. Ranges change from month to month, so cells sit
   by value, never in fixed columns.
+- The week before the number: one line per kind of number (Fed decisions, CPI, payrolls), the price on what happened
+  averaged over releases, from a week out to the last hour, on a 50 to 100¢ axis.
 
 **The business**
 - Volume counted two ways (one venue at a time; the partial month is left off the lines, not off the totals); what is
   traded as two stacked areas on one scale; sports' share by venue with dated marks; money held against money paid
   (Kalshi, a slope from each group's share of dollars paid to its share of money held); combo markups as strip rows on a log axis (one faint dot per combo, the median a dark tick, the
   share above fair at the right); the price gap on matched contracts as a histogram with the fee band shaded; matched
-  contracts that paid differently as a plain table.
+  contracts that paid differently as a plain table; the same contract on both venues as a square scatter, Kalshi
+  across and Polymarket up, Yes and No colours, a distance picker, words beside it.
 - Cut: venue share (Polymarket's dollar figures end months before Kalshi's, so the stack turned all Kalshi) and the
   multi-outcome sums (a method detail; About says prices are scaled to add up to $1).
 

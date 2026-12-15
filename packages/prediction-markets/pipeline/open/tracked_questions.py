@@ -3,7 +3,9 @@
 Picked on 2026-12-09 from the open events with the most money or traders on each venue (tracked_candidates.py),
 leaving out single sports games and short-dated crypto, and adding the biggest season markets, the 2028
 nominations, the next two FOMC meetings, and 2026 and 2027 world events. Each venue id was matched by reading
-the venues' rules, not titles; `match_*` says how close each one is and `rules_note` says where they differ.
+the venues' rules, not titles; `match_*` says how close each one is. `rules_note` is plain sentences: the first says
+what the question is and what settles it (the question page shows it under the title), the rest say where the venues
+differ.
 
 The questions themselves (ids, our titles and our verdicts, no venue prices or rule text) are
 pipeline/daily/questions.json, which the daily refresh reads too. This adds what each venue lists for them, from the

@@ -436,7 +436,9 @@ def build(con, kend, pend, app_today, emit, log=print) -> None:
     rows = con.execute("select slug, rules_note, kalshi_rules, polymarket_rules from tq").fetchall()
     con.execute("create temp table qtext (slug varchar, short_title varchar, blurb varchar)")
     con.executemany("insert into qtext values (?, ?, ?)",
-                    [(s, SHORT.get(s), shorten(first_sentence(rn or kr or pr), 240))
+                    # the whole note: the page shows its first sentence under the title and the rest, how the venues
+                    # differ, once under "What each venue settles on"; with no note, the first sentence of a venue's rules
+                    [(s, SHORT.get(s), shorten(rn, 299) if rn else shorten(first_sentence(kr or pr), 240))
                      for s, rn, kr, pr in rows])
     emit("""
         select q.slug question_id, q.title, x.short_title, q.category, section_of(q.category) board_section,

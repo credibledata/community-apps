@@ -88,23 +88,29 @@ check("whale total", abs(wt - src) < 1, f"table {wt:,.0f} vs pm_whale_2024 rank_
 s = c.execute(f"select sum(share_premium), sum(share_notional), sum(share_open_interest) from '{TABLES}/pm_app_money_vs_trading.parquet'").fetchone()
 check("money vs trading shares", all(abs(x - 1) < 1e-9 for x in s), f"sums {s}")
 
-# venue pairs: each row's two prices against pm_scored on Polymarket's side, its gap and its closer venue
+# venue pairs: each row's two prices against pm_scored on Polymarket's side, both above the floor, both settled the same
+# way, taken within a day of each other; its gap and its closer venue
+from venue_pairs import MAX_APART_H
 vp = c.execute(f"""
     with p as (select * from '{TABLES}/pm_app_venue_pairs.parquet'),
     m as (select * from {t('pm_matches')}),
-    s as (select venue, market_id, horizon, price_raw, y from {t('pm_scored')} where not is_thin)
+    s as (select venue, market_id, horizon, ts, price_raw, y, is_thin from {t('pm_scored')})
     select count(*),
+           count(*) filter (where k.market_id is null or q.market_id is null or k.is_thin or q.is_thin),
            count(*) filter (where abs(p.price_kalshi - case when m.kalshi_side = 'no' then 1 - k.price_raw else k.price_raw end) > 1e-12
-                              or abs(p.price_polymarket - q.price_raw) > 1e-12 or p.y <> q.y),
+                              or abs(p.price_polymarket - q.price_raw) > 1e-12 or p.y <> q.y
+                              or (case when m.kalshi_side = 'no' then 1 - k.y else k.y end) <> q.y),
+           count(*) filter (where abs(epoch(k.ts) - epoch(q.ts)) > {MAX_APART_H} * 3600),
            count(*) filter (where abs(p.gap - abs(p.price_kalshi - p.price_polymarket)) > 1e-12),
            count(*) filter (where p.closer <> case when abs(p.price_kalshi - p.y) < abs(p.price_polymarket - p.y) - 1e-9 then 'kalshi'
                                                    when abs(p.price_polymarket - p.y) < abs(p.price_kalshi - p.y) - 1e-9 then 'polymarket' else 'tie' end),
-           count(*) filter (where not m.same_contract)
-    from p join m using (match_id)
+           count(*) filter (where m.match_id is null or not m.same_contract)
+    from p left join m using (match_id)
     left join s k on k.venue = 'kalshi' and k.market_id = m.kalshi_market_id and k.horizon = p.horizon
     left join s q on q.venue = 'polymarket' and q.market_id = m.polymarket_market_id and q.horizon = p.horizon""").fetchone()
-check("venue pairs", vp[0] > 0 and not any(vp[1:]), f"{vp[0]} rows; {vp[1]} prices or answers differ from pm_scored, {vp[2]} gaps wrong, "
-      f"{vp[3]} closer venues wrong, {vp[4]} pairs not the same contract")
+check("venue pairs", vp[0] > 0 and not any(vp[1:]), f"{vp[0]} rows; {vp[1]} without both scored prices above the floor, {vp[2]} prices or answers "
+      f"differ from pm_scored or between the venues, {vp[3]} with prices over {MAX_APART_H} hours apart, {vp[4]} gaps wrong, "
+      f"{vp[5]} closer venues wrong, {vp[6]} pairs not the same contract")
 
 # hand check
 h = c.execute(f"select count(*), count(*) filter (where quality = 'same') from '{TABLES}/pm_matches.parquet' where hand_checked").fetchone()

@@ -283,9 +283,6 @@ query: release_hours is pm_release_hours -> {
   limit: 1000
 }
 
-#(doc) The week before a scheduled number, one row per event and hour, for the chart's faint lines.
-query: release_hours_events is pm_release_hours -> { select: *; order_by: series, release_ts, hours_before desc; limit: 100000 }
-
 // ---------------------------------------------------------------------------------------------------------------
 // The business
 

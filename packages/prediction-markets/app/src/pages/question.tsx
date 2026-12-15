@@ -4,7 +4,7 @@ import { href, setParams } from "../route";
 import { fmt, venueName, venueColor, catName, toDate, n, today, HORIZON, outcomeName } from "../format";
 import { Load, PageHead, Section, Seg, Pick, VenueSources, Legend, Row as SecRow } from "../ui";
 import { LineChart, Reliability } from "../charts";
-import { RecordStrip, RecordWords, StripKey, recOf, noRecordWhy, nearestHorizon, distanceNote, HORIZON_TOGO } from "../record";
+import { RecordStrip, RecordWords, StripKey, recOf, noRecordWhy, nearestHorizon, distanceNote, HORIZON_TOGO, kindOf } from "../record";
 
 const RANGES: [string, string][] = [["30", "30 days"], ["90", "90 days"], ["all", "Since listing"]];
 // venues share an outcome only when the table's outcome_key says they are the same contract; doubtful pairs stay apart
@@ -79,7 +79,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
   return (
     <>
       {picker}
-      {q ? <PageHead kicker={<>{catName(q.category)} · listed to close {fmt.day(q.scheduled_close_ts)}</>} title={q.title} lede={q.blurb ? String(q.blurb) : undefined} /> : <PageHead title="A question" />}
+      {q ? <PageHead kicker={<>{catName(q.category)} · listed to close {fmt.day(q.scheduled_close_ts)}</>} title={q.title} lede={q.blurb ? splitNote(q.blurb)[0] : undefined} /> : <PageHead title="A question" />}
 
       <Load q={markets} h={180} soon="Prices fill in once the score step has built them." empty="No venue lists this question.">
         {() => (
@@ -119,7 +119,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
 
       <Section title={`Price on each venue: ${outName}`} finding={pathFinding(path.rows, out, inRange, range)}
         read={peak ? <>Each line is one venue's daily price, and the charts under it share its dates. The upright lines mark the days {peak.what} peaked. On <b>{fmt.day(peak.day)}</b>, {peak.said}, and {venueName(peak.venue)} stood at {fmt.cents(peak.price)}.</> : null}
-        method={news.status === "ok" && !news.rows.some((r) => r.news_articles != null) ? "News articles were counted for only a few questions, so this one shows page views alone." : undefined}>
+        method={news.status === "ok" && !news.rows.some((r) => r.news_articles != null) && news.rows.some((r) => r.page_views != null) ? "News articles were counted for only a few questions, so this one shows page views alone." : undefined}>
         <div class="controls"><Seg label="Range" value={range} onChange={(v) => setParams({ r: v === "90" ? null : v })} options={RANGES} /></div>
         <Load q={path} h={300} soon="Price paths fill in once the score step has built them." empty="No daily prices for this question yet.">
           {(rows) => {
@@ -168,7 +168,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
                   <h3><i class="vdot" style={{ background: venueColor(r.venue) }} />{venueName(r.venue)}</h3>
                   <p>{r.rules ?? "No rules text in this data."}</p>
                   {r.settles_on ? <p class="muted">Settles on: {/^https?:\/\//.test(String(r.settles_on)) ? <a href={r.settles_on} rel="noopener noreferrer" target="_blank">{new URL(String(r.settles_on)).hostname.replace(/^www\./, "")}</a> : r.settles_on}</p> : null}
-                  {r.same_terms === false ? <p class="note warn"><b>Not counted as the same contract.</b> {r.terms_note ? String(r.terms_note) : null}</p> : null}
+                  {r.same_terms === false ? <p class="note warn"><b>Not counted as the same contract.</b> {r.terms_note ? sentences(r.terms_note) : null}</p> : null}
                   {r.url ? <p class="muted"><a href={r.url} rel="noopener noreferrer" target="_blank">This market on {venueName(r.venue)}</a>{n(r.price_now) != null ? ", the source of its price" : ""}</p> : null}
                 </div>
               ))}
@@ -192,19 +192,20 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
             );
           }}
         </Load>
-        {markets.rows.some((r) => r.venue === "polymarket") ? <p class="note">{onBoard ? "Polymarket's dollars paid are complete for this question, as for every question on the board." : "Polymarket's dollars paid here stop on 4 Oct 2026; later trading is not counted."} Polymarket publishes no figure for money still at stake, so that column shows a dash.</p> : null}
+        {(() => { const pm = moneyBy(markets.rows).find((b) => b.venue === "polymarket"); if (!pm) return null;
+          return <p class="note">{pm.prem == null ? "This data has no figure for dollars paid on Polymarket for this question." : onBoard ? "Polymarket's dollars paid are complete for this question, as for every question on the board." : "Polymarket's dollars paid here stop on 4 Oct 2026. Later trading is not counted."} Polymarket publishes no figure for money still at stake, so that column shows a dash.</p>; })()}
       </Section>
 
       <Section title={`How often ${q ? catName(q.category).toLowerCase().replace(/^us /, "US ") : ""} prices came true this far out`}
-        read={relMark ? <>Each dot is a 10-cent band of prices. Markets priced <b>{relMark.band}</b> came true {fmt.timesIn(relMark.y)}, so a dot on the diagonal would mean prices there were right. The upright line is this question's price now.</> : null}
+        read={relMark ? <>Each dot is a 10-cent band of prices. Markets priced <b>{relMark.band}</b> came true {fmt.timesIn(relMark.y)}. The upright line is this question's price now.</> : null}
         method="All venues pooled.">
         <Load q={record} h={360} soon="The track record fills in once the score step has built it.">
           {(rows) => {
             const hz = lead?.rec_horizon ?? nearestHorizon(n(lead?.days_to_anchor)) ?? "h30";
-            const dn = lead ? distanceNote({ ...recOf(lead), rec_horizon: hz }) : null;
+            const dn = lead ? distanceNote({ ...recOf(lead), rec_horizon: hz }) : null; // said in full in the record box above
             const pts = rows.filter((r) => r.horizon === hz && n(r.bin_lo)! >= 0).map((r) => ({ x: n(r.mean_price)!, y: n(r.yes_rate)!, lo: n(r.lo), hi: n(r.hi), n: n(r.n)!, bin: n(r.bin_lo)! }));
             return <>
-              <p class="muted small">Prices taken {HORIZON[hz]}.{dn ? <> {dn}</> : null}</p>
+              <p class="muted small">Prices taken {HORIZON[hz]}{dn ? ", the closest distance to this question's own" : ""}.</p>
               <Reliability name="q-record" label="How often prices came true at this distance from the answer" curves={[{ key: hz, label: catName(q?.category), color: "var(--rec)", points: pts }]}
                 marker={lead ? { x: n(lead.price_now)!, label: `${fmt.cents(lead.price_now)} now`, color: "var(--yes)" } : undefined} />
               <ul class="legend"><li><i class="sw dot" style={{ background: "var(--rec)" }} />20 or more markets</li><li><i class="sw hollow-dot" />fewer than 20 markets, too few to read</li><li><i class="sw tick" />this question now</li></ul>
@@ -218,6 +219,16 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
   );
 }
 
+
+/** A note's first sentence and the rest. A full stop after a lone capital ("H.R. 22") or before a digit ends no sentence. */
+export function splitNote(t: unknown): [string, string] {
+  const s = String(t ?? "").trim();
+  const m = /(?<!\b[A-Z])\.\s+(?=[A-Z])/.exec(s);
+  return m ? [s.slice(0, m.index + 1), s.slice(m.index + 1).trim()] : [s, ""];
+}
+
+/** a note written before the notes were plain sentences: a semicolon that joins two thoughts ends the first */
+const sentences = (t: unknown) => String(t ?? "").replace(/;\s+(\S)/g, (_, c: string) => `. ${c.toUpperCase()}`);
 
 /** each venue that prices this question: dollars paid, volume at $1 a contract and money still at stake */
 function moneyBy(rows: Row[]) {
@@ -269,7 +280,7 @@ function recordSentence(lead: Row, rows: Row[], category?: string) {
   if (!hz || price == null) return noRecordWhy(rec);
   const bin = Math.min(0.9, Math.floor(price * 10) / 10);
   const r = rows.find((x) => x.horizon === hz && Math.abs(n(x.bin_lo)! - bin) < 1e-6);
-  const kind = category === "all" || !category ? "markets" : `${catName(category).toLowerCase().replace(/^us /, "US ")} markets`;
+  const kind = kindOf(category);
   const band = bin >= 0.9 ? "90¢ or more" : `${Math.round(bin * 100)} to ${Math.round(bin * 100) + 10}¢`;
   const dn = distanceNote({ ...rec, rec_horizon: hz });
   if (!r || !n(r.n)) return <>No past {kind} were priced {band} with {HORIZON_TOGO[hz]}, so there is no record to set beside this price.{dn ? <> {dn}</> : null}</>;
@@ -281,7 +292,11 @@ function recordSentence(lead: Row, rows: Row[], category?: string) {
  * or, where every venue settles alike, that they do. A venue whose own terms differ says so on its own card. */
 function rulesFinding(rows: Row[], out: string, blurb: string) {
   const shown = rows.filter((r) => okeyOf(r) === out || n(r.price_now) == null);
-  const note = String(shown.find((r) => r.match_note && r.match_note !== r.terms_note)?.match_note ?? "").trim();
+  // the question's whole note sits in blurb; a build from before the notes were whole holds only its first sentence
+  // there, and the rest in a differing venue's match_note
+  const own = splitNote(blurb)[1];
+  if (own) return own;
+  const note = sentences(String(shown.find((r) => r.match_note && r.match_note !== r.terms_note)?.match_note ?? "").trim());
   const rest = note && blurb && note.startsWith(blurb) ? note.slice(blurb.length).trim() : note;
   if (rest) return rest;
   const off = shown.filter((r) => r.same_terms === false);
