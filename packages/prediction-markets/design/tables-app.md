@@ -207,6 +207,14 @@ first_print, venue, bracket_lo, bracket_hi (null for an open top bracket), brack
 release, normalised), has_print (true for the bracket holding the first print), prev_print (the previous month's
 first print), has_prev_print (true for the bracket holding it: the naive "same as last month" guess), is_sample`.
 
+### `pm_app_release_hours`: series x event x hour before the number; key (series, event_id, hours_before); under 3,000 rows
+Kalshi's Fed decisions (KXFEDDECISION), CPI (KXCPIYOY) and payrolls (KXPAYROLLS) events that settled, at 14 set hours
+from a week before the number to the last hour before it (`pipeline/score/trust/release_hours.py` has the rules).
+`series (fed, cpi, payrolls), series_label, event_id, release_ts (the FOMC statement or the BLS release; payrolls a
+minute after Kalshi's close), hours_before (168, 120, 96, 72, 48, 36, 24, 18, 12, 6, 3, 2, 1, 0), n_markets (the event's
+markets in doubt a week out, priced 5 to 95 cents, with a price at that hour), price_on_outcome (the price on the side
+that happened, averaged over them), is_sample`. Rebuilt by a person; the daily refresh does not touch it.
+
 ## The business
 
 ### `pm_app_volume_month`: venue x month x category; key all three; under 3,000 rows
@@ -230,6 +238,13 @@ is_sample`.
 
 ### `pm_app_settle_diff`: matched pairs that settled differently or not at 0 or 1; key match_id; under 100 rows
 `match_id, title, venue_a, settled_a, venue_b, settled_b, premium_total, note (plain words), is_sample`.
+
+### `pm_app_venue_pairs`: matched pair x distance; key (match_id, horizon); under 5,000 rows
+The same contract on Kalshi and Polymarket (`pm_matches`, same_contract), both scored above the money floor at the
+same distance (h30, h7, h1 in `pm_scored`) and settled the same way at 0 or 1. `match_id, horizon, family, category,
+question (Polymarket's), outcome_label, price_kalshi (Kalshi's price_raw on Polymarket's side), price_polymarket,
+y, gap (the absolute difference), closer (kalshi, polymarket or tie: whose price was nearer y), is_sample`. Built by
+`pipeline/score/business/venue_pairs.py`; rebuilt by a person; the daily refresh does not touch it.
 
 ### `pm_app_dates`: dated events for chart marks; key (day, label); under 60 rows
 `day (date), label (under 40 characters), kind (court, regulator, venue), pages (comma list: business, strange),

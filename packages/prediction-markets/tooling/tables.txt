@@ -21,11 +21,13 @@ pm_app_parlays
 pm_app_q_markets question_id,venue,market_id
 pm_app_q_news question_id,day
 pm_app_q_path question_id,venue,outcome_key,day
+pm_app_release_hours
 pm_app_questions question_id
 pm_app_scoring
 pm_app_settle_diff
 pm_app_spark venue,market_id,day
 pm_app_two_prices
+pm_app_venue_pairs
 pm_app_volume_month venue,month,category
 pm_app_wash_week
 pm_app_whale_2024

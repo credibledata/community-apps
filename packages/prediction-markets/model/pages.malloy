@@ -102,6 +102,17 @@ source: pm_fed_past is pm_app_fed_past_t
 #(doc) CPI and payrolls bracket markets the day before each release, with the first print.
 source: pm_macro is pm_app_macro_t
 
+#(doc) The week before each Fed statement, CPI release and payrolls release on Kalshi: at set hours before the number (hours_before, 168 to 0), the price on what then happened, averaged over the event's markets still in doubt a week out (priced 5 to 95 cents). One row per series, event and hour. Kalshi closes these markets at the release, so nothing after it is here.
+source: pm_release_hours is pm_app_release_hours_t extend {
+  measure:
+    #(doc) Events with a price at this hour.
+    events is count()
+    #(doc) The price on what happened, averaged over events (each event weighs the same).
+    price_on_outcome_avg is avg(price_on_outcome)
+    #(doc) Markets in doubt behind the average.
+    markets is n_markets.sum()
+}
+
 #(doc) Monthly volume by venue and category, taker side only, as notional ($1 a contract) and premium paid.
 source: pm_volume_month is pm_app_volume_month_t extend {
   measure:
@@ -123,6 +134,25 @@ source: pm_parlays is pm_app_parlays_t
 
 #(doc) The price gap between Kalshi and Polymarket on contracts hand-checked as the same.
 source: pm_two_prices is pm_app_two_prices_t
+
+#(doc) The same contract on Kalshi and Polymarket, both scored above the money floor at the same distance (h30, h7, h1) and settled the same way: each venue's price on Polymarket's side of the question, the answer y, the gap and which venue was closer to the answer.
+source: pm_venue_pairs is pm_app_venue_pairs_t extend {
+  measure:
+    #(doc) Pairs.
+    pairs is count()
+    #(doc) The average gap between the two venues' prices.
+    gap_avg is avg(gap)
+    #(doc) Pairs where Kalshi's price was closer to the answer.
+    kalshi_closer is count() { where: closer = 'kalshi' }
+    #(doc) Pairs where Polymarket's price was closer to the answer.
+    polymarket_closer is count() { where: closer = 'polymarket' }
+    #(doc) Pairs where both prices were the same distance from the answer.
+    ties is count() { where: closer = 'tie' }
+    #(doc) Kalshi's Brier score on these pairs.
+    brier_kalshi is avg((price_kalshi - y) * (price_kalshi - y))
+    #(doc) Polymarket's Brier score on these pairs.
+    brier_polymarket is avg((price_polymarket - y) * (price_polymarket - y))
+}
 
 #(doc) Matched contracts the two venues settled differently.
 source: pm_settle_diff is pm_app_settle_diff_t

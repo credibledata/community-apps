@@ -101,7 +101,7 @@ export function StrangePage() {
         </Load>
       </Section>
 
-      <Section title="Prices that moved before scheduled news"
+      <Section layout="side" title="Prices that moved before scheduled news"
         finding={nChk && nOver && maxMv ? <>In the 24 hours before {nStat && nCpi ? <>{fmt.int(nStat.value)} Fed statements and {fmt.int(nCpi.value)} CPI releases</> : "scheduled Fed statements and CPI releases"}, {nOver.value === 0 ? "no price" : `${fmt.int(nOver.value)} prices`} moved more than 30 cents toward the result. The largest move, {fmt.int(maxMv.value)} cents, was {maxText ?? "on one release"}.{medMv ? <> Half the moves were {fmt.int(medMv.value)} cent{medMv.value === 1 ? "" : "s"} or less.</> : null}</> : null}
         method={<>Each check is one venue's market on one release, priced 24 hours before and just before.{nKf && nKc && nPf && nPc ? <> Kalshi had {fmt.int(nKf.value)} on Fed statements and {fmt.int(nKc.value)} on CPI, and Polymarket {fmt.int(nPf.value)} and {fmt.int(nPc.value)}.</> : null} A move over 30 cents is big enough to suggest someone knew early. Unscheduled news, such as an arrest or a prize, needs an announcement time this data does not have, so it is left out.</>}>
         <Load q={facts} h={120} soon="Fills in once the score step has written its facts table." empty="The facts table has no rows.">

@@ -2,8 +2,8 @@
 import { useQuery, fact, type Row } from "../api";
 import { setParams } from "../route";
 import { fmt, venueName, venueColor, catName, CATEGORY, HORIZON, HORIZON_SHORT, n } from "../format";
-import { Load, PageHead, Section, Seg, Pick, VenueSources, Legend } from "../ui";
-import { Reliability, HBars, DotPlot, Arrows } from "../charts";
+import { Load, PageHead, Section, Seg, Pick, VenueSources, Legend, Row as SecRow } from "../ui";
+import { Reliability, HBars, DotPlot, Arrows, LineChart, Flow, Ladder } from "../charts";
 import { RecordStrip, RecordWords, StripKey, MIN_REC } from "../record";
 
 const CATS = Object.keys(CATEGORY);
@@ -114,8 +114,8 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
     <>
       <PageHead title="How far to trust a price"
         lede={<>A price of 70¢ is not a 70 in 100 chance until a record says so. This page looks up how often settled markets priced like that came true. Then it shows where prices ran high or low, and which kinds of question the markets forecast best.</>} />
+      <SecRow>
       <Lookup params={params} />
-
       <Section title="How often prices came true, 180, 30 and 1 day before the answer" finding={byH.status === "ok" ? horizonFinding(byH.rows, cat) : null}
         read={hzMark ? <>Follow the 30-days-before line to <b>{band(n(hzMark.bin_lo)!)}</b>. Those markets came true {fmt.timesIn(hzMark.yes_rate)}, {howOften(hzMark)}. A dot on the faint diagonal would mean prices there were right.</> : null}
         method="All three venues pooled. A hollow dot rests on fewer than 20 markets.">
@@ -130,25 +130,12 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
           }}
         </Load>
       </Section>
+      </SecRow>
 
-      <Section title="What a dollar spent on Yes returned, before and after fees"
-        finding={k0 && p0 ? <>Yes contracts bought a week out at under 5¢ lost {Math.round(-n(k0.return_before)! * 100)} cents of every dollar on Kalshi and {Math.round(-n(p0.return_before)! * 100)} cents on Polymarket, before fees. Fees took the losses to {Math.round(-n(k0.return_after)! * 100)} and {Math.round(-n(p0.return_after)! * 100)} cents.</> : null}
-        read={lsMark ? <>Each arrow starts at the return before fees and ends where fees leave it. Bought at <b>{lsMark.lab}</b> on Kalshi, a dollar came back as {fmt.cameBack(lsMark.r.return_before)} before fees and {fmt.cameBack(lsMark.r.return_after)} after, across {fmt.int(lsMark.r.n)} markets.</> : null}
-        method="Yes bought 7 days before the answer and held to the end. Fees are the venue's charge to the buyer. On Kalshi they also take half the gap between the buy and sell offers, the market's own where it is known and else the usual one for its price.">
-        <Load q={ls} h={340} soon="Fills in once the score step has built it.">
-          {(rows) => {
-            const buckets = [...new Map(rows.map((r) => [n(r.bucket_lo), r])).values()].sort((a, b) => n(a.bucket_lo)! - n(b.bucket_lo)!);
-            const at = (v: string, lo: unknown) => rows.find((r) => r.venue === v && n(r.bucket_lo) === n(lo));
-            const say = (v: string, r: Row | undefined, lab: string) => r ? <>On {venueName(v)}, Yes bought at {lab} gave back {fmt.cameBack(r.return_before)} of each dollar before fees, and {fmt.cameBack(r.return_after)} after. That is across {fmt.int(r.n)} markets.</> : <>{venueName(v)} has no markets in this band.</>;
-            return <Arrows name="longshot" label="Return per dollar on Yes by price paid, before and after fees, Kalshi and Polymarket" fmtV={(x) => fmt.signedPct(x)} domain={[Math.min(-0.8, ...rows.map((r) => n(r.return_after) ?? 0)) - 0.02, Math.max(0.1, ...rows.flatMap((r) => [n(r.return_before) ?? 0, n(r.return_after) ?? 0])) + 0.02]} ticks={[-0.75, -0.5, -0.25, 0]} refLabel="broke even"
-              groups={buckets.map((b) => { const lab = `${Math.round(b.bucket_lo * 100)} to ${Math.round(b.bucket_hi * 100)}¢`; return { key: String(b.bucket_lo), label: lab,
-                items: DOLLAR_VENUES.map((v) => { const r = at(v, b.bucket_lo); return { key: v, color: venueColor(v), from: n(r?.return_before), to: n(r?.return_after), tip: say(v, r, lab),
-                  aria: `${venueName(v)}, ${lab}: ${fmt.signedPct(r?.return_before)} before fees, ${fmt.signedPct(r?.return_after)} after` }; }) }; })}
-              legend={<ul class="legend"><li><i class="sw hollow-dot" />Before fees</li><li><i class="sw tick" style={{ background: "var(--ink-2)" }} />After fees, at the arrow's head</li><li><i class="sw box" style={{ background: venueColor("kalshi") }} />Kalshi</li><li><i class="sw box" style={{ background: venueColor("polymarket") }} />Polymarket</li></ul>} />;
-          }}
-        </Load>
-      </Section>
+      <Converge />
 
+      <SecRow>
+        <Flips />
       <Section title={`Each venue's record at the same distance: ${HORIZON[vh]}`} finding={byV.status === "ok" ? venueFinding(byV.rows, vh) : null}
         read={vMark ? <>Where two lines sit close, the venues priced alike. On Polymarket, markets priced <b>{band(n(vMark.bin_lo)!)}</b> came true {fmt.timesIn(vMark.yes_rate)}.</> : null}
         method="All kinds of question pooled. Manifold is play money and lists different questions, so its dashed line is there to compare, and it is left out of the scores below.">
@@ -164,8 +151,34 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
           }}
         </Load>
       </Section>
+      </SecRow>
 
-      <Section title="Which kinds of question the markets forecast best, 7 days before the answer"
+      <Misses />
+
+      <Section title="What a dollar spent on Yes returned, before and after fees"
+        finding={k0 && p0 ? <>Yes contracts bought a week out at under 5¢ lost {Math.round(-n(k0.return_before)! * 100)} cents of every dollar on Kalshi and {Math.round(-n(p0.return_before)! * 100)} cents on Polymarket, before fees. Fees took the losses to {Math.round(-n(k0.return_after)! * 100)} and {Math.round(-n(p0.return_after)! * 100)} cents.</> : null}
+        read={lsMark ? <>Each arrow starts at the return before fees and ends where fees leave it. Bought at <b>{lsMark.lab}</b> on Kalshi, a dollar came back as {fmt.cameBack(lsMark.r.return_before)} before fees and {fmt.cameBack(lsMark.r.return_after)} after, across {fmt.int(lsMark.r.n)} markets.</> : null}
+        method="Yes bought 7 days before the answer and held to the end. Fees are the venue's charge to the buyer. On Kalshi they also take half the gap between the buy and sell offers, the market's own where it is known and else the usual one for its price.">
+        <Load q={ls} h={340} soon="Fills in once the score step has built it.">
+          {(rows) => {
+            const buckets = [...new Map(rows.map((r) => [n(r.bucket_lo), r])).values()].sort((a, b) => n(a.bucket_lo)! - n(b.bucket_lo)!);
+            const at = (v: string, lo: unknown) => rows.find((r) => r.venue === v && n(r.bucket_lo) === n(lo));
+            const say = (v: string, r: Row | undefined, lab: string) => r ? <>On {venueName(v)}, Yes bought at {lab} gave back {fmt.cameBack(r.return_before)} of each dollar before fees, and {fmt.cameBack(r.return_after)} after. That is across {fmt.int(r.n)} markets.</> : <>{venueName(v)} has no markets in this band.</>;
+            return <Arrows name="longshot" label="Return per dollar on Yes by price paid, before and after fees, Kalshi and Polymarket" fmtV={(x) => fmt.signedPct(x)} domain={[Math.min(-0.8, ...rows.map((r) => n(r.return_after) ?? 0)) - 0.02, Math.max(0.1, ...rows.flatMap((r) => [n(r.return_before) ?? 0, n(r.return_after) ?? 0])) + 0.02]} ticks={[-0.75, -0.5, -0.25, 0]} refLabel="broke even" valueTitle="After fees"
+              groups={buckets.map((b) => { const lab = `${Math.round(b.bucket_lo * 100)} to ${Math.round(b.bucket_hi * 100)}¢`; return { key: String(b.bucket_lo), label: lab,
+                items: DOLLAR_VENUES.map((v) => { const r = at(v, b.bucket_lo); return { key: v, color: venueColor(v), from: n(r?.return_before), to: n(r?.return_after), tip: say(v, r, lab),
+                  aria: `${venueName(v)}, ${lab}: ${fmt.signedPct(r?.return_before)} before fees, ${fmt.signedPct(r?.return_after)} after` }; }) }; })}
+              legend={<ul class="legend"><li><i class="sw hollow-dot" />Before fees</li><li><i class="sw tick" style={{ background: "var(--ink-2)" }} />After fees, at the arrow's head</li><li><i class="sw box" style={{ background: venueColor("kalshi") }} />Kalshi</li><li><i class="sw box" style={{ background: venueColor("polymarket") }} />Polymarket</li></ul>} />;
+          }}
+        </Load>
+      </Section>
+
+      <SecRow>
+        <ReturnsByYear />
+        <SkillByYear />
+      </SecRow>
+
+      <Section layout="side" title="Which kinds of question the markets forecast best, 7 days before the answer"
         finding={cats.length > 1 ? <>On Kalshi and Polymarket, {catName(cats[0]).toLowerCase()} questions were forecast best, with a skill of {fmt.dec(avg(cats[0]))} on average. {catName(cats[cats.length - 1])} questions were forecast worst, at {fmt.dec(avg(cats[cats.length - 1]))}.</> : null}
         read={skMark ? <>Skill says how much better the prices did than always guessing the usual share of Yes. 0 is no better than that guess, and 1 is perfect. <b>{catName(skMark)}</b> scored {fmt.dec(sv(skMark, "kalshi"))} on Kalshi and {fmt.dec(sv(skMark, "polymarket"))} on Polymarket.</> : null}
         method="A dot needs at least 100 markets.">
@@ -178,21 +191,22 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
         </Load>
       </Section>
 
-      <Section title="Forecast skill by money paid before the price was taken"
+      <Section layout="side" title="Forecast skill by money paid before the price was taken"
         finding={moneyAll.length >= 5 ? <>Skill rose from {fmt.dec(moneyAll[0].skill)} in markets with under $1,000 paid to {fmt.dec(moneyAll[3].skill)} in those with $100,000 to $1 million. Then it stopped rising. Over $1 million it was {fmt.dec(moneyAll[4].skill)}.</> : null}
         read={mMark ? <>Each row is a band of dollars paid before the price was taken. In the <b>{mMark.label}</b> band, Kalshi's prices scored {fmt.dec(mMark.k)} and Polymarket's {fmt.dec(mMark.p)}.</> : null}
-        method="Markets 7 days before the answer, on Kalshi and Polymarket. Under $1,000 is below the app's floor, so it is shown apart as thin.">
+        method="Markets 7 days before the answer, on Kalshi and Polymarket. Under $1,000 paid, a price is too thinly traded to score, so it is shown apart.">
         <Load q={money} h={260} soon="Fills in once the score step has built it.">
           {(rows) => {
             const bands = [...new Map(rows.map((r) => [r.band, r])).values()].sort((a, b) => a.band_order - b.band_order);
             const vs = ["all", "kalshi", "polymarket"].filter((v) => rows.some((r) => r.venue === v));
             return <DotPlot name="money" label="Forecast skill by money paid before the price, 7 days before the answer" xFmt={(v) => v.toFixed(1)} xDomain={[0.3, 0.9]} xTitle="Skill"
               series={vs.map((v) => ({ key: v, label: v === "all" ? "Both venues" : venueName(v), color: v === "all" ? "var(--ink)" : venueColor(v) }))}
-              rows={bands.map((b) => ({ key: b.band, label: String(b.band_label).replace(/ \(thin\)$/, ", thin"), vals: Object.fromEntries(vs.map((v) => { const r = rows.find((x) => x.band === b.band && x.venue === v); return [v, { v: n(r?.skill), n: n(r?.n) ?? undefined }]; })) }))} />;
+              rows={bands.map((b) => ({ key: b.band, label: String(b.band_label).replace(/ \(thin\)$/, ", too little to score"), vals: Object.fromEntries(vs.map((v) => { const r = rows.find((x) => x.band === b.band && x.venue === v); return [v, { v: n(r?.skill), n: n(r?.n) ?? undefined }]; })) }))} />;
           }}
         </Load>
       </Section>
 
+      <SecRow>
       <Section title="The 2026 midterms: how often the favourite won, by the final margin"
         finding={mBand("all") && mBand("0_5") ? <>The market favourite won {fmt.int(mBand("all")!.fav_wins)} of {fmt.int(mBand("all")!.races)} races. In races decided by under 5 points, it won only {fmt.int(mBand("0_5")!.fav_wins)} of {fmt.int(mBand("0_5")!.races)}. Most races were not close, so the overall count says little.</> : null}
         read={mBand("5_15") ? <>A longer bar means the favourite won more often. In races won by <b>5 to 15 points</b>, the favourite won {fmt.int(mBand("5_15")!.fav_wins)} of {fmt.int(mBand("5_15")!.races)}.</> : null}
@@ -206,7 +220,6 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
           )}
         </Load>
       </Section>
-
       <Section title="When the price is taken changes the score"
         finding={sv2("kalshi", "last") && sv2("kalshi", "h7") && sv2("polymarket", "last") && sv2("polymarket", "h7") ? <>Scored at the last trade, Kalshi's markets look {Math.round(n(sv2("kalshi", "h7")!.brier)! / n(sv2("kalshi", "last")!.brier)!)} times more accurate than a week before, and Polymarket's {Math.round(n(sv2("polymarket", "h7")!.brier)! / n(sv2("polymarket", "last")!.brier)!)} times, on the same markets. By then the answer is usually known. That is why this app never scores the last trade.</> : null}
         read={sv2("kalshi", "h30") && sv2("polymarket", "h30") ? <>Lower is better, and 0 would be perfect. Taken <b>30 days before</b>, Kalshi's average error was {fmt.dec(sv2("kalshi", "h30")!.brier)} and Polymarket's {fmt.dec(sv2("polymarket", "h30")!.brier)}.</> : null}
@@ -221,7 +234,144 @@ export function TrustPage({ params }: { params: Record<string, string> }) {
           }}
         </Load>
       </Section>
+      </SecRow>
       <VenueSources venues={["kalshi", "polymarket", "manifold"]} extra={[{ name: "2026 midterm results (midterms2026 package)" }]} />
     </>
+  );
+}
+
+const HZ4: [string, string, string][] = [["price_90", "90 days", "90 days out"], ["price_30", "30 days", "30 days out"], ["price_7", "7 days", "7 days out"], ["price_1", "1 day", "a day out"]];
+
+/** How prices close in on the answer: one fixed set of markets, the average price at four distances, split by how they
+ * settled. */
+function Converge() {
+  const q = useQuery("converge");
+  const yes = q.rows.find((r) => r.came_true === true), no = q.rows.find((r) => r.came_true === false);
+  const tot = (n(yes?.markets) ?? 0) + (n(no?.markets) ?? 0);
+  return (
+    <Section id="converge" layout="side" title="How prices close in on the answer"
+      finding={yes && no ? <>Markets that came true were priced {fmt.cents(yes.price_90)} on average 90 days before their answer, and {fmt.cents(yes.price_1)} a day before. Those that did not fell from {fmt.cents(no.price_90)} to {fmt.cents(no.price_1)}.</> : null}
+      read={yes ? <>Both lines follow the same {fmt.int(tot)} markets as their answer comes nearer. At <b>30 days out</b>, the {fmt.int(yes.markets)} that went on to come true were priced {fmt.cents(yes.price_30)} on average.</> : null}
+      method="Only markets priced at all four distances with at least $1,000 paid before each price, on every venue. These are averages, so a few confident prices that lost pull each line toward the middle.">
+      <Load q={q} h={280} soon="Fills in once the score step has built the scored markets.">
+        {() => {
+          const series = [yes, no].filter(Boolean).map((r) => ({ key: r!.came_true ? "yes" : "no", label: r!.came_true ? "Came true" : "Did not", color: r!.came_true ? "var(--yes)" : "var(--no)",
+            points: HZ4.map(([k], i) => ({ x: i, y: n(r![k]) })) }));
+          return <LineChart name="converge" label="Average price at 90, 30, 7 and 1 day before the answer, for markets that came true and those that did not" series={series} yDomain={[0, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} h={280}
+            xTicks={[0, 1, 2, 3]} xFmt={(i: number) => HZ4[i]?.[1] ?? ""} tipX={(i: number) => `${HZ4[i]?.[2] ?? ""}`[0].toUpperCase() + `${HZ4[i]?.[2] ?? ""}`.slice(1)} endMax={2} dots straight />;
+        }}
+      </Load>
+    </Section>
+  );
+}
+
+/** How often the favourite 30 days out was still the favourite a day out, and whether the favourite a day out was right. */
+function Flips() {
+  const q = useQuery("flips");
+  const cell = (f: boolean, r: boolean) => n(q.rows.find((x) => x.flipped === f && x.late_right === r)?.markets) ?? 0;
+  const sr = cell(false, true), sw = cell(false, false), fr = cell(true, true), fw = cell(true, false);
+  const tot = sr + sw + fr + fw, flipped = fr + fw;
+  return (
+    <Section id="flips" title="How often the favourite changed in the last month"
+      finding={tot ? <>Of {fmt.int(tot)} markets priced 30 days and a day before their answer, the favourite changed in {fmt.int(flipped)}, about {fmt.outOf(flipped / tot)}. When it changed, the new favourite was right {fmt.int(fr)} times.</> : null}
+      read={tot ? <>Each band runs from what the favourite did over the month to whether the favourite a day out was right. Where the favourite stayed the same, it still lost <b>{fmt.int(sw)}</b> times.</> : null}
+      method="The favourite is the side priced over 50¢. Markets priced exactly 50¢ at either distance are left out. Every venue, with at least $1,000 paid before each price.">
+      <Load q={q} h={260} soon="Fills in once the score step has built the scored markets.">
+        {() => <Flow name="flips" label="Whether the favourite 30 days out stayed the favourite a day out, and whether the favourite a day out was right" h={250}
+          leftTitle="30 days to a day out" rightTitle="A day out, the favourite was"
+          froms={[{ key: "stayed", label: "Favourite stayed" }, { key: "flipped", label: "Favourite changed" }]}
+          tos={[{ key: "right", label: "Right" }, { key: "wrong", label: "Wrong" }]}
+          links={[
+            { from: "stayed", to: "right", value: sr, color: "var(--yes)", aria: `Favourite stayed and was right: ${fmt.int(sr)}`, tip: <>In {fmt.int(sr)} markets the favourite stayed the same over the month and was right.</> },
+            { from: "stayed", to: "wrong", value: sw, color: "var(--no)", aria: `Favourite stayed and was wrong: ${fmt.int(sw)}`, tip: <>In {fmt.int(sw)} markets the favourite stayed the same over the month and still lost.</> },
+            { from: "flipped", to: "right", value: fr, color: "var(--yes)", aria: `Favourite changed and the new one was right: ${fmt.int(fr)}`, tip: <>In {fmt.int(fr)} markets the favourite changed, and the new favourite was right.</> },
+            { from: "flipped", to: "wrong", value: fw, color: "var(--no)", aria: `Favourite changed and the old one was right: ${fmt.int(fw)}`, tip: <>In {fmt.int(fw)} markets the favourite changed, and the old favourite turned out right.</> },
+          ]} />}
+      </Load>
+    </Section>
+  );
+}
+
+/** The confident prices that lost: the most money behind a price of 90¢ or more that settled No, or 10¢ or less that
+ * settled Yes, a week out. */
+function Misses() {
+  const q = useQuery("confident_misses");
+  const c = useQuery("confident_counts");
+  const fav = c.rows.find((r) => r.side === "favourite"), lng = c.rows.find((r) => r.side === "longshot");
+  const rows = q.rows;
+  const mark = rows.length > 3 ? rows[Math.floor(rows.length / 2)] : null;
+  const head = (r: Row) => { const t = String(r.question ?? "").replace(/\*\*/g, "").trim(); const o = String(r.outcome_label ?? "").replace(/^↑\s*/, "reaches ").replace(/^↓\s*/, "falls to ").trim(); return o && !t.toLowerCase().includes(o.toLowerCase()) && o.toLowerCase() !== "yes" ? `${t} ${o}` : t; };
+  return (
+    <Section id="misses" title="The confident prices that lost, with the most money behind them"
+      finding={fav && lng ? <>A week before the answer, {fmt.int(fav.upsets)} of {fmt.int(fav.markets)} markets priced 90¢ or more lost, and {fmt.int(lng.upsets)} of {fmt.int(lng.markets)} priced 10¢ or less came true. These are the ones with the most money paid before that price.</> : null}
+      read={mark ? <>Each line runs from the price a week out to where the market settled. <b>{head(mark)}</b> was priced {fmt.cents(mark.price_raw)} and {n(mark.y) === 1 ? "came true" : "did not come true"}.</> : null}
+      method="Kalshi and Polymarket, with at least $1,000 paid before the price, prices as traded. Money paid is everything traders spent on the market before the price was taken.">
+      <ul class="legend ladder-key"><li><i class="sw hollow-dot" />Price a week out</li><li><i class="sw dot" style={{ background: "var(--yes)" }} />Settled Yes, at 100¢</li><li><i class="sw dot" style={{ background: "var(--no)" }} />Settled No, at 0</li></ul>
+      <Load q={q} h={560} soon="Fills in once the score step has built the scored markets.">
+        {(rs) => <Ladder name="misses" label="Confident prices a week out that lost, the most money first" fromLabel="A week out" toLabel="Settled"
+          rows={rs.map((r) => {
+            const sub = `${venueName(r.venue)} · ${fmt.usd(r.premium_to_date)} paid before · due ${fmt.day(r.anchor_ts)}`;
+            return { key: `${r.venue}|${r.market_id}`, text: head(r), sub, from: n(r.price_raw), to: n(r.y),
+              label: <><span class="rung-t">{r.url ? <a href={r.url} rel="noopener noreferrer" target="_blank">{head(r)}</a> : head(r)}</span><span class="rung-sub">{sub}</span></>,
+              tip: <>{venueName(r.venue)} priced “{head(r)}” at {fmt.cents(r.price_raw)} a week before its answer, after {fmt.usd(r.premium_to_date)} had been paid for it. It {n(r.y) === 1 ? "came true" : "did not come true"}.</> };
+          })} />}
+      </Load>
+    </Section>
+  );
+}
+
+const MIN_YEAR_N = 100;
+
+/** Longshots and favourites, year by year: what a dollar on Yes returned a week out, before and after fees. */
+function ReturnsByYear() {
+  const q = useQuery("returns_by_year");
+  const rows = q.rows.filter((r) => n(r.n)! >= MIN_YEAR_N);
+  const side = (s: string) => rows.filter((r) => r.side === s).sort((a, b) => n(a.yr)! - n(b.yr)!);
+  const L = side("longshot"), F = side("favourite");
+  const lastL = L[L.length - 1], lastF = F[F.length - 1];
+  const lossYears = L.filter((r) => n(r.return_after)! < 0).length;
+  const mark = F.length > 2 ? F[F.length - 2] : null;
+  return (
+    <Section id="returns-year" title="Longshots and favourites, year by year"
+      finding={lastL && lastF ? <>Longshots bought under 10¢ lost money after fees in {lossYears} of {L.length} years. In {lastL.yr} a dollar on them came back as {fmt.cameBack(lastL.return_after)}. Favourites at 90¢ or more came back as {fmt.cameBack(lastF.return_after)}.</> : null}
+      read={mark ? <>Each line is what a dollar on Yes returned, a week before the answer. Above the zero line a buyer came out ahead. In <b>{mark.yr}</b>, a dollar on favourites came back as {fmt.cameBack(mark.return_after)} after fees.</> : null}
+      method={`Kalshi and Polymarket pooled, with at least $1,000 paid before the price. A year shows only with ${MIN_YEAR_N} markets or more. The year is when the answer was due.`}>
+      <Load q={q} h={260} soon="Fills in once the score step has built the scored markets.">
+        {() => {
+          const ser = (rs: Row[], key: string, label: string, color: string, k: string, dash?: string, faint?: boolean) => ({ key, label, color, dash, faint, points: rs.map((r) => ({ x: n(r.yr)!, y: n(r[k]) })) });
+          const series = [ser(F, "fav", "Favourites", "var(--yes)", "return_after"), ser(L, "long", "Longshots", "var(--no)", "return_after"),
+            ser(F, "fav-b", "Favourites before fees", "var(--yes)", "return_before", "3 3", true), ser(L, "long-b", "Longshots before fees", "var(--no)", "return_before", "3 3", true)];
+          const years = [...new Set(rows.map((r) => n(r.yr)!))].sort();
+          return <><LineChart name="returns-year" label="Return per dollar on Yes by year, longshots and favourites, after fees" series={series} refY={0} yFmt={(v) => fmt.signedPct(v)} tipY={(v) => fmt.signedPct(v, 1)}
+            xTicks={years} xFmt={(v: number) => String(v)} tipX={(v: number) => String(v)} endMax={2} h={260} dots straight />
+            <ul class="legend"><li><i class="sw line" style={{ background: "var(--yes)" }} />Favourites, 90¢ or more</li><li><i class="sw line" style={{ background: "var(--no)" }} />Longshots, under 10¢</li><li><i class="sw line dashed" />Before fees, dashed</li></ul></>;
+        }}
+      </Load>
+    </Section>
+  );
+}
+
+/** Each venue's skill a week out, year by year. */
+function SkillByYear() {
+  const q = useQuery("skill_by_year");
+  const rows = q.rows.filter((r) => n(r.n)! >= 200);
+  const by = (v: string) => rows.filter((r) => r.venue === v).sort((a, b) => n(a.yr)! - n(b.yr)!);
+  const K = by("kalshi"), P = by("polymarket"), M = by("manifold");
+  const mark = M.length > 2 ? M[Math.floor(M.length / 2)] : null;
+  return (
+    <Section id="skill-year" title="Each venue's forecast skill, year by year"
+      finding={K.length > 1 && P.length > 1 ? <>Kalshi's skill a week out went from {fmt.dec(K[0].skill)} in {K[0].yr} to {fmt.dec(K[K.length - 1].skill)} in {K[K.length - 1].yr}. Polymarket's went from {fmt.dec(P[0].skill)} in {P[0].yr} to {fmt.dec(P[P.length - 1].skill)}.</> : null}
+      read={mark ? <>Higher is better. 0 is no better than always guessing the usual share of Yes, and 1 is perfect. Manifold's play-money prices scored <b>{fmt.dec(mark.skill)}</b> in {mark.yr}.</> : null}
+      method="Each venue lists different questions each year, so a change can come from the mix of questions as much as from the prices. A year shows only with 200 markets or more.">
+      <Load q={q} h={260} soon="Fills in once the score step has built the scored markets.">
+        {() => {
+          const series = [["kalshi", K], ["polymarket", P], ["manifold", M]].filter(([, rs]) => (rs as Row[]).length).map(([v, rs]) => ({ key: v as string, label: v === "manifold" ? "Manifold, play money" : venueName(v), color: venueColor(v), dash: v === "manifold" ? "4 3" : undefined,
+            points: (rs as Row[]).map((r) => ({ x: n(r.yr)!, y: n(r.skill) })) }));
+          const years = [...new Set(rows.map((r) => n(r.yr)!))].sort();
+          return <LineChart name="skill-year" label="Forecast skill a week out by venue and year" series={series} yDomain={[0, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} yFmt={(v) => v.toFixed(2)} tipY={(v) => v.toFixed(2)}
+            xTicks={years} xFmt={(v: number) => String(v)} tipX={(v: number) => String(v)} h={260} dots straight />;
+        }}
+      </Load>
+    </Section>
   );
 }

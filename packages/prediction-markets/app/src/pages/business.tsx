@@ -4,7 +4,7 @@ import { useQuery, fact, type Row } from "../api";
 import { setParams } from "../route";
 import { fmt, venueName, venueColor, toDate, n, GROUP, GROUP_ORDER, today, STACK, STACK_ORDER, stackOf, stackColor } from "../format";
 import { Load, Load2, PageHead, Section, Seg, VenueSources, Legend } from "../ui";
-import { LineChart, StackedArea, Slope, Columns, StripRows, TableView } from "../charts";
+import { LineChart, StackedArea, Slope, Columns, StripRows, TableView, Scatter } from "../charts";
 
 const VENUES: [string, string][] = [["kalshi", "Kalshi"], ["polymarket", "Polymarket"]];
 const LEGS: [string, (k: number) => boolean][] = [["2 or 3 legs", (k) => k <= 3], ["4 or 5 legs", (k) => k >= 4 && k <= 5], ["6 to 9 legs", (k) => k >= 6 && k <= 9], ["10 or more legs", (k) => k >= 10]];
@@ -127,7 +127,7 @@ export function BusinessPage({ params }: { params: Record<string, string> }) {
         </Load2>
       </Section>
 
-      <Section title="Where the money sits, against where the trading is: Kalshi, the last 30 days"
+      <Section layout="side" title="Where the money sits, against where the trading is: Kalshi, the last 30 days"
         finding={grp("politics") && grp("crypto") ? <>Politics and world questions drew {fmt.perDollar(grp("politics")!.share_premium)} paid, but they hold {fmt.perDollar(grp("politics")!.share_open_interest)} left in open contracts. Crypto is the reverse. It drew {fmt.perDollar(grp("crypto")!.share_premium)} paid and holds {Math.round(n(grp("crypto")!.share_open_interest)! * 100)} cents of every dollar. In a week, traders paid {Math.round(n(grp("crypto")!.turnover_7d)!)} times the money held on crypto.</> : null}
         read={grp("combos") ? <>Each line runs from a group's share of what was paid, on the left, to its share of the money held, on the right. <b>Combos</b> drew {fmt.perDollar(grp("combos")!.share_premium)} paid and hold {Math.round(n(grp("combos")!.share_open_interest)! * 100)} cents of every dollar.</> : null}
         method="Kalshi only, since Polymarket publishes no figure for money held. The 30 days run to the data's end, a different window from the monthly charts above.">
@@ -175,7 +175,40 @@ export function BusinessPage({ params }: { params: Record<string, string> }) {
         </Load>
       </Section>
       <TableView caption="Show monthly volume by venue" rows={byV.rows} cols={[{ key: "venue", label: "Venue", fmt: venueName }, { key: "month", label: "Month", fmt: fmt.month }, { key: "notional_usd", label: "At $1 a contract", fmt: fmt.usd, num: true }, { key: "premium_usd", label: "Paid", fmt: fmt.usd, num: true }, { key: "premium_ex_wash_usd", label: "Paid, less wash", fmt: fmt.usd, num: true }]} />
+      <VenuePairs params={params} />
       <VenueSources venues={["kalshi", "polymarket"]} />
     </>
+  );
+}
+
+const PAIR_HZ: [string, string][] = [["h30", "30 days"], ["h7", "7 days"], ["h1", "1 day"]];
+const PAIR_OUT: Record<string, string> = { h30: "30 days before the answer", h7: "a week before the answer", h1: "a day before the answer" };
+
+/** The same contract on both venues, settled the same way: each venue's price at one distance, and which was closer. */
+function VenuePairs({ params }: { params: Record<string, string> }) {
+  const hz = params.ph ?? "h7";
+  const rows = useQuery("venue_pairs", { HZ: hz });
+  const sum = useQuery("venue_pairs_summary");
+  const s = sum.rows.find((r) => r.horizon === hz);
+  const wide = rows.rows.filter((r) => n(r.gap)! >= 0.05);
+  const mark = wide.length > 1 ? wide[Math.floor(wide.length / 2)] : rows.rows[0];
+  const cents = (v: unknown) => `${(n(v)! * 100).toFixed(1)} cents`;
+  return (
+    <Section id="venue-pairs" layout="side" title="The same contract on both venues: whose price was closer to the answer"
+      finding={s ? <>On {fmt.int(s.pairs)} contracts both venues listed and settled the same way, their prices {PAIR_OUT[hz]} were {cents(s.gap_avg)} apart on average. Polymarket's price was closer to the answer {fmt.int(s.polymarket_closer)} times and Kalshi's {fmt.int(s.kalshi_closer)} times. Where they were 5 cents or more apart, Polymarket was closer {fmt.int(s.wide_polymarket_closer)} times and Kalshi {fmt.int(s.wide_kalshi_closer)}.</> : null}
+      read={mark ? <>Each dot is one contract, placed by its price on each venue, so a dot on the diagonal means they agreed. <b>{String(mark.question)}</b> was {fmt.cents(mark.price_kalshi)} on Kalshi and {fmt.cents(mark.price_polymarket)} on Polymarket, and it {n(mark.y) === 1 ? "came true" : "did not come true"}.</> : null}
+      method="Kalshi's price is the average of its trades over the day before, and Polymarket's the middle of its quotes where it has them, so part of a gap is how each venue is priced. Contracts the venues paid out differently are left out, and so are prices with under $1,000 paid before them.">
+      <div class="controls"><Seg label="Time before the answer" value={hz} onChange={(x) => setParams({ ph: x === "h7" ? null : x })} options={PAIR_HZ} /></div>
+      <Load q={rows} h={420} soon="Fills in once the business builder has matched the two venues." empty="No pairs at this distance.">
+        {(rs) => <>
+          <Scatter name="venue-pairs" label={`Kalshi's price against Polymarket's on the same contract, ${PAIR_OUT[hz]}`} square diag="agree" xDomain={[0, 1]} yDomain={[0, 1]}
+            xFmt={(v) => `${Math.round(v * 100)}¢`} yFmt={(v) => `${Math.round(v * 100)}¢`} xTitle="Kalshi" yTitle="Polymarket"
+            dots={rs.map((r) => ({ x: n(r.price_kalshi)!, y: n(r.price_polymarket)!, r: 4, color: n(r.y) === 1 ? "var(--yes)" : "var(--no)",
+              label: `${r.question}: ${fmt.cents(r.price_kalshi)} on Kalshi, ${fmt.cents(r.price_polymarket)} on Polymarket, ${n(r.y) === 1 ? "came true" : "did not"}`,
+              tip: <>“{String(r.question)}” was {fmt.cents(r.price_kalshi)} on Kalshi and {fmt.cents(r.price_polymarket)} on Polymarket {PAIR_OUT[hz]}. It {n(r.y) === 1 ? "came true" : "did not come true"}{r.closer === "tie" ? "" : `, so ${r.closer === "kalshi" ? "Kalshi" : "Polymarket"} was closer`}.</> }))} />
+          <ul class="legend"><li><i class="sw dot" style={{ background: "var(--yes)" }} />Came true</li><li><i class="sw dot" style={{ background: "var(--no)" }} />Did not come true</li><li><i class="sw line" style={{ background: "var(--ink-3)" }} />Where the two prices agree</li></ul>
+        </>}
+      </Load>
+    </Section>
   );
 }

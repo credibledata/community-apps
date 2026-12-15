@@ -174,7 +174,40 @@ export function FedPage({ params }: { params: Record<string, string> }) {
           </>}
         </Load>
       </Section>
+      <ReleaseWeek />
       <VenueSources venues={["kalshi", "polymarket"]} extra={[{ name: "Federal Reserve Board" }, { name: "Bureau of Labor Statistics" }]} />
     </>
+  );
+}
+
+const RW: Record<string, { label: string; color: string; said: string }> = {
+  fed: { label: "Fed decisions", color: "var(--fed-hold)", said: "Fed decisions" },
+  cpi: { label: "Inflation, CPI", color: "var(--c3)", said: "inflation numbers" },
+  payrolls: { label: "Jobs, payrolls", color: "var(--c4)", said: "jobs numbers" },
+};
+const hoursWords = (h: number) => (h === 0 ? "the last hour" : h % 24 === 0 ? (h === 24 ? "a day" : h === 168 ? "a week" : `${h / 24} days`) : `${h} hours`);
+
+/** The week before a scheduled number: the price on what happened, averaged over releases, at set hours before it. */
+function ReleaseWeek() {
+  const q = useQuery("release_hours");
+  const at = (s: string, h: number) => q.rows.find((r) => r.series === s && n(r.hours_before) === h);
+  const order = ["fed", "cpi", "payrolls"].filter((s) => q.rows.some((r) => r.series === s));
+  const mark = at("payrolls", 24);
+  return (
+    <Section id="release-week" title="What the price knew in the week before the number"
+      finding={order.length === 3 ? <>A week before the number, what then happened was priced {fmt.cents(at("fed", 168)?.price)} on average before Fed decisions, {fmt.cents(at("cpi", 168)?.price)} before inflation numbers and {fmt.cents(at("payrolls", 168)?.price)} before jobs numbers. In the last hour those were {fmt.cents(at("fed", 0)?.price)}, {fmt.cents(at("cpi", 0)?.price)} and {fmt.cents(at("payrolls", 0)?.price)}. The rest came out with the number.</> : null}
+      read={mark ? <>Each line is one kind of number, with the price on what happened averaged over its releases. A day before the jobs number, it stood at <b>{fmt.cents(mark.price)}</b>.</> : null}
+      method={<>Kalshi only. Kalshi closes these markets when the number comes out, so the lines stop there. They count only markets still in doubt a week out, priced from 5 to 95¢. That covers {order.map((s, i) => <>{i ? (i === order.length - 1 ? " and " : ", ") : ""}{fmt.int(at(s, 168)?.events)} {RW[s].said}</>)}.</>}>
+      <Load q={q} h={300} soon="Fills in once the score step has built it.">
+        {(rows) => {
+          const series = order.map((s) => ({ key: s, label: RW[s].label, color: RW[s].color,
+            points: rows.filter((r) => r.series === s).map((r) => ({ x: -n(r.hours_before)!, y: n(r.price) })).sort((a, b) => a.x - b.x) }));
+          return <><LineChart name="release-week" label="Average price on what happened, at set hours in the week before each Fed decision, inflation number and jobs number" series={series}
+            yDomain={[0.5, 1]} yTicks={[0.5, 0.6, 0.7, 0.8, 0.9, 1]} h={280} xTicks={[-168, -120, -72, -48, -24, 0]}
+            xFmt={(v: number) => (v === 0 ? "release" : `${-v / 24} day${v === -24 ? "" : "s"} before`)} tipX={(v: number) => (v === 0 ? "The last hour before the number" : `${hoursWords(-v)[0].toUpperCase()}${hoursWords(-v).slice(1)} before the number`)} />
+            <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} /></>;
+        }}
+      </Load>
+    </Section>
   );
 }

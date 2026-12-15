@@ -124,31 +124,41 @@ computed from the rows the chart draws, so they change when the data does.
 
 ## Form, section by section
 
-Titles say what the chart shows. The finding under each says what it found, with the number. No kicker, no grid of
-boxed cards. Where a number would be invented or a chart would be empty, the finding is stated in words instead (the
+Titles say what the chart shows. The finding under each says what it found, with the number. No grid of boxed cards.
+A small kicker sits above a page title only where it says how current or how large the page is. On a wide screen
+(1,000 px and up) a section with a square chart or a short list sets its words in a column beside the chart; a
+section with a wide chart runs it across the page with the explanation and the method side by side under it; two
+related sections sit side by side in a row. Marks rise in once and move to their new places on a redraw, with no
+motion when the reader asks for less. Where a number would be invented or a chart would be empty, the finding is stated in words instead (the
 strange page's "prices before the news").
 
 **The board (home)**
-- *The front page*: the title, a two-sentence opening, then a row of section chips ("Top of each", "Politics 5",
+- *The front page*: a first screen in two columns. On the left a kicker with the count of open questions, the title,
+  one sentence, and how to read a line (the strip's key and three plain sentences, the sentences left off on a phone).
+  On the right, how far to trust a price: the record a week before the answer, all kinds of question, as a small
+  reliability chart with its finding and explanation, and a link to the lookup. Then a row of section chips ("Top of each", "Politics 5",
   "World 15" ...), the only control on the home view. Each section sits under a heavy rule whose label links to the
   section and whose right end says "All 5 →". The home view shows the two most traded questions per section with two
   outcomes each; on a phone, one question per section, so the first screen at 390 px holds a whole line with its
   record. A section's own view (`?s=`) shows every question with three outcomes, adds the venue and order controls, and
   ends with a link back.
-- *A line*: outcome and venue, the price large in mono, the week's move with ▲ or ▼ ("new" when the market was not
-  open a week ago), a 30-day sparkline (hollow dot at 7 days ago, end dot in the move's colour), then the record strip
+- *A line*: outcome and venue, the price large in mono, the week's move with ▲ or ▼ ("new this week" when the market
+  was not open a week ago), a 30-day sparkline (hollow dot at 7 days ago, end dot in the move's colour), then the record strip
   and its two-line sentence. Venues share a line only when the table's `outcome_key` says they are the same contract;
-  the other venue's price sits beside the outcome as "Also" with the venue and its price (the legend says "Also"
-  means the same contract). A venue label that is a whole
+  the other venue's price sits after the venue as ", and 21¢ on Polymarket". A market with under $1,000 paid carries
+  the tag "under $1,000 traded". A venue label that is a whole
   question loses its "?" and is set smaller. On a phone the row becomes a list item: price and spark above, strip and
   sentence below.
-- *The record sentence*: a record (the share that came true, then "of n <kind> markets priced 20 to 30¢, 7 days out";
-  "a year out" and "two years out" for the long distances); a thin record, under 30 markets ("Few markets: read
-  loosely", hollow dot); too little history, the case for every line without a record ("Too little history / Fewer
-  than 20 past <kind> markets were priced like this <distance>"); and, kept for when the data has them, past the
+- *The record sentence*: a record (the share that came true, then "of n past <kind> markets priced 20 to 30¢ with 7
+  days to go"; "a year to go" and "two years to go" for the long distances; where the record's distance is not the
+  market's own, the hover says so in plain words); a thin record, under 30 markets ("few enough to read loosely",
+  hollow dot); too little history, the case for every line without a record, kept to one quiet line ("Too little
+  history to judge", the full reason on hover) so it takes less room than a line with a record; and, kept for when the data has them, past the
   listed close and beyond 1,095 days. Decided-looking prices read the same way.
-- One note under the board says Manifold is not on it and why, that Kalshi's "now" is a 24-hour average, and that a
-  record needs 20 past markets.
+- One note under the board says Manifold is not on it and why, and that the front page leaves out markets with under
+  $1,000 traded and those new this week.
+- *Where Kalshi and Polymarket disagree now*: the outcomes both list, a dot for each venue's price, the ten widest
+  gaps, words beside the chart.
 - *The biggest moves*: the ladder, one row per question as the table gives it, ten shown and a link to all twenty. Each
   label is the cleaned title with its outcome joined on (or set bold after a colon) and a second line with the venue and
   the week's contracts traded; the how-to-read line says what "busy" means on each venue in dollars and contracts.

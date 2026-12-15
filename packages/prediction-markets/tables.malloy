@@ -61,6 +61,7 @@ source: pm_app_questions_newest is pm_app_questions_versions extend {
   where: newest.built_at is not null
 }
 source: pm_app_questions_t is pm_app_questions_newest -> { where: not removed; select: `question_id`, `title`, `short_title`, `category`, `board_section`, `kind`, `blurb`, `scheduled_close_ts`, `n_venues`, `first_day`, `news_terms`, `wiki_article`, `is_sample` }
+source: pm_app_release_hours_t is community.table('prediction_markets__pm_app_release_hours')
 source: pm_app_scoring_t is community.table('prediction_markets__pm_app_scoring')
 source: pm_app_settle_diff_t is community.table('prediction_markets__pm_app_settle_diff')
 source: pm_app_spark_versions is community.table('prediction_markets.pm_app_spark')
@@ -71,6 +72,7 @@ source: pm_app_spark_newest is pm_app_spark_versions extend {
 }
 source: pm_app_spark_t is pm_app_spark_newest -> { where: not removed; select: `venue`, `market_id`, `day`, `price`, `is_sample` }
 source: pm_app_two_prices_t is community.table('prediction_markets__pm_app_two_prices')
+source: pm_app_venue_pairs_t is community.table('prediction_markets__pm_app_venue_pairs')
 source: pm_app_volume_month_versions is community.table('prediction_markets.pm_app_volume_month')
 source: pm_app_volume_month_newest is pm_app_volume_month_versions extend {
   join_one: newest is pm_app_volume_month_versions -> { group_by: `venue`, `month`, `category`; aggregate: built_at is max(built_at) }

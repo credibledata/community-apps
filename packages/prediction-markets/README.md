@@ -16,20 +16,25 @@ Malloy measures over `pm_scored`, one row per scored market and distance, define
 source is also on the package's surface as `scored_markets`, so an agent can cut a track record its own way; every
 other source stays behind the named queries.
 
-- **The board** (`#/board`): open questions in the news by section (politics, elections, the Fed and the economy,
-  world, culture, sports), each venue's price now, its move this week, a 30-day line, and the track record beside
-  it. Then the week's biggest moves.
+- **The board** (`#/board`): first, how to read a line and how far a price has been worth trusting, a week before the
+  answer. Then the open questions in the news by section (politics, elections, the Fed and the economy, world,
+  culture, sports), each venue's price now, its move this week, a 30-day line, and the track record beside it; where
+  Kalshi and Polymarket price the same outcome differently today; and the week's biggest moves.
 - **A question** (`#/q/<id>`): one question across every venue that lists it: price paths on one chart, news
   articles and Wikipedia views a day, the rules each venue settles on, the money traded, and the track record for
   its kind of question.
 - **How far to trust a price** (`#/trust`): calibration by distance from the answer, by kind of question and by
-  venue; whether more money means a better forecast; what longshots return before and after fees; how much the
-  scoring choice changes the answer; and the 2026 midterm favourites by final margin.
+  venue; how prices close in on the answer; how often the favourite changed in the last month; the confident prices
+  that lost; what longshots return before and after fees, and year by year; each venue's skill year by year; whether
+  more money means a better forecast; how much the scoring choice changes the answer; and the 2026 midterm
+  favourites by final margin.
 - **The Fed and the economy** (`#/fed`): the next FOMC meeting's prices, the day-before price on every past
-  decision, and CPI and payrolls brackets against the first published number.
+  decision, CPI and payrolls brackets against the first published number, and what the price knew in the week
+  before each Fed decision, CPI release and payrolls release.
 - **How much is traded** (`#/business`): volume counted at $1 a contract against what traders paid, by venue and
   kind of market; where the money sits against where the trading is; combos against the product of their legs;
-  the same contract at two prices; and contracts the two venues settled differently.
+  the same contract at two prices; contracts the two venues settled differently; and, on contracts both settled
+  the same way, whose price was closer to the answer.
 - **Strange trading** (`#/strange`): wash trading on Polymarket over time, trading after the answer was known, the
   2024 presidential markets against the largest wallets' buying, and how much money it took to move a price. These
   are patterns, never findings about anyone: no trader or wallet is named.
@@ -107,7 +112,7 @@ words, with no prices or venue rule text. `tables.local.malloy`, `data-local/` a
 
 ## Load the tables (before a merge)
 
-Merging publishes the package, and every named query reads the `community` database, so its 26 tables load first,
+Merging publishes the package, and every named query reads the `community` database, so its 28 tables load first,
 by a person: the `pm_app_*` page tables, `pm_meta` and `pm_credits`, about 1 MB, and `pm_scored`, about 80 MB. The
 venue tables stay on the machine that built them. The tables `tooling/tables.txt` lists with a key load into the
 schema `prediction_markets`, stored by that key, so the daily refresh can add to them; the rest load whole.
@@ -169,10 +174,11 @@ rules behind each column. In order:
    `manifold_build.py`; then `tracked_candidates.py`, `tracked_questions.py`, `pageviews.py`, `news.py`; and
    `credits.py` last, then `checks.py`.
 4. **Scores, trust and the board** (`pipeline/score/trust/`): `horizon.py answers`, `horizon.py build`,
-   `calibration.py`, `scored.py`, `meta.py`, `gamma_week.py`, `board.py`, `fed.py`, `facts.py`, then `checks.py`.
+   `calibration.py`, `scored.py`, `meta.py`, `gamma_week.py`, `board.py`, `fed.py`, `release_hours.py`, `facts.py`,
+   then `checks.py`.
 5. **The business and strange trading** (`pipeline/score/business/`): `volume.py`, `dates.py`, `parlays.py fetch`
    and `build`, `multi_sums.py`, `matches.py`, `settle_diff.py`, `two_prices.py fetch` and `build`, `strange.py`,
-   `depth.py`, then `checks.py`. `matches.py` also reads the hand-checked verdicts in
+   `depth.py`, `venue_pairs.py` (after `scored.py`), then `checks.py`. `matches.py` also reads the hand-checked verdicts in
    `pipeline/score/business/handcheck.txt`, which override each family's default.
 
 `design/tables-app.md` is the contract between the score step and the app: every page table, its grain and columns.

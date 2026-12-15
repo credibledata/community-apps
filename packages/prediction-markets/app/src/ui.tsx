@@ -91,23 +91,38 @@ export function Load2({ a, b, h, soon, empty, children }: { a: Q; b: Q; h: numbe
 
 /** A section of a page: a title in the reader's words, the finding with its number, the chart, then under it the
  * explanation (`read`: how to read the chart, by reading one real mark aloud, with no label in front) and one plain
- * method line on what the chart leaves out. */
-export function Section({ id, title, finding, read, method, children, wide }: { id?: string; title: ComponentChildren; finding?: ComponentChildren; read?: ComponentChildren; method?: ComponentChildren; children: ComponentChildren; wide?: boolean }) {
+ * method line on what the chart leaves out. On a wide screen a "side" section sets its words in a column beside the
+ * chart (square charts, short lists), and a "wide" one runs the chart across the page with the explanation and the
+ * method side by side under it. Two sections in a Row sit side by side. */
+export function Section({ id, title, finding, read, method, children, layout = "wide", kicker }: { id?: string; title: ComponentChildren; finding?: ComponentChildren; read?: ComponentChildren; method?: ComponentChildren; children: ComponentChildren; layout?: "wide" | "side" | "half"; kicker?: ComponentChildren }) {
   return (
-    <section class={"sec" + (wide ? " wide" : "")} id={id}>
-      <h2>{title}</h2>
-      {finding ? <p class="finding">{finding}</p> : null}
-      {children}
-      {read ? <p class="read">{read}</p> : null}
-      {method ? <p class="method">{method}</p> : null}
+    <section class={"sec sec-" + layout} id={id}>
+      <div class="sec-head">
+        {kicker ? <p class="kicker">{kicker}</p> : null}
+        <h2>{title}</h2>
+        {finding ? <p class="finding">{finding}</p> : null}
+      </div>
+      <div class="sec-body">{children}</div>
+      {read || method ? (
+        <div class="sec-foot">
+          {read ? <p class="read">{read}</p> : null}
+          {method ? <p class="method">{method}</p> : null}
+        </div>
+      ) : null}
     </section>
   );
 }
 
-/** Each page opens with what it answers, in two sentences. */
-export function PageHead({ title, lede }: { title: ComponentChildren; lede?: ComponentChildren }) {
+/** Two sections side by side on a wide screen, one above the other on a phone. */
+export function Row({ children }: { children: ComponentChildren }) {
+  return <div class="sec-row">{children}</div>;
+}
+
+/** Each page opens with what it answers, in two sentences; a kicker above the title says how current it is. */
+export function PageHead({ title, lede, kicker }: { title: ComponentChildren; lede?: ComponentChildren; kicker?: ComponentChildren }) {
   return (
     <header class="page-head">
+      {kicker ? <p class="kicker">{kicker}</p> : null}
       <h1>{title}</h1>
       {lede ? <p class="lede">{lede}</p> : null}
     </header>

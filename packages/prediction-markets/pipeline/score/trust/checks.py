@@ -26,6 +26,7 @@ CONTRACT = {
     "pm_app_fed_next": (["outcome", "venue", "day"], 2000), "pm_app_fed_past": (["meeting_date", "venue"], 100),
     "pm_app_macro": (["series", "reference_month", "venue", "bracket_lo"], 2000),
     "pm_app_facts": (["fact_key"], 100),
+    "pm_app_release_hours": (["series", "event_id", "hours_before"], 3000),
 }
 # columns this builder adds beyond the stub (allowed by DESIGN.md: builders may add columns)
 EXTRA = {"pm_app_board": {"anchor_ts", "days_to_anchor", "outcome_key", "is_new"},
@@ -110,6 +111,37 @@ def main() -> int:
         for row in con.execute(f"""select venue, decision_label, price_1d, price_7d, price_30d, n_outcomes
                 from '{TABLES / 'pm_app_fed_past.parquet'}' where meeting_date = DATE '{d}' order by venue""").fetchall():
             print(f"  {d}: pm_fomc {f[0]} {f[1]} bp at {f[2]}; {row[0]} says {row[1]}: 1d {row[2]:.3f} 7d {row[3]:.3f} 30d {row[4]}")
+
+    print("== the week before a release: every event's rows against its own markets, recomputed")
+    from release_hours import HOURS
+    f = TABLES / "pm_app_release_hours.parquet"
+    r = con.execute(f"""select count(*) filter (where price_on_outcome not between 0 and 1),
+               count(*) filter (where hours_before not in ({", ".join(map(str, HOURS))})),
+               count(distinct event_id) - count(distinct event_id) filter (where hours_before = {max(HOURS)}),
+               count(*) filter (where n_markets < 1),
+               (select count(*) from (select event_id from '{f}' group by 1 having count(distinct series) > 1))
+        from '{f}'""").fetchone()
+    ok = not any(r)
+    print(f"  {'ok' if ok else 'FAIL'} pm_app_release_hours: {r[0]} prices outside 0 to 1, {r[1]} rows at an hour not kept, "
+          f"{r[2]} events without a week-out row, {r[3]} rows with no market, {r[4]} events in two series")
+    if not ok:
+        bad.append("pm_app_release_hours: rows break the table's rules")
+    # one event read from the hourly prices directly: the last hour before the newest Fed statement
+    ev, rel, want = con.execute(f"""select event_id, release_ts, price_on_outcome from '{f}'
+        where series = 'fed' and hours_before = 0 order by release_ts desc limit 1""").fetchone()
+    got = con.execute(f"""with d as (select market_id from {t('pm_price_hourly_kalshi')} h join {t('pm_markets_kalshi')} m using (market_id)
+               where m.event_id = ? and m.settled_value in (0, 1)
+                 and h.hour_ts + interval 1 hour <= ?::timestamptz - interval {max(HOURS)} hour
+                 and h.hour_ts >= ?::timestamptz - interval {max(HOURS)} hour - interval 7 day
+               group by 1 having arg_max(h.price, h.hour_ts) between 0.05 and 0.95)
+        select avg(case when m.settled_value = 1 then p else 1 - p end) from (
+          select h.market_id, arg_max(h.price, h.hour_ts) p from {t('pm_price_hourly_kalshi')} h semi join d using (market_id)
+          where h.price is not null and h.hour_ts + interval 1 hour <= ?::timestamptz and h.hour_ts >= ?::timestamptz - interval 7 day group by 1) x
+        join {t('pm_markets_kalshi')} m using (market_id)""", [ev, rel, rel, rel, rel]).fetchone()[0]
+    ok = got is not None and abs(got - want) < 1e-9
+    print(f"  {'ok' if ok else 'FAIL'} {ev}: the last hour before the statement, {want:.4f} in the table, {got} from the hourly prices")
+    if not ok:
+        bad.append(f"pm_app_release_hours: {ev} differs from the hourly prices")
 
     print("== horizon checks")
     for m in ("PRES-2024-DJT",):

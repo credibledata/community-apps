@@ -1,10 +1,10 @@
 // A question: one event across every venue that lists it. Every reader choice is in the URL: #/q/<id>?o=<outcome>&r=<range>.
 import { useQuery, type Row } from "../api";
 import { href, setParams } from "../route";
-import { fmt, venueName, venueColor, catName, toDate, n, today, HORIZON, HORIZON_SHORT, outcomeName } from "../format";
-import { Load, PageHead, Section, Seg, Pick, VenueSources, Legend } from "../ui";
+import { fmt, venueName, venueColor, catName, toDate, n, today, HORIZON, outcomeName } from "../format";
+import { Load, PageHead, Section, Seg, Pick, VenueSources, Legend, Row as SecRow } from "../ui";
 import { LineChart, Reliability } from "../charts";
-import { RecordStrip, RecordWords, StripKey, recOf, noRecordWhy, nearestHorizon, distanceNote } from "../record";
+import { RecordStrip, RecordWords, StripKey, recOf, noRecordWhy, nearestHorizon, distanceNote, HORIZON_TOGO } from "../record";
 
 const RANGES: [string, string][] = [["30", "30 days"], ["90", "90 days"], ["all", "Since listing"]];
 // venues share an outcome only when the table's outcome_key says they are the same contract; doubtful pairs stay apart
@@ -79,7 +79,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
   return (
     <>
       {picker}
-      {q ? <><PageHead title={q.title} lede={<>{catName(q.category)}. Listed to close {fmt.day(q.scheduled_close_ts)}.</>} />{/\b(?:[A-Z]\.){1,3}$/.test(String(q.blurb ?? "").trim()) || !q.blurb ? null : <p class="note q-rules">{sentences(q.blurb)}</p>}</> : <PageHead title="A question" />}
+      {q ? <PageHead kicker={<>{catName(q.category)} · listed to close {fmt.day(q.scheduled_close_ts)}</>} title={q.title} lede={q.blurb ? String(q.blurb) : undefined} /> : <PageHead title="A question" />}
 
       <Load q={markets} h={180} soon="Prices fill in once the score step has built them." empty="No venue lists this question.">
         {() => (
@@ -89,17 +89,20 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
                 ? <Seg label="Outcome" value={out} onChange={(v) => setParams({ o: v === outs[0] ? null : outLabel(v) })} options={outs.map((o) => [o, outLabel(o)] as [string, string])} />
                 : <Pick id="q-out" label="Outcome" value={out} onChange={(v) => setParams({ o: v === outs[0] ? null : outLabel(v) })} options={outs.map((o) => [o, `${outLabel(o)}${(outMap.get(o) ?? []).length === 1 ? ` (${venueName(outMap.get(o)![0].venue)} only)` : ""}`] as [string, string])} />}</div>
             ) : null}
+            <div class="q-top">
+            <div class="q-quotes">
             <div class="quotes">
               {here.map((r) => (
                 <div class="qt">
                   <span class="venue"><i class="vdot" style={{ background: venueColor(r.venue) }} />{venueName(r.venue)}</span>
                   <span class="quote big">{fmt.centsNum(r.price_now)}<small>¢</small></span>
-                  <span class="qt-sub">{n(r.price_7d_ago) != null ? <>{fmt.move(n(r.price_now)! - n(r.price_7d_ago)!)} this week</> : "New this week"}{r.is_thin ? <span class="tag" title="Under $1,000 paid for contracts so far">thin</span> : null}</span>
+                  <span class="qt-sub">{n(r.price_7d_ago) != null ? <>{fmt.move(n(r.price_now)! - n(r.price_7d_ago)!)} this week</> : "New this week"}{r.is_thin ? <span class="tag" title="Under $1,000 paid for contracts so far, too little money to score">under $1,000 traded</span> : null}</span>
                 </div>
               ))}
             </div>
             {/\bbp\b/.test(outs.map(outLabel).join(" ")) ? <p class="note">A basis point, bp, is a hundredth of a percentage point. 25 bp is a quarter of a point.</p> : null}
             {listedOnly.length ? <p class="note">Also listed on {[...new Set(listedOnly.map((r) => venueName(r.venue)))].join(" and ")}, which has no live price in this data.</p> : null}
+            </div>
             {lead ? (
               <div class="sig">
                 <h2>{fmt.cents(lead.price_now)} on {outName}, beside its track record</h2>
@@ -109,6 +112,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
                 {lead.rec_base_rate != null ? <p class="muted">At that distance, {fmt.outOf(lead.rec_base_rate)} of all {catName(q?.category).toLowerCase().replace(/^us /, "US ")} markets came true, whatever their price.</p> : null}
               </div>
             ) : null}
+            </div>
           </>
         )}
       </Load>
@@ -154,7 +158,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
         </Load>
       </Section>
 
-      <Section title="What each venue settles on" finding={rulesFinding(markets.rows, out)}
+      <Section title="What each venue settles on" finding={rulesFinding(markets.rows, out, String(q?.blurb ?? ""))}
         method="Similar wording is not always the same contract. Where the rules were checked by hand and differ, it says how.">
         <Load q={markets} h={160} soon="Rules fill in once the score step has built them.">
           {(rows) => (
@@ -164,8 +168,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
                   <h3><i class="vdot" style={{ background: venueColor(r.venue) }} />{venueName(r.venue)}</h3>
                   <p>{r.rules ?? "No rules text in this data."}</p>
                   {r.settles_on ? <p class="muted">Settles on: {/^https?:\/\//.test(String(r.settles_on)) ? <a href={r.settles_on} rel="noopener noreferrer" target="_blank">{new URL(String(r.settles_on)).hostname.replace(/^www\./, "")}</a> : r.settles_on}</p> : null}
-                  {r.same_terms === false && r.terms_note ? <p class="note warn"><b>Not the question as asked.</b> {sentences(r.terms_note)}</p> : null}
-                  {r.match_note && r.match_note !== r.terms_note ? <p class="muted"><b>How it differs.</b> {sentences(r.match_note)}</p> : null}
+                  {r.same_terms === false ? <p class="note warn"><b>Not counted as the same contract.</b> {r.terms_note ? String(r.terms_note) : null}</p> : null}
                   {r.url ? <p class="muted"><a href={r.url} rel="noopener noreferrer" target="_blank">This market on {venueName(r.venue)}</a>{n(r.price_now) != null ? ", the source of its price" : ""}</p> : null}
                 </div>
               ))}
@@ -174,6 +177,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
         </Load>
       </Section>
 
+      <SecRow>
       <Section title="Money on this question, by venue" finding={moneyFinding(markets.rows)}
         read={moneyRow ? <>Read a row left to right. <b>{venueName(moneyRow.venue)}</b> counts the same trades as {fmt.usd(moneyRow.notional)}, because it counts every contract at its $1 payout.{moneyRow.oi != null ? <> {fmt.usd(moneyRow.oi)} is still at stake in contracts that have not settled.</> : null}</> : null}
         method="Each trade is counted once.">
@@ -191,7 +195,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
         {markets.rows.some((r) => r.venue === "polymarket") ? <p class="note">{onBoard ? "Polymarket's dollars paid are complete for this question, as for every question on the board." : "Polymarket's dollars paid here stop on 4 Oct 2026; later trading is not counted."} Polymarket publishes no figure for money still at stake, so that column shows a dash.</p> : null}
       </Section>
 
-      <Section title={`How often ${q ? catName(q.category).toLowerCase().replace(/^us /, "US ") : ""} prices came true at this distance`}
+      <Section title={`How often ${q ? catName(q.category).toLowerCase().replace(/^us /, "US ") : ""} prices came true this far out`}
         read={relMark ? <>Each dot is a 10-cent band of prices. Markets priced <b>{relMark.band}</b> came true {fmt.timesIn(relMark.y)}, so a dot on the diagonal would mean prices there were right. The upright line is this question's price now.</> : null}
         method="All venues pooled.">
         <Load q={record} h={360} soon="The track record fills in once the score step has built it.">
@@ -200,7 +204,7 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
             const dn = lead ? distanceNote({ ...recOf(lead), rec_horizon: hz }) : null;
             const pts = rows.filter((r) => r.horizon === hz && n(r.bin_lo)! >= 0).map((r) => ({ x: n(r.mean_price)!, y: n(r.yes_rate)!, lo: n(r.lo), hi: n(r.hi), n: n(r.n)!, bin: n(r.bin_lo)! }));
             return <>
-              <p class="muted small">Prices taken {HORIZON[hz]}{dn ? <>, {dn}</> : null}.</p>
+              <p class="muted small">Prices taken {HORIZON[hz]}.{dn ? <> {dn}</> : null}</p>
               <Reliability name="q-record" label="How often prices came true at this distance from the answer" curves={[{ key: hz, label: catName(q?.category), color: "var(--rec)", points: pts }]}
                 marker={lead ? { x: n(lead.price_now)!, label: `${fmt.cents(lead.price_now)} now`, color: "var(--yes)" } : undefined} />
               <ul class="legend"><li><i class="sw dot" style={{ background: "var(--rec)" }} />20 or more markets</li><li><i class="sw hollow-dot" />fewer than 20 markets, too few to read</li><li><i class="sw tick" />this question now</li></ul>
@@ -208,13 +212,12 @@ export function QuestionPage({ id, params }: { id?: string; params: Record<strin
           }}
         </Load>
       </Section>
+      </SecRow>
       <VenueSources venues={[...new Set(priced.map((r) => r.venue as string))]} extra={[{ name: "GDELT" }, { name: "Wikimedia page views" }]} />
     </>
   );
 }
 
-/** a hand-written note said as sentences: a semicolon that joins two thoughts ends the first */
-const sentences = (t: unknown) => String(t ?? "").replace(/;\s+(\S)/g, (_, c: string) => `. ${c.toUpperCase()}`);
 
 /** each venue that prices this question: dollars paid, volume at $1 a contract and money still at stake */
 function moneyBy(rows: Row[]) {
@@ -269,20 +272,25 @@ function recordSentence(lead: Row, rows: Row[], category?: string) {
   const kind = category === "all" || !category ? "markets" : `${catName(category).toLowerCase().replace(/^us /, "US ")} markets`;
   const band = bin >= 0.9 ? "90¢ or more" : `${Math.round(bin * 100)} to ${Math.round(bin * 100) + 10}¢`;
   const dn = distanceNote({ ...rec, rec_horizon: hz });
-  if (!r || !n(r.n)) return <>No past {kind} were priced {band} at {HORIZON_SHORT[hz]}{dn ? <>, {dn}</> : null}, so there is no record to set beside this price.</>;
+  if (!r || !n(r.n)) return <>No past {kind} were priced {band} with {HORIZON_TOGO[hz]}, so there is no record to set beside this price.{dn ? <> {dn}</> : null}</>;
   const k = Math.round(n(r.n)! * n(r.yes_rate)!);
-  return <>Too few to call a record. Only {fmt.int(r.n)} past {kind} were priced {band} at {HORIZON_SHORT[hz]}, and {fmt.int(k)} of them came true.{dn ? <> {HORIZON_SHORT[hz][0].toUpperCase() + HORIZON_SHORT[hz].slice(1)} is {dn}.</> : null} The chart below shows that band as a hollow dot.</>;
+  return <>Too few to call a record. Only {fmt.int(r.n)} past {kind} were priced {band} with {HORIZON_TOGO[hz]}, and {fmt.int(k)} of them came true.{dn ? <> {dn}</> : null} The chart below shows that band as a hollow dot.</>;
 }
 
-function rulesFinding(rows: Row[], out: string) {
+/** How the venues' rules compare, said once: the question's note past its first sentence (which sits under the title),
+ * or, where every venue settles alike, that they do. A venue whose own terms differ says so on its own card. */
+function rulesFinding(rows: Row[], out: string, blurb: string) {
   const shown = rows.filter((r) => okeyOf(r) === out || n(r.price_now) == null);
+  const note = String(shown.find((r) => r.match_note && r.match_note !== r.terms_note)?.match_note ?? "").trim();
+  const rest = note && blurb && note.startsWith(blurb) ? note.slice(blurb.length).trim() : note;
+  if (rest) return rest;
   const off = shown.filter((r) => r.same_terms === false);
-  const rs = shown.filter((r) => n(r.price_now) != null);
-  if (off.length) return <>{off.map((r, i) => <>{i ? " " : ""}{r.terms_note ? sentences(r.terms_note).replace(/\.?$/, ".") : `${venueName(r.venue)}'s listing is not the question as asked.`}</>)}{rs.length > 1 && rs.every((r) => r.same_terms !== false && r.same_contract) ? <> {rs.map((r) => venueName(r.venue)).join(" and ")} settle on the same terms.</> : null}</>;
+  const rs = shown.filter((r) => n(r.price_now) != null && r.same_terms !== false);
+  const names = (xs: Row[]) => [...new Set(xs.map((r) => venueName(r.venue)))].join(" and ");
+  if (off.length) return <>{rs.length > 1 ? <>{names(rs)} settle on the same terms. </> : null}{off.length > 1 ? <>The rules of {names(off)} differ, as their cards say below.</> : <>{names(off)}'s rules differ, as its card says below.</>}</>;
   if (rs.length < 2) return null;
-  const diff = rs.find((r) => r.match_note);
-  if (rs.every((r) => (r.same_terms ?? r.same_contract) && r.same_contract) && !diff) return "We checked by hand, and the venues settle this on the same terms.";
-  return diff ? <>The rules differ. {sentences(diff.match_note).replace(/\.$/, "")}.</> : "The venues' rules were not confirmed as the same contract. Read both before comparing prices.";
+  if (rs.every((r) => (r.same_terms ?? r.same_contract) && r.same_contract)) return "We checked by hand, and the venues settle this on the same terms.";
+  return "The venues' rules were not confirmed as the same contract. Read both before comparing prices.";
 }
 
 function moneyFinding(rows: Row[]) {

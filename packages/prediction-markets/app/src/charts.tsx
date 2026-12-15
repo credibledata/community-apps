@@ -4,7 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { scaleLinear, scaleLog, scaleTime, scaleSqrt } from "d3-scale";
-import { line as d3line, area as d3area, curveMonotoneX } from "d3-shape";
+import { line as d3line, area as d3area, curveMonotoneX, curveLinear } from "d3-shape";
 import { bisector, extent, max, min } from "d3-array";
 import { fmt } from "./format";
 
@@ -95,10 +95,11 @@ export type Series = { key: string; label: string; color: string; points: Pt[]; 
 export type Mark = { x: Date | number; label: string };
 
 export function LineChart({ name, label, series, h = 260, yDomain, yFmt = fmt.axisCents, xFmt, tipX, yTicks, marks = [],
-  endLabels = true, area = false, refY, band, tipY, yLog, xTicks, endMax = 4, xDomain }: {
+  endLabels = true, area = false, refY, band, tipY, yLog, xTicks, endMax = 4, xDomain, dots = false, straight = false }: {
   name: string; label: string; series: Series[]; h?: number; yDomain?: [number, number]; yFmt?: (v: number) => string;
   xFmt?: (v: any) => string; tipX?: (v: any) => string; yTicks?: number[]; marks?: Mark[]; endLabels?: boolean; area?: boolean;
   refY?: number; band?: [number, number]; tipY?: (v: number) => string; yLog?: boolean; xTicks?: any[]; endMax?: number; xDomain?: [any, any];
+  dots?: boolean; straight?: boolean;
 }) {
   const [ref, w] = useWidth();
   const [hx, setHx] = useState<number | null>(null);
@@ -117,7 +118,7 @@ export function LineChart({ name, label, series, h = 260, yDomain, yFmt = fmt.ax
   const xf = xFmt ?? (isTime ? (span < 120 ? (d: Date) => fmt.dayShort(d) : (d: Date) => fmt.monthShort(d)) : (v: number) => String(v));
   const tx = tipX ?? (isTime ? (d: Date) => fmt.day(d) : (v: number) => String(v));
   const ty = tipY ?? (yFmt === fmt.axisCents ? fmt.cents : yFmt);
-  const gen = d3line<Pt>().defined((p) => p.y != null).x((p) => x(+p.x as any)).y((p) => y(p.y as number)).curve(curveMonotoneX);
+  const gen = d3line<Pt>().defined((p) => p.y != null).x((p) => x(+p.x as any)).y((p) => y(p.y as number)).curve(straight ? curveLinear : curveMonotoneX);
   const xsU = useMemo(() => [...new Set(xs)].sort((a, b) => a - b), [series]);
   // end labels: at each series' last value, pushed apart to 14px with a leader line
   const ends = showEnd ? series.map((s) => { const last = [...s.points].reverse().find((p) => p.y != null); return last ? { s, y0: y(last.y as number), y: y(last.y as number), x: x(+last.x as any) } : null; }).filter(Boolean) as any[] : [];
@@ -160,6 +161,7 @@ export function LineChart({ name, label, series, h = 260, yDomain, yFmt = fmt.ax
           ))}
           {area && series[0] ? <path d={d3area<Pt>().defined((p) => p.y != null).x((p) => x(+p.x as any)).y0(y.range()[0]).y1((p) => y(p.y as number)).curve(curveMonotoneX)(series[0].points) ?? ""} style={{ fill: series[0].color }} class="wash" /> : null}
           {series.map((s) => <path d={gen(s.points) ?? ""} class={"ln" + (s.faint ? " faint" : "")} style={{ stroke: s.color, strokeWidth: s.width ?? 2, strokeDasharray: s.dash }} />)}
+          {dots ? series.filter((s) => !s.faint).map((s) => s.points.filter((p) => p.y != null).map((p) => <circle cx={x(+p.x as any)} cy={y(p.y as number)} r={3.5} class="ringed" style={{ fill: s.color }} />)) : null}
           {ends.map((e) => (
             <g class="endlab">
               <circle cx={e.x} cy={e.y0} r={3.5} style={{ fill: e.s.color }} class="ringed" />
@@ -202,36 +204,36 @@ export function Spark({ points, w = 96, h = 28, color = "var(--ink-2)", end = "v
 export type RelPt = { x: number; y: number; lo?: number | null; hi?: number | null; n: number; bin: number };
 export type RelCurve = { key: string; label: string; color: string; points: RelPt[]; dash?: string };
 
-export function Reliability({ name, label, curves, h, marker, minN = 20, maxW = 520 }: {
-  name: string; label: string; curves: RelCurve[]; h?: number; marker?: { x: number; label: string; color: string }; minN?: number; maxW?: number;
+export function Reliability({ name, label, curves, h, marker, minN = 20, maxW = 560, compact }: {
+  name: string; label: string; curves: RelCurve[]; h?: number; marker?: { x: number; label: string; color: string }; minN?: number; maxW?: number; compact?: boolean;
 }) {
   const [ref, w] = useWidth();
   const [hov, setHov] = useState<{ c: RelCurve; p: RelPt } | null>(null);
   const size = Math.min(w, maxW);
   const H = h ?? Math.max(240, Math.min(size, 440));
-  const m = { t: 14, r: 14, b: 36, l: 44 };
+  const m = { t: marker ? 26 : 14, r: 14, b: 36, l: 44 };
   const x = scaleLinear().domain([0, 1]).range([m.l, size - m.r]);
   const y = scaleLinear().domain([0, 1]).range([H - m.b, m.t]);
-  const showEnd = curves.length <= 4 && curves.length > 1;
+  // "priced right" sits on the diagonal's upper side, clear of the marker's label, which sits above the plot
   const tip: Tip = hov ? {
     x: x(hov.p.x), y: y(hov.p.y), body: <><b>{hov.c.label}</b>
       <div>{fmt.int(hov.p.n)} markets were priced {hov.p.bin >= 0.9 ? "90¢ or more" : `${Math.round(hov.p.bin * 100)} to ${Math.round(hov.p.bin * 100) + 10}¢`}, {fmt.cents(hov.p.x)} on average. <b>{fmt.outOf(hov.p.y)}</b> came true.
         {hov.p.lo != null ? <> The true rate likely sits between {Math.round(hov.p.lo * 100)} and {fmt.outOf(hov.p.hi)}.</> : null}{hov.p.n < minN ? " That is too few markets to read." : ""}</div></>,
   } : null;
   return (
-    <Frame name={name} label={label} h={H} tip={tip} onLeave={() => setHov(null)} refEl={ref}>
+    <Frame name={name} label={label} h={H} tip={tip} onLeave={() => setHov(null)} refEl={ref}
+      foot={compact ? undefined : <ul class="legend diag-key"><li><i class="sw line diag-sw" />The diagonal: prices that came true exactly as often as priced</li></ul>}>
       {w > 0 ? (
         <svg width={size} height={H} role="img" aria-label={label}>
           <YAxis y={y} w={size - m.r} left={m.l} fmtY={(v) => fmt.pct(v)} values={[0, 0.25, 0.5, 0.75, 1]} />
           <XAxis x={x} h={H - m.b} fmtX={(v) => `${Math.round(v * 100)}¢`} ticks={5} values={[0, 0.25, 0.5, 0.75, 1]} />
           <text class="axis-title" x={size - m.r} y={H - 4} text-anchor="end">Price</text>
-          <text class="axis-title" x={m.l + 4} y={m.t + 10}>Came true</text>
+          <text class="axis-title" x={m.l + 4} y={m.t + 10}>{compact ? "" : "Came true"}</text>
           <line class="diag" x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} />
-          <text class="diag-lab" x={x(0.2)} y={y(0.2) - 8} text-anchor="middle" transform={`rotate(-45 ${x(0.2)} ${y(0.2) - 8})`}>priced right</text>
           {marker ? (
             <g class="marker">
-              <line x1={x(marker.x)} x2={x(marker.x)} y1={m.t} y2={H - m.b} style={{ stroke: marker.color }} />
-              <text x={x(marker.x) + (marker.x > 0.75 ? -6 : 6)} y={H - m.b - 8} text-anchor={marker.x > 0.75 ? "end" : "start"}>{marker.label}</text>
+              <line x1={x(marker.x)} x2={x(marker.x)} y1={m.t - 4} y2={H - m.b} style={{ stroke: marker.color }} />
+              <text x={Math.max(m.l, Math.min(size - m.r, x(marker.x)))} y={m.t - 10} text-anchor={marker.x < 0.15 ? "start" : marker.x > 0.85 ? "end" : "middle"}>{marker.label}</text>
             </g>
           ) : null}
           {curves.map((c) => {
@@ -241,7 +243,7 @@ export function Reliability({ name, label, curves, h, marker, minN = 20, maxW = 
                 {pts.map((p) => p.lo != null && p.hi != null ? <line class="whisk" x1={x(p.x)} x2={x(p.x)} y1={y(p.lo)} y2={y(p.hi)} style={{ stroke: c.color }} /> : null)}
                 <path class="ln" d={d3line<RelPt>().x((p) => x(p.x)).y((p) => y(p.y))(pts) ?? ""} style={{ stroke: c.color, strokeDasharray: c.dash }} />
                 {pts.map((p) => (
-                  <circle cx={x(p.x)} cy={y(p.y)} r={4.5} class={"ringed" + (p.n < minN ? " thin" : "")} style={p.n < minN ? { stroke: c.color } : { fill: c.color }}
+                  <circle cx={x(p.x)} cy={y(p.y)} r={hov && hov.p === p ? 6.5 : 4.5} class={"ringed" + (p.n < minN ? " thin" : "")} style={p.n < minN ? { stroke: c.color } : { fill: c.color }}
                     role="img" aria-label={`${c.label}: priced ${Math.round(p.bin * 100)} to ${Math.round(p.bin * 100) + 10} cents, came true ${fmt.pct(p.y)}, ${fmt.int(p.n)} markets`}
                     onMouseEnter={() => setHov({ c, p })} />
                 ))}
@@ -329,7 +331,7 @@ export function Ladder({ name, label, rows, fromLabel, toLabel }: { name: string
   const [hov, setHov] = useState<number | null>(null);
   const stacked = w < 640;
   const LW = stacked ? 0 : Math.min(380, w * 0.42);
-  const rowH = stacked ? 92 : 56;
+  const rowH = stacked ? 80 : 56;
   const x = scaleLinear().domain([0, 1]).range([LW + 14, w - 18]);
   const H = rows.length * rowH + 28;
   const tip: Tip = hov != null ? { x: x(rows[hov].to ?? 0.5), y: hov * rowH + 20 + rowH, body: rows[hov].tip } : null;
@@ -343,7 +345,7 @@ export function Ladder({ name, label, rows, fromLabel, toLabel }: { name: string
           {[0, 0.25, 0.5, 0.75, 1].map((t) => <line class="grid" x1={x(t)} x2={x(t)} y1={20} y2={H} />)}
           {rows.map((r, i) => {
             const top = 22 + i * rowH;
-            const cy = top + (stacked ? 66 : rowH / 2);
+            const cy = top + (stacked ? 62 : rowH / 2);
             const up = (r.to ?? 0) >= (r.from ?? 0);
             const col = up ? "var(--yes)" : "var(--no)";
             return (
@@ -550,7 +552,7 @@ export function Heatmap({ name, label, rows, cols, cell, rowNames, colNames, fmt
 // dot plot: one row per item, one dot per series on a shared x
 
 export function DotPlot({ name, label, rows, series, xFmt, xDomain, xTitle, refX }: {
-  name: string; label: string; rows: { key: string; label: string; vals: Record<string, { v: number | null; n?: number }> }[];
+  name: string; label: string; rows: { key: string; label: string; vals: Record<string, { v: number | null; n?: number }>; say?: ComponentChildren }[];
   series: { key: string; label: string; color: string }[]; xFmt: (v: number) => string; xDomain?: [number, number]; xTitle?: string;
   refX?: { x: number; label: string };
 }) {
@@ -558,7 +560,9 @@ export function DotPlot({ name, label, rows, series, xFmt, xDomain, xTitle, refX
   const [hov, setHov] = useState<[number, string] | null>(null);
   const stacked = w < 560;
   const LW = stacked ? 0 : Math.min(250, w * 0.4);
-  const rowH = stacked ? 44 : 30;
+  // a label too long for one line takes two, and its row grows to hold them
+  const two = !stacked && rows.some((r) => r.label.length * 6.6 > LW - 10);
+  const rowH = stacked ? 44 : two ? 40 : 30;
   const all = rows.flatMap((r) => Object.values(r.vals).map((x) => x.v)).filter((v): v is number => v != null);
   const lo0 = Math.min(min(all) ?? 0, refX?.x ?? Infinity), hi0 = Math.max(max(all) ?? 1, refX?.x ?? -Infinity), pad = (hi0 - lo0) * 0.08 || 0.1;
   const x = scaleLinear().domain(xDomain ?? [lo0 >= 0 && lo0 - pad < 0 ? 0 : lo0 - pad, hi0 + pad]).range([LW + 8, w - 16]).nice();
@@ -567,7 +571,7 @@ export function DotPlot({ name, label, rows, series, xFmt, xDomain, xTitle, refX
   let tip: Tip = null;
   if (hov) {
     const r = rows[hov[0]], s = series.find((q) => q.key === hov[1])!, v = r.vals[hov[1]];
-    tip = { x: x(v?.v ?? 0), y: hov[0] * rowH + rowH, body: <><b>{r.label}</b><div class="tip-row"><i style={{ background: s.color }} />{s.label}<span>{v?.v != null ? xFmt(v.v) : "–"}</span></div>{v?.n != null ? <div>{fmt.int(v.n)} markets</div> : null}</> };
+    tip = { x: x(v?.v ?? 0), y: hov[0] * rowH + rowH, body: r.say ? <div>{r.say}</div> : <><b>{r.label}</b><div class="tip-row"><i style={{ background: s.color }} />{s.label}<span>{v?.v != null ? xFmt(v.v) : "–"}</span></div>{v?.n != null ? <div>{fmt.int(v.n)} markets</div> : null}</> };
   }
   return (
     <Frame name={name} label={label} h={H} tip={tip} onLeave={() => setHov(null)} refEl={ref}
@@ -582,13 +586,15 @@ export function DotPlot({ name, label, rows, series, xFmt, xDomain, xTitle, refX
             const cy = top + (stacked ? 30 : rowH / 2);
             const vs = series.map((s) => r.vals[s.key]?.v).filter((v): v is number => v != null);
             return (
-              <g>
-                {stacked ? <text class="rlab" x={0} y={top + 13}>{r.label}</text> : <text class="rlab" x={LW - 4} y={cy} dy="0.32em" text-anchor="end">{r.label}</text>}
+              <g class={hov && hov[0] !== i ? "dimmed" : undefined}>
+                {stacked ? <text class="rlab" x={0} y={top + 13}>{r.label}</text>
+                  : two ? <foreignObject x={0} y={top + 2} width={LW - 10} height={rowH - 4}><div class="rlab-html dot-lab" title={r.label}>{r.label}</div></foreignObject>
+                  : <text class="rlab" x={LW - 4} y={cy} dy="0.32em" text-anchor="end">{r.label}</text>}
                 <line class="grid" x1={LW + 8} x2={w - 16} y1={cy} y2={cy} />
                 {vs.length > 1 ? <line class="span" x1={x(min(vs)!)} x2={x(max(vs)!)} y1={cy} y2={cy} /> : null}
                 {series.map((s) => { const v = r.vals[s.key]?.v; return v == null ? null : (
                   <g>
-                    <circle cx={x(v)} cy={cy} r={5} class="ringed" style={{ fill: s.color }} />
+                    <circle cx={x(v)} cy={cy} r={hov && hov[0] === i && hov[1] === s.key ? 6.5 : 5} class="ringed" style={{ fill: s.color }} />
                     <circle cx={x(v)} cy={cy} r={11} class="hit" role="img" aria-label={`${r.label}, ${s.label}: ${xFmt(v)}`} onMouseEnter={() => setHov([i, s.key])} />
                   </g>
                 ); })}
@@ -669,31 +675,34 @@ export function StripRows({ name, label, rows, xDomain, xTicks, xFmt, refX, colo
 export type ArrowItem = { key: string; color: string; from: number | null; to: number | null; tip: ComponentChildren; aria: string };
 export type ArrowGroup = { key: string; label: string; items: ArrowItem[] };
 
-export function Arrows({ name, label, groups, domain, fmtV, ticks, refX = 0, refLabel, legend }: {
+export function Arrows({ name, label, groups, domain, fmtV, ticks, refX = 0, refLabel, legend, valueTitle }: {
   name: string; label: string; groups: ArrowGroup[]; domain: [number, number]; fmtV: (v: number) => string; ticks: number[];
-  refX?: number; refLabel?: string; legend?: ComponentChildren;
+  refX?: number; refLabel?: string; legend?: ComponentChildren; valueTitle?: string;
 }) {
   const [ref, w] = useWidth();
   const [hov, setHov] = useState<[number, number] | null>(null);
   const stacked = w < 560;
   const LW = stacked ? 0 : 96;
-  const itemH = 13, gap = stacked ? 26 : 14, top = 26;
+  // each arrow's end value sits in its own column at the right, in the arrow's colour, so no number lands on a mark
+  const VW = 52;
+  const itemH = 16, gap = stacked ? 24 : 12, top = 28;
   const ys: number[][] = [];
   let yy = top;
   for (const g of groups) { yy += stacked ? 16 : 0; ys.push(g.items.map((_, j) => yy + j * itemH + itemH / 2)); yy += g.items.length * itemH + gap; }
   const H = yy + (refLabel ? 14 : 0);
-  // room either side for the value written past each arrow's head
-  const x = scaleLinear().domain(domain).range([LW + 44, Math.max(LW + 100, w - 46)]);
+  const x = scaleLinear().domain(domain).range([LW + 10, Math.max(LW + 100, w - VW - 14)]);
   const tip: Tip = hov ? { x: x(groups[hov[0]].items[hov[1]].to ?? refX), y: ys[hov[0]][hov[1]] + 6, body: groups[hov[0]].items[hov[1]].tip } : null;
   return (
     <Frame name={name} label={label} h={H} tip={tip} onLeave={() => setHov(null)} refEl={ref} foot={legend}>
       {w > 0 ? (
         <svg width={w} height={H} role="img" aria-label={label}>
-          <g class="axis x">{ticks.map((t) => <g><line class="grid" x1={x(t)} x2={x(t)} y1={top - 6} y2={H - 6} /><text x={x(t)} y={12} text-anchor="middle">{fmtV(t)}</text></g>)}</g>
-          <line class="base" x1={x(refX)} x2={x(refX)} y1={top - 6} y2={H - 6} />
+          <g class="axis x">{ticks.map((t) => <g><line class="grid" x1={x(t)} x2={x(t)} y1={top - 8} y2={H - 6} /><text x={x(t)} y={12} text-anchor="middle">{fmtV(t)}</text></g>)}</g>
+          {valueTitle ? <text class="axis-title" x={w} y={12} text-anchor="end">{valueTitle}</text> : null}
+          <line class="base" x1={x(refX)} x2={x(refX)} y1={top - 8} y2={H - 6} />
           {refLabel ? <text class="note-lab" x={x(refX)} y={H - 2} text-anchor="middle">{refLabel}</text> : null}
           {groups.map((g, i) => (
-            <g>
+            <g class={hov && hov[0] !== i ? "dimmed" : undefined}>
+              {i > 0 ? <line class="rung-sep" x1={0} x2={w} y1={ys[i][0] - itemH / 2 - gap / 2 - (stacked ? 16 : 0)} y2={ys[i][0] - itemH / 2 - gap / 2 - (stacked ? 16 : 0)} /> : null}
               <text class="rlab" x={stacked ? 0 : LW - 8} y={stacked ? ys[i][0] - itemH / 2 - 6 : (ys[i][0] + ys[i][ys[i].length - 1]) / 2} dy="0.32em" text-anchor={stacked ? "start" : "end"}>{g.label}</text>
               {g.items.map((it, j) => {
                 const y = ys[i][j];
@@ -704,13 +713,69 @@ export function Arrows({ name, label, groups, domain, fmtV, ticks, refX = 0, ref
                     {long ? <line x1={x0} x2={x1 - dir * 5} y1={y} y2={y} class="arrow-ln" style={{ stroke: it.color }} /> : null}
                     {long ? <path d={`M${x1},${y}L${x1 - dir * 7},${y - 4}L${x1 - dir * 7},${y + 4}Z`} style={{ fill: it.color }} /> : <circle cx={x1} cy={y} r={3.5} style={{ fill: it.color }} />}
                     <circle cx={x0} cy={y} r={3.5} class="hollow" style={{ stroke: it.color }} />
-                    <text class="val" x={x1 + dir * 6 + (dir < 0 && !long ? -2 : 0)} y={y} dy="0.32em" text-anchor={dir >= 0 ? "start" : "end"}>{fmtV(it.to)}</text>
+                    <text class="val arrow-val" x={w} y={y} dy="0.32em" text-anchor="end" style={{ fill: it.color }}>{fmtV(it.to)}</text>
                     <rect class="hit" x={0} y={y - itemH / 2} width={w} height={itemH} role="img" aria-label={it.aria} onMouseEnter={() => setHov([i, j])} />
                   </g>
                 );
               })}
             </g>
           ))}
+        </svg>
+      ) : null}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// a flow: each group on the left (the favourite 30 days out stayed, or changed) splits into its outcomes on the right
+// (the favourite a day out was right, or wrong), bands as tall as their count, each named with its count
+
+export type FlowLink = { from: string; to: string; value: number; color: string; tip: ComponentChildren; aria: string };
+
+export function Flow({ name, label, froms, tos, links, fmtV = (v) => fmt.int(v), h = 260, leftTitle, rightTitle }: {
+  name: string; label: string; froms: { key: string; label: string }[]; tos: { key: string; label: string }[]; links: FlowLink[];
+  fmtV?: (v: number) => string; h?: number; leftTitle?: string; rightTitle?: string;
+}) {
+  const [ref, w] = useWidth();
+  const [hov, setHov] = useState<number | null>(null);
+  const narrow = w < 560;
+  const top = 22, gapPx = 18, nodeW = 12;
+  const LW = narrow ? 112 : 190, RW = narrow ? 112 : 190;
+  const total = links.reduce((a, l) => a + l.value, 0) || 1;
+  const usable = h - top - 8 - gapPx * Math.max(froms.length, tos.length) ;
+  // a group too small to see still gets 8px, so its band and its label can be found
+  const px = (v: number) => Math.max(8, (v / total) * usable);
+  const place = (nodes: { key: string }[], side: "from" | "to") => {
+    let yy = top; const out: Record<string, { y0: number; y1: number; v: number }> = {};
+    for (const nd of nodes) { const v = links.filter((l) => l[side] === nd.key).reduce((a, l) => a + l.value, 0); const hh = px(v); out[nd.key] = { y0: yy, y1: yy + hh, v }; yy += hh + gapPx; }
+    return out;
+  };
+  const L = place(froms, "from"), R = place(tos, "to");
+  const xa = LW, xb = Math.max(LW + 60, w - RW);
+  const offL: Record<string, number> = {}, offR: Record<string, number> = {};
+  const bands = links.map((l) => {
+    const hh = Math.max(2, (l.value / Math.max(1, L[l.from].v)) * (L[l.from].y1 - L[l.from].y0));
+    const hr = Math.max(2, (l.value / Math.max(1, R[l.to].v)) * (R[l.to].y1 - R[l.to].y0));
+    const a0 = L[l.from].y0 + (offL[l.from] ?? 0), b0 = R[l.to].y0 + (offR[l.to] ?? 0);
+    offL[l.from] = (offL[l.from] ?? 0) + hh; offR[l.to] = (offR[l.to] ?? 0) + hr;
+    const xm = (xa + nodeW + xb) / 2;
+    const d = `M${xa + nodeW},${a0}C${xm},${a0} ${xm},${b0} ${xb},${b0}L${xb},${b0 + hr}C${xm},${b0 + hr} ${xm},${a0 + hh} ${xa + nodeW},${a0 + hh}Z`;
+    return { l, d, ym: (a0 + hh / 2 + b0 + hr / 2) / 2 };
+  });
+  const tip: Tip = hov != null ? { x: (xa + xb) / 2, y: bands[hov].ym, body: links[hov].tip } : null;
+  return (
+    <Frame name={name} label={label} h={h} tip={tip} onLeave={() => setHov(null)} refEl={ref}>
+      {w > 0 ? (
+        <svg width={w} height={h} role="img" aria-label={label}>
+          {leftTitle ? <text class="axis-title" x={0} y={12}>{leftTitle}</text> : null}
+          {rightTitle ? <text class="axis-title" x={w} y={12} text-anchor="end">{rightTitle}</text> : null}
+          {bands.map((b, i) => <path d={b.d} class={"flow-band" + (hov != null && hov !== i ? " dimmed" : "")} style={{ fill: b.l.color }} role="img" aria-label={b.l.aria} onMouseEnter={() => setHov(i)} />)}
+          {froms.map((nd) => { const p = L[nd.key]; return <g><rect x={xa} y={p.y0} width={nodeW} height={p.y1 - p.y0} class="flow-node" />
+            <text class="rlab" x={xa - 8} y={(p.y0 + p.y1) / 2 - 7} dy="0.32em" text-anchor="end">{nd.label}</text>
+            <text class="val muted" x={xa - 8} y={(p.y0 + p.y1) / 2 + 8} dy="0.32em" text-anchor="end">{fmtV(p.v)}</text></g>; })}
+          {tos.map((nd) => { const p = R[nd.key]; return <g><rect x={xb} y={p.y0} width={nodeW} height={p.y1 - p.y0} class="flow-node" />
+            <text class="rlab" x={xb + nodeW + 8} y={(p.y0 + p.y1) / 2 - 7} dy="0.32em">{nd.label}</text>
+            <text class="val muted" x={xb + nodeW + 8} y={(p.y0 + p.y1) / 2 + 8} dy="0.32em">{fmtV(p.v)}</text></g>; })}
         </svg>
       ) : null}
     </Frame>

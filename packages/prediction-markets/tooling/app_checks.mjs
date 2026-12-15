@@ -3,7 +3,10 @@
 // must never show (undefined, NaN, null, em dashes), words that read as betting promotion, betting language and stock
 // "AI" phrasing in the app's own prose, a price over 100 cents or
 // a percent over 100, slow queries, sample-data stamps and "coming soon" sections; and on the board, that every
-// track record matches its cell in the lookup grid and that the app's "today" is the newest time in pm_meta.
+// track record matches its cell in the lookup grid and that the app's "today" is the newest time in pm_meta. Then the
+// finish: on a wide screen a full-width section's chart fills most of the row, no label sits on a mark, the board's
+// lines without a record stay one quiet line with no shorthand tags, and the front page's first screen holds the
+// prices and the record chart.
 // Screenshots go to data-local/work/app/shots.
 //   node tooling/app_checks.mjs [route ...] [--widths=390,1440] [--themes=light,dark] [--no-shots]
 import { createRequire } from "node:module";
@@ -26,6 +29,7 @@ const ROUTES = {
   "board-fed": "#/board?s=fed_economy&sort=move",
   "board-poly": "#/board?s=world&v=polymarket&sort=close",
   "board-movers": "#/board?m=all",
+  "board-elections": "#/board?s=elections",
   "q-multi": "#/q/fed-jan-2027",
   "q-binary": "#/q/us-recession-2026?r=all",
   "q-noviews": "#/q/clarity-act?r=30",
@@ -37,6 +41,7 @@ const ROUTES = {
   "fed-payrolls": "#/fed?v=polymarket&d=30&s=payrolls",
   business: "#/business",
   "business-poly": "#/business?v=polymarket",
+  "business-pairs": "#/business?ph=h1",
   strange: "#/strange",
   about: "#/about",
 };
@@ -55,6 +60,9 @@ const BANNED = [
   /\b(dive into|deep dive|delve\w*|landscape|unlock\w*|leverag\w*|seamless\w*|robust|game[- ]changer|navigat\w*|tapestry|realm|empower\w*|harness\w*|elevat\w*|insights?|journey|crucial|pivotal|in today's)\b/i,
   /\bit's not (just )?[\w ]{1,30}, it's\b/i,
   /\bnot just\b[^.]{1,60}\bbut\b/i,
+  // the app's own shorthand a stranger cannot read: the record's distance as "the nearest distance we keep", the
+  // board's old tags
+  /\b(distances? we keep|nearest distance|this one's \d)/i,
 ];
 const PROSE = "h1, h2, h3, .lede, .finding, .how, .read, .method, .note, .muted, .legend, .tip, .rwords, .q-meta, .sec-label, .stated, .prose, .rules-list, .plain, .foot, .controls, .big-answer, .panel-lab, .mast nav, th";
 const shots = !args.includes("--no-shots");
@@ -145,6 +153,47 @@ for (const [name, hash] of routes) {
       }
       const r = await page.evaluate(([wrong, promo, tips, banned, prose_sel]) => {
         const out = { hscroll: document.documentElement.scrollWidth > window.innerWidth + 1, overlaps: [], empty: [], words: [], soon: [], timings: window.__pm?.timings ?? [], stamps: document.querySelectorAll(".stamp").length, errors: [] };
+        // the page's width is used: on a wide screen a chart in a full-width section fills most of the row (a square
+        // chart belongs in a section that sets its words beside it); and no label sits on a mark
+        out.layout = [];
+        if (window.innerWidth >= 1200) for (const sec of document.querySelectorAll(".sec-wide")) {
+          if (sec.closest(".sec-row")) continue;
+          const sw = sec.getBoundingClientRect().width;
+          // charts side by side in one section count together: the span from the leftmost to the rightmost
+          const boxes = [...sec.querySelectorAll("[data-chart] > div > svg")].map((c) => c.getBoundingClientRect()).filter((b) => b.width);
+          const span = boxes.length ? Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left)) : sw;
+          if (span < sw * 0.7) out.layout.push(`${sec.querySelector("[data-chart]").getAttribute("data-chart")}: charts ${Math.round(span)}px wide in a ${Math.round(sw)}px row leave it half empty`);
+        }
+        for (const ch of document.querySelectorAll("[data-chart]")) {
+          const marks = [...ch.querySelectorAll("svg circle:not(.hit)")].map((c) => c.getBoundingClientRect()).filter((b) => b.width >= 5);
+          for (const t of ch.querySelectorAll("svg text")) {
+            const b = t.getBoundingClientRect();
+            if (!b.width || !t.textContent.trim()) continue;
+            const hit = marks.find((m) => Math.min(b.right, m.right) - Math.max(b.left, m.left) > 2.5 && Math.min(b.bottom, m.bottom) - Math.max(b.top, m.top) > 2.5);
+            if (hit) out.overlaps.push(`${ch.getAttribute("data-chart")}: label "${t.textContent.trim().slice(0, 30)}" sits on a mark`);
+          }
+        }
+        // the board: a line with too little history is one quiet line, shorter than a line with a record, and the
+        // old shorthand tags (thin, new, Also) are gone
+        out.board = [];
+        const lines = [...document.querySelectorAll(".board .line")];
+        if (lines.length) {
+          const hq = lines.filter((l) => l.classList.contains("quiet")).map((l) => l.getBoundingClientRect().height);
+          const hr = lines.filter((l) => !l.classList.contains("quiet")).map((l) => l.getBoundingClientRect().height).sort((a, b) => a - b);
+          const med = hr[Math.floor(hr.length / 2)];
+          for (const l of lines) if (!l.classList.contains("quiet") && !l.querySelector(".rwords:not(.none)")) out.board.push("a line without a record is not marked quiet");
+          if (hq.length && med && Math.max(...hq) > med + 1) out.board.push(`a quiet line is ${Math.round(Math.max(...hq))}px tall, taller than a line with a record (${Math.round(med)}px)`);
+          const tags = [...document.querySelectorAll(".board .tag, .board .mv, .board .also")].map((t) => t.textContent.trim()).filter((t) => /^(thin|new|also\b.*)$/i.test(t));
+          if (tags.length) out.board.push(`${tags.length} board labels in shorthand, such as "${tags[0].slice(0, 24)}"`);
+        }
+        // the front page opens on the prices and how far to trust them: the hero's record chart within the first screen
+        if (location.hash.replace(/[?&]theme=\w+/, "") === "#/board") {
+          const hc = document.querySelector('.hero [data-chart="hero-cal"]');
+          if (!hc) out.board.push("the front page has no record chart in its first screen");
+          else if (window.innerWidth >= 1000 && hc.getBoundingClientRect().top > 900) out.board.push("the front page's record chart starts below the first screen");
+          const first = document.querySelector(".board .line");
+          if (first && window.innerWidth >= 1000 && first.getBoundingClientRect().top > 1200) out.board.push("the board's first price starts below the second screen");
+        }
         for (const ch of document.querySelectorAll("[data-chart]")) {
           const has = ch.querySelector("svg *, canvas");
           if (!has) out.empty.push(ch.getAttribute("data-chart"));
@@ -183,6 +232,8 @@ for (const [name, hash] of routes) {
         return out;
       }, [WRONG.source, PROMO.source, tips, BANNED.map((b) => [b.source, b.flags]), PROSE]);
       if (r.hscroll) problems.push(`${tag}: horizontal scroll`);
+      [...new Set(r.layout)].slice(0, 6).forEach((o) => problems.push(`${tag}: layout ${o}`));
+      [...new Set(r.board)].slice(0, 8).forEach((o) => problems.push(`${tag}: board ${o}`));
       r.empty.forEach((c) => problems.push(`${tag}: empty chart ${c}`));
       [...new Set(r.overlaps)].slice(0, 6).forEach((o) => problems.push(`${tag}: overlap ${o}`));
       r.words.forEach((w) => problems.push(`${tag}: shows "${w}"`));
