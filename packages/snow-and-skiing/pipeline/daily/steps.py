@@ -40,7 +40,9 @@ def universe(source: str) -> list[str]:
 
 def prepare():
     """The few inputs the reused fetchers read from data-local, written from the read-back tables: ski_areas (the
-    area fields of area_card), cells (the mountain-model areas' ERA5-Land cells and heights) and the ERA5 cell index."""
+    area fields of area_card), cells (the mountain-model areas' ERA5-Land cells and heights) and the ERA5 cell index.
+    The index reads ERA5-Land's land mask from Open-Meteo's bucket; when that fails, only era5 and mountain, which
+    read the index, fail with its reason (cell_index), and the run holds those two instead of stopping."""
     sys.path.insert(0, str(PIPE / "global"))
     import era5_fetch as E
     from common import TABLES
@@ -54,7 +56,21 @@ def prepare():
     pd.DataFrame({"era5_cell": m["era5_cell"], "lat": ll[0] / 10, "lon": ll[1] / 10,
                   "cell_elev_m": m["cell_elev_m"].astype("int64")}).to_parquet(TABLES / "cells.parquet", index=False)
     E.OUT.mkdir(parents=True, exist_ok=True)
-    E.cell_list().to_parquet(E.OUT / "cells.parquet")
+    try:
+        E.cell_list().to_parquet(E.OUT / "cells.parquet")
+    except Exception as e:  # noqa: BLE001 - a source that is down holds its own steps, not the run
+        (E.OUT / "cells.failed").write_text(f"{type(e).__name__}: {e}"[:400])
+        log(f"the ERA5 cell index did not download ({type(e).__name__}: {e}); era5 and mountain will fail with it")
+
+
+def cell_index():
+    """Stops a step that reads the ERA5 cell index when prepare could not fetch it, with prepare's reason."""
+    sys.path.insert(0, str(PIPE / "global"))
+    import era5_fetch as E
+
+    failed = E.OUT / "cells.failed"
+    if failed.exists():
+        raise SystemExit(f"the ERA5 cell index did not download in prepare: {failed.read_text()}")
 
 
 def snotel():
@@ -102,14 +118,28 @@ def bc():
     F.build()
 
 
-def na_build():
-    """station_daily for ghcnd, eccc, snotel and bc_pillow, by the full refresh's builders."""
+def na_ghcnd():
+    """station_daily for ghcnd and eccc, by the full refresh's builder. One step per source group (sources.py), so a
+    group whose fetch failed is not built and one whose build fails holds only itself."""
     sys.path.insert(0, str(PIPE / "na"))
     import build_ghcnd
-    import build_sources
 
     build_ghcnd.daily()
+
+
+def na_snotel():
+    """station_daily for snotel, by the full refresh's builder."""
+    sys.path.insert(0, str(PIPE / "na"))
+    import build_sources
+
     build_sources.snotel()
+
+
+def na_bc():
+    """station_daily for bc_pillow, by the full refresh's builder."""
+    sys.path.insert(0, str(PIPE / "na"))
+    import build_sources
+
     build_sources.bc_pillow()
 
 
@@ -139,6 +169,7 @@ def ua():
 def era5():
     """ERA5-Land snow depth (and ERA5 snowfall, which the cell builder joins) at the cells of the areas that read a
     cell, from the first chunk holding GRID_FROM; then cell_daily by the full refresh's builder."""
+    cell_index()
     sys.path.insert(0, str(PIPE / "global"))
     import era5_derive as D
     import era5_fetch as E
@@ -180,6 +211,7 @@ def era5():
 def mountain():
     """Weather for the mountain model's areas from SPINUP_FROM (ERA5-Land temperature, ERA5 precipitation), then
     the ECMWF IFS gap fill after ERA5's last day, by the full refresh's readers."""
+    cell_index()
     sys.path.insert(0, str(PIPE / "mountain"))
     import fetch as MF
     import gapfill

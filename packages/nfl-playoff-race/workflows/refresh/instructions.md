@@ -11,8 +11,9 @@ Follow the `nfl-playoff-race-refresh` skill, in order:
 3. Load every entry of `load_plan.json` with `load_database_table`, in the plan's order, `live.refresh_runs` last. Every
    row is new to its table; if a load fails, is refused, or reports any row replaced or deleted, load nothing after
    it.
-4. Report the run's `built_at`, what the data now runs through, the rows added per table, anything refused or not
-   loaded and why, and the job's time.
+4. Open the report with one line: loaded a new run, or loaded nothing and why. Then the run's `built_at`, what the
+   data now runs through, the rows added per table, anything refused or not loaded and why, and the job's time. Give
+   causes in the log's own words; never guess one it does not name.
 
 A run that stops before `live.refresh_runs` changes nothing a reader sees: the app keeps showing the last finished
 run. Never change a file of the package, publish, or open a pull request.

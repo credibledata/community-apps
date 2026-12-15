@@ -40,9 +40,11 @@ assumed; never ask.
      0: note its counts and go on. `LOADING`: call again. `FAILED`, any refusal, or a `SUCCEEDED` that replaced or
      deleted any row: stop loading. Load no further table, `live.refresh_runs` above all, so the app keeps the run
      it had, and report the table and its counts.
-4. **Report.** One short message: the run's `built_at`, what the data now runs through (the plan's
-   `data_through`), each table's rows added, anything refused or not loaded and why, and the job's time from the
-   log's last line.
+4. **Report.** Open with one line that says how it went: "Loaded a new run." or "Loaded nothing: <the reason>.", so
+   a reader of the run list sees a failed run without opening it. Then the run's `built_at`, what the data now runs
+   through (the plan's `data_through`), each table's rows added, anything refused or not loaded and why, and the job's
+   time from the log's last line. Give a cause in the log's own words: the source, and the error it printed. Do not
+   add a cause the log does not name; say that the reason beyond that line is not known.
 
 ## What it can and cannot do
 

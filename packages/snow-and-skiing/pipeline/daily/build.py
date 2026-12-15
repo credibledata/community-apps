@@ -2,7 +2,9 @@
 (data-local/work/daily/readback). Each table is built as the full refresh builds it (pipeline/app/*.sql, the gate's
 overlay in pipeline/mountain/gate_apply.py), for this season's rows only; every history-derived number comes from
 the read-back normals and last season's values. Writes <out>/<table>.parquet and <out>/manifest.json (run.py passes
-OUT/built; append.py then writes the rows to add).
+OUT/built; append.py then writes the rows to add). A held source (sources.py, SNOWLINE_HELD) is read as having no
+rows, even if its failed step left a file; a table only it feeds, or that blends every area, is not built and is
+named in the manifest as held, so its stored rows stay.
 
   build.py OUT
 """
@@ -22,12 +24,16 @@ PKG = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PKG / "pipeline"))
 from shared import seasons as S  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sources as SRC  # noqa: E402
+
 T = PKG / "data-local" / "tables"
 DAILY = PKG / "data-local" / "work" / "daily"
 READ = DAILY / "readback"
 TODAY = pd.Timestamp(os.environ["SNOWLINE_TODAY"])
 CUR = {h: int(S.season_of([TODAY], h)[0]) for h in ("N", "S")}
 DOS = {h: int(S.dos_of([TODAY], h)[0]) for h in ("N", "S")}
+HELD = SRC.held()
 QCOLS = ["p10", "p25", "p50", "p75", "p90", "min", "max", "n_seasons"]
 # the tables the daily job builds, and each one's key: one row per key (the stored key adds built_at)
 KEYS = {
@@ -81,7 +87,7 @@ def station_rows():
     con = duckdb.connect()
     df = con.execute(f"""SELECT station_id, date, swe_mm, depth_cm FROM read_parquet('{T}/station_daily/*.parquet', union_by_name=true)
                          WHERE date >= DATE '{S.date_of(CUR['N'], 0, 'N').date()}' ORDER BY station_id, date""").df()
-    df = df[df["station_id"].isin(set(st["station_id"]))]
+    df = df[df["station_id"].isin(set(st["station_id"])) & ~SRC.station_group(df["station_id"]).isin(HELD)]
     df["date"] = pd.to_datetime(df["date"])
     return st, df
 
@@ -152,13 +158,26 @@ def build(out: Path):
 
     # area series this season: ERA5-Land cells, the UA cell, the mountain model
     con = duckdb.connect()
-    cells = con.execute(f"SELECT era5_cell, date, season, dos, depth_cm FROM read_parquet('{T}/cell_daily/*.parquet')").df()
+    if "era5" in HELD:
+        cells = pd.DataFrame({"era5_cell": pd.Series(dtype=object), "date": pd.Series(dtype="datetime64[ns]"),
+                              "season": pd.Series(dtype="int64"), "dos": pd.Series(dtype="int64"), "depth_cm": pd.Series(dtype="float64")})
+    else:
+        cells = con.execute(f"SELECT era5_cell, date, season, dos, depth_cm FROM read_parquet('{T}/cell_daily/*.parquet')").df()
     cells["date"] = pd.to_datetime(cells["date"])
-    ua = pd.read_parquet(T / "ua_swe_area_daily.parquet")
+    if "ua" in HELD:
+        ua = pd.DataFrame({c: pd.Series(dtype=t) for c, t in (("area_id", object), ("point", object), ("date", "datetime64[ns]"),
+                           ("season", "int64"), ("dos", "int64"), ("swe_mm", "float64"), ("depth_cm", "float64"))})
+    else:
+        ua = pd.read_parquet(T / "ua_swe_area_daily.parquet")
     ua["date"] = pd.to_datetime(ua["date"])
-    mdl = pd.read_parquet(DAILY / "model_daily.parquet")
+    if "mountain" in HELD:
+        mdl = pd.DataFrame({"area_id": pd.Series(dtype=object), "date": pd.Series(dtype="datetime64[ns]"),
+                            "depth_cm": pd.Series(dtype="float32")})
+        era5_end = None  # read only for mountain-model areas, which are held with it
+    else:
+        mdl = pd.read_parquet(DAILY / "model_daily.parquet")
+        era5_end = pd.Timestamp(json.loads((DAILY / "model_status.json").read_text())["era5_end"]).date()
     mdl["date"] = pd.to_datetime(mdl["date"])
-    era5_end = pd.Timestamp(json.loads((DAILY / "model_status.json").read_text())["era5_end"]).date()
     rel_norm = normals(rb("daily_series_normals"))
 
     now_rows, curve = [], []
@@ -268,15 +287,20 @@ def build(out: Path):
     tables["us_area_facts"] = uf
 
     # nh_snow_week, nh_snow_month: rutgers.py rebuilds them whole each run (ranks move as a season lands)
+    held = SRC.held_tables(HELD)
     for k in ("nh_snow_week", "nh_snow_month"):
-        tables[k] = pd.read_parquet(T / f"{k}.parquet")
+        if k not in held:
+            tables[k] = pd.read_parquet(T / f"{k}.parquet")
 
     # ims_now: pipeline/app/ims.sql over this season's IMS rows
-    env = dict(os.environ, SNOWLINE_TABLES=str(T), SNOWLINE_WORK_APP=str(DAILY / "app"))
-    subprocess.run(["bash", str(PKG / "pipeline" / "app" / "build.sh"), "ims"], check=True, env=env, cwd=PKG, stdout=subprocess.DEVNULL)
-    tables["ims_now"] = pd.read_parquet(T / "ims_now.parquet")
+    if "ims_now" not in held:
+        env = dict(os.environ, SNOWLINE_TABLES=str(T), SNOWLINE_WORK_APP=str(DAILY / "app"))
+        subprocess.run(["bash", str(PKG / "pipeline" / "app" / "build.sh"), "ims"], check=True, env=env, cwd=PKG, stdout=subprocess.DEVNULL)
+        tables["ims_now"] = pd.read_parquet(T / "ims_now.parquet")
 
     tables["credits"] = credits()
+    for k in held:
+        tables.pop(k, None)
 
     # the store keeps one version per key and run, so a table whose key is missing or repeated is refused before any is written
     for name, df in tables.items():
@@ -292,25 +316,29 @@ def build(out: Path):
         f = out / f"{name}.parquet"
         df.to_parquet(f, index=False)
         manifest.append({"table": name, "key": KEYS[name], "file": f.name, "rows": int(len(df))})
+    manifest += [{"table": name, "key": KEYS[name], "file": None, "rows": 0, "held": True} for name in KEYS if name in held]
     (out / "manifest.json").write_text(json.dumps({"day": str(TODAY.date()), "tables": manifest}, indent=1))
     return manifest
 
 
 def credits():
     """credits: the published rows, with the through date recomputed for every source the daily job fetched
-    (pipeline/app/credits.sh's expressions over this run's tables)."""
+    (pipeline/app/credits.sh's expressions over this run's tables). A held source keeps its published date."""
     cr = rb("daily_credits")
     cr["through"] = [None if pd.isna(v) else pd.Timestamp(v).date() for v in cr["through"]]
     csv = pd.read_csv(PKG / "pipeline" / "app" / "credits.txt", dtype=str, keep_default_na=False)
     extra = DAILY / "credits"
     extra.mkdir(exist_ok=True)
-    e5 = json.loads((DAILY / "era5_through.json").read_text())["era5_land_through"]
-    pd.DataFrame({"data_through": [pd.Timestamp(e5).date()]}).to_parquet(extra / "cells.parquet")
-    ms = json.loads((DAILY / "model_status.json").read_text())
-    pd.DataFrame({"gap_end": [pd.Timestamp(ms["gap_end"]) if ms["gap_end"] else pd.NaT]}).to_parquet(extra / "mountain_gate.parquet")
+    if "era5" not in HELD:
+        e5 = json.loads((DAILY / "era5_through.json").read_text())["era5_land_through"]
+        pd.DataFrame({"data_through": [pd.Timestamp(e5).date()]}).to_parquet(extra / "cells.parquet")
+    if "mountain" not in HELD:
+        ms = json.loads((DAILY / "model_status.json").read_text())
+        pd.DataFrame({"gap_end": [pd.Timestamp(ms["gap_end"]) if ms["gap_end"] else pd.NaT]}).to_parquet(extra / "mountain_gate.parquet")
     con = duckdb.connect()
+    kept = SRC.held_credits(HELD)
     for r in csv.itertuples():
-        if not r.through_table:
+        if not r.through_table or r.key in kept:
             continue
         loc = extra / f"{r.through_table}.parquet"
         if not loc.exists():
