@@ -46,7 +46,8 @@ this package, since its agent computer mounts it.
   topic. Merging the topics pull request is the go-ahead; each build still ends in a pull request for review.
 - **Propose topics** (workflow `propose-topics`) refreshes `topics.md` here: three to six topics people are
   talking about this week, one per news section, each with a claim to check or something a reader can look up, and the public data that
-  settles it, ranked, each with the package name it would get. It runs on a schedule. Each run opens a pull
+  settles it, ranked, each with the package name it would get. It first maps what the catalogue already holds, by
+  subject and by data, and ranks a subject with no app above one with two or more. It runs on a schedule. Each run opens a pull
   request on this package; reorder or edit the list there, add your own with `Added by:`, and merge. While that
   pull request is open, a later run puts its list in the same pull request. The
   [topics-pr workflow](../../.github/workflows/topics-pr.yml) posts the proposed list to Slack when the pull
