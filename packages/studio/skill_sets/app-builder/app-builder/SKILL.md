@@ -16,7 +16,9 @@ its pull request publishes the app where anyone can explore it, so treat every n
   Asking to build a topic from `topics.md` in `studio` by its package name: follow `reference/build-next-topic.md`.
   Asking to revisit a published app by name: follow `reference/revisit-app.md`.
 - **A workflow of the studio package, run from a workspace agent.** `propose-topics` runs in `studio` itself and
-  changes only its `topics.md`; nothing below applies to it. `revisit-app` picks an app and stages its revisit; the
+  changes only its `topics.md`; nothing below applies to it. `build-next-topic` picks one of the list's first two
+  topics and stages its build; the run itself does only its own steps, and the build it stages follows everything
+  below. `revisit-app` picks an app and stages its revisit; the
   run itself does only its own steps, and the revisit it stages follows everything below.
 - **A turn you or an earlier turn staged.** Its instruction says what to continue; everything below applies.
 

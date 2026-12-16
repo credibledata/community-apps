@@ -14,6 +14,10 @@ The rules (design/DESIGN.md "Scoring rules"):
 - floors: premium to date $1,000 (Manifold: M$1,000 and 10 traders, the open builder's floor), spread 10 cents where
   known. Thin rows are kept and marked.
 - multi-outcome events are normalised so Yes sums to 1 at each horizon; the raw sum is kept.
+
+The rules are answer_rows, score_rows and base_rates, over inputs named as laptop_sources lists them. The full build
+points them at the venue builders' tables; the daily refresh (pipeline/daily/settled.py) points them at the same
+shapes built from the venues' APIs and reads the base rates back.
 """
 from __future__ import annotations
 
@@ -33,12 +37,25 @@ MON3 = [m[:3].upper() for m in MONTHS]
 # the venue builders' data-through times: a recomputed horizon is never after them
 DATA_END = {"kalshi": "2026-12-09 05:00:00", "polymarket": "2026-12-09 22:00:00", "manifold": "2026-12-09 23:59:59"}
 
+
+def laptop_sources() -> dict[str, str]:
+    """Where the full build reads each input: the venue builders' tables and work files."""
+    src = {n[3:]: t(n) for n in ("pm_horizon_kalshi", "pm_horizon_polymarket", "pm_horizon_manifold", "pm_markets_kalshi",
+                                 "pm_markets_polymarket", "pm_markets_manifold", "pm_events_manifold", "pm_fomc",
+                                 "pm_bls_releases", "pm_price_hourly_polymarket", "pm_price_daily_polymarket",
+                                 "pm_price_hourly_manifold", "pm_price_daily_manifold")}
+    src["kalshi_tape_hourly"] = f"read_parquet('{KWORK}/tape/hourly/*.parquet')"
+    src["kalshi_candles"] = f"read_parquet('{KWORK}/horizon/candles/*.parquet')"
+    src["answers"] = f"read_parquet('{ANS}')"
+    return src
+
 RUN_SQL = """
 -- s(market_id, t, p): first t of the final run at >= 0.99 (or <= 0.01), if some point in the {look} before was
--- still live (< 0.90, or > 0.10 for a No). The Polymarket builder's rule, on any price series.
+-- still live (< 0.90, or > 0.10 for a No). The Polymarket builder's rule, on any price series. Prices are compared at
+-- 6 decimals: a price worked out by division (99 / 100) can land a hair under 0.99.
 create or replace temp table x as
   select market_id, t, p,
-         min(p) over w sufmin, max(p) over w sufmax
+         min(round(p, 6)) over w sufmin, max(round(p, 6)) over w sufmax
   from s window w as (partition by market_id order by t rows between current row and unbounded following);
 create or replace temp table a0 as
   select market_id, coalesce(min(t) filter (where sufmin >= 0.99), min(t) filter (where sufmax <= 0.01)) t0,
@@ -54,15 +71,22 @@ create or replace temp table a1 as
 
 def answers() -> None:
     con = duck()
+    answer_rows(con, laptop_sources())
+    con.execute(f"copy (select * from ans_out) to '{ANS}' (format parquet)")
+    print(con.execute(f"select venue, answer_basis, count(*) from '{ANS}' group by all order by all").fetchall())
+
+
+def answer_rows(con, src: dict[str, str]) -> None:
+    """Temp table ans_out: each market's answer time, from the price series src names."""
     con.execute(f"""create temp table hm as
-        select distinct 'kalshi' venue, market_id from {t('pm_horizon_kalshi')} union all
-        select distinct 'polymarket', market_id from {t('pm_horizon_polymarket')} union all
-        select distinct 'manifold', market_id from {t('pm_horizon_manifold')}""")
+        select distinct 'kalshi' venue, market_id from {src['horizon_kalshi']} union all
+        select distinct 'polymarket', market_id from {src['horizon_polymarket']} union all
+        select distinct 'manifold', market_id from {src['horizon_manifold']}""")
     parts = []
     # Kalshi: hourly tape VWAP for every traded market
     for b in range(8):
         con.execute(f"""create or replace temp table s as
-            select h.market_id, h.hour_ts t, h.vwap p from read_parquet('{KWORK}/tape/hourly/*.parquet') h
+            select h.market_id, h.hour_ts t, h.vwap p from {src['kalshi_tape_hourly']} h
             semi join (select market_id from hm where venue = 'kalshi') k using (market_id)
             where hash(h.market_id) % 8 = {b} and h.vwap is not null""")
         con.execute(RUN_SQL.format(look="24 hour"))
@@ -73,7 +97,7 @@ def answers() -> None:
     # VWAP or midpoint
     for b in range(4):
         con.execute(f"""create or replace temp table s as
-            select h.market_id, h.hour_ts t, coalesce(h.vwap, h.midpoint) p from {t('pm_price_hourly_polymarket')} h
+            select h.market_id, h.hour_ts t, coalesce(h.vwap, h.midpoint) p from {src['price_hourly_polymarket']} h
             semi join (select market_id from hm where venue = 'polymarket') k using (market_id)
             where hash(h.market_id) % 4 = {b} and coalesce(h.vwap, h.midpoint) is not null""")
         con.execute(RUN_SQL.format(look="24 hour"))
@@ -83,48 +107,81 @@ def answers() -> None:
         select 'polymarket' venue, m.market_id, coalesce(m.answer_ts, p.t0) answer_ts,
                coalesce(m.answer_side, p.side) answer_side,
                case when m.answer_ts is not null then 'builder_onchain' else 'hourly_vwap_or_midpoint' end answer_basis
-        from {t('pm_markets_polymarket')} m semi join (select market_id from hm where venue = 'polymarket') k using (market_id)
+        from {src['markets_polymarket']} m semi join (select market_id from hm where venue = 'polymarket') k using (market_id)
         left join pmine p using (market_id)
         where m.answer_ts is not null or p.t0 is not null""")
     parts.append("pol")
     # Manifold: hourly paths where built, else daily closes (the run starts at the start of its first day)
     con.execute(f"""create or replace temp table s as
-        select market_id, hour_utc t, price_close p from {t('pm_price_hourly_manifold')}
+        select market_id, hour_utc t, price_close p from {src['price_hourly_manifold']}
         semi join (select market_id from hm where venue = 'manifold') k using (market_id)""")
     con.execute(RUN_SQL.format(look="24 hour"))
     con.execute("create temp table mh as select 'manifold' venue, market_id, t0 answer_ts, side answer_side, 'hourly_prob' answer_basis from a1")
     con.execute(f"""create or replace temp table s as
-        select d.market_id, d.day_utc::timestamp t, d.price_close p from {t('pm_price_daily_manifold')} d
+        select d.market_id, d.day_utc::timestamp t, d.price_close p from {src['price_daily_manifold']} d
         semi join (select market_id from hm where venue = 'manifold') k using (market_id)
-        anti join (select distinct market_id from {t('pm_price_hourly_manifold')}) hh using (market_id)""")
+        anti join (select distinct market_id from {src['price_hourly_manifold']}) hh using (market_id)""")
     con.execute(RUN_SQL.format(look="48 hour"))
     con.execute("create temp table md as select 'manifold' venue, market_id, t0 answer_ts, side answer_side, 'daily_prob' answer_basis from a1")
     parts += ["mh", "md"]
-    con.execute(f"copy ({' union all '.join(f'select * from {p}' for p in parts)}) to '{ANS}' (format parquet)")
-    print(con.execute(f"select venue, answer_basis, count(*) from '{ANS}' group by all order by all").fetchall())
+    con.execute(f"create temp table ans_out as {' union all '.join(f'select * from {p}' for p in parts)}")
 
 
 def build() -> None:
     con = duck()
+    score_rows(con, laptop_sources(), DATA_END)
+    base_rates(con)
+    write(con, f"select {OUT_COLS} {OUT_FROM} order by venue, market_id, horizon", "pm_horizon_scored",
+          ["venue", "market_id", "horizon"])
+    print(con.execute(f"""select venue, horizon, count(*), count(*) filter (where is_scored),
+        count(*) filter (where is_scored and not is_thin),
+        count(*) filter (where drop_reason = 'after_answer'), count(*) filter (where drop_reason = 'after_anchor'),
+        count(*) filter (where drop_reason = 'manifold_close_is_resolution')
+        from '{TABLES / 'pm_horizon_scored.parquet'}' group by all order by all""").fetchall())
+
+
+OUT_COLS = """j3.venue, market_id, event_id, j3.category, question, outcome_label, j3.horizon, ts, anchor_ts,
+                    anchor_basis, scheduled_close_ts, open_ts, days_to_anchor, horizon_source, price_raw, price_basis,
+                    spread, premium_to_date, premium_complete, trades_to_date, traders_to_date, currency, is_thin,
+                    thin_reason, answer_ts, answer_basis, drop_reason, is_multi, should_sum, event_n_priced,
+                    event_raw_sum, norm_status, price, settled_value, result_flag, is_void, was_disputed,
+                    outcome_ok, is_scored, close_is_resolution, fee_type, fees_enabled, url,
+                    br.base_rate, br.base_n, brv.base_rate_venue"""
+OUT_FROM = "from j3 left join br using (category, horizon) left join brv using (venue, category, horizon)"
+
+
+def base_rates(con) -> None:
+    """br and brv: the share of Yes over scored rows above the floor, per category and horizon (and per venue)."""
+    con.execute("""create temp table br as
+        select category, horizon, avg(settled_value) base_rate, count(*) base_n
+        from j3 where is_scored and not is_thin group by all""")
+    con.execute("""create temp table brv as
+        select venue, category, horizon, avg(settled_value) base_rate_venue
+        from j3 where is_scored and not is_thin group by all""")
+
+
+def score_rows(con, src: dict[str, str], data_end: dict[str, str]) -> None:
+    """Temp table j3: every horizon row re-anchored, guarded, floored and normalised, from the inputs src names (a
+    relation per name, as laptop_sources lists them) and each venue's data-through time."""
     # ---- the horizon rows each venue builder wrote, in one shape
     con.execute(f"""create temp table hz0 as
         select 'kalshi' venue, market_id, horizon, ts, price, price_basis, spread, premium_to_date,
                true premium_complete, trades_to_date, null::bigint traders_to_date, is_thin, thin_reason,
                'dollars' currency
-        from {t('pm_horizon_kalshi')}
+        from {src['horizon_kalshi']}
         union all
         select 'polymarket', market_id, horizon, ts, price, price_basis, spread, premium_to_date,
                premium_to_date_complete, trades_to_date, null, is_thin,
                case when is_thin is null then 'premium_unknown_after_dump' when is_thin then 'premium_under_1000' end,
                'dollars'
-        from {t('pm_horizon_polymarket')}
+        from {src['horizon_polymarket']}
         union all
         select 'manifold', market_id, horizon, ts, price, price_basis, spread, premium_to_date, true, trades_to_date,
                traders_to_date, is_thin,
                case when is_thin then concat_ws(',', case when premium_to_date < 1000 then 'premium_under_1000_mana' end,
                                                     case when traders_to_date < 10 then 'traders_under_10' end) end,
                'mana'
-        from {t('pm_horizon_manifold')}""")
+        from {src['horizon_manifold']}""")
     # ---- the markets behind them
     con.execute(f"""create temp table mk as
         select 'kalshi' venue, m.market_id, m.event_id, m.series_id, m.question, m.outcome_label, m.category, m.is_multi,
@@ -132,20 +189,20 @@ def build() -> None:
                m.result_flag, false is_void, false was_disputed, null::timestamp game_start_ts,
                false close_is_resolution, null::varchar fee_type, null::boolean fees_enabled,
                m.volume_premium, true premium_complete_any, m.url
-        from {t('pm_markets_kalshi')} m semi join (select distinct market_id from hz0 where venue = 'kalshi') h using (market_id)
+        from {src['markets_kalshi']} m semi join (select distinct market_id from hz0 where venue = 'kalshi') h using (market_id)
         union all
         select 'polymarket', m.market_id, m.event_id, m.series_id, m.question, m.outcome_label, m.category, m.is_multi,
                m.is_multi, m.open_ts, m.scheduled_close_ts, least(m.scheduled_close_ts, m.settled_ts), m.settled_ts,
                m.settled_value, m.result_flag, m.result_flag = 'void', coalesce(m.was_disputed, false), m.game_start_ts,
                false, m.fee_type, m.fees_enabled, m.volume_premium, m.volume_premium is not null, m.url
-        from {t('pm_markets_polymarket')} m semi join (select distinct market_id from hz0 where venue = 'polymarket') h using (market_id)
+        from {src['markets_polymarket']} m semi join (select distinct market_id from hz0 where venue = 'polymarket') h using (market_id)
         union all
         select 'manifold', m.market_id, m.event_id, null, m.question, m.outcome_label, m.category, m.is_multi,
                m.is_multi and coalesce(e.should_answers_sum_to_one, false), m.open_ts, m.scheduled_close_ts,
                coalesce(m.settled_ts, m.scheduled_close_ts), m.settled_ts, m.settled_value, m.result_flag,
                m.result_flag = 'void', false, null, coalesce(m.close_is_resolution, false), null, null,
                null, true, m.url
-        from {t('pm_markets_manifold')} m left join {t('pm_events_manifold')} e using (event_id)
+        from {src['markets_manifold']} m left join {src['events_manifold']} e using (event_id)
         semi join (select distinct market_id from hz0 where venue = 'manifold') h using (market_id)""")
     print("markets", con.execute("select venue, count(*) from mk group by 1").fetchall(), flush=True)
 
@@ -157,9 +214,9 @@ def build() -> None:
                coalesce(statement_ts, meeting_date + case when month(meeting_date) in (1, 2, 11, 12) then interval 19 hour
                                                          else interval 18 hour end) stmt_ts,
                statement_ts is null stmt_estimated
-        from {t('pm_fomc')} where not coalesce(is_notation_vote, false) and coalesce(status, '') <> 'no rate decision'""")
+        from {src['fomc']} where not coalesce(is_notation_vote, false) and coalesce(status, '') <> 'no rate decision'""")
     con.execute(f"""create temp table cpi as
-        select reference_month, release_ts from {t('pm_bls_releases')} where series = 'cpi_mom_sa' and release_ts is not null""")
+        select reference_month, release_ts from {src['bls_releases']} where series = 'cpi_mom_sa' and release_ts is not null""")
     month_re = "(" + "|".join(MONTHS) + ")"
     mon3_re = "-(\\d{2})(" + "|".join(MON3) + ")"
     con.execute(f"""create temp table dec as
@@ -214,8 +271,8 @@ def build() -> None:
         where a.anchor_ts < mk.scheduled_close_ts - interval 1 hour""")
     hz_vals = ", ".join(f"('{h}', {d})" for h, d in HORIZONS.items())
     long_vals = ", ".join(f"('{h}', {d})" for h, d in LONG.items())
-    data_end = f"""case r.venue when 'kalshi' then TIMESTAMP '{DATA_END['kalshi']}'
-                when 'polymarket' then TIMESTAMP '{DATA_END['polymarket']}' else TIMESTAMP '{DATA_END['manifold']}' end"""
+    data_end = f"""case r.venue when 'kalshi' then TIMESTAMP '{data_end['kalshi']}'
+                when 'polymarket' then TIMESTAMP '{data_end['polymarket']}' else TIMESTAMP '{data_end['manifold']}' end"""
     # h180..h1 for re-anchored markets; h365 and h730 for every market open that early,
     # from the same anchor and with the same price rules
     con.execute(f"""create temp table plan as
@@ -230,9 +287,9 @@ def build() -> None:
         where r.anchor_ts - to_days(h.d) >= r.open_ts and r.anchor_ts - to_days(h.d) < coalesce(r.close_ts, r.anchor_ts)
           and r.anchor_ts - to_days(h.d) <= {data_end}""")
     print("recompute plan", con.execute("select venue, horizon, count(*) from plan group by all order by all").fetchall(), flush=True)
-    recompute_kalshi(con)
-    recompute_polymarket(con)
-    recompute_manifold(con)
+    recompute_kalshi(con, src)
+    recompute_polymarket(con, src)
+    recompute_manifold(con, src)
     con.execute("""create temp table hzr as
         select * from rk union all by name select * from rp union all by name select * from rm""")
 
@@ -244,7 +301,7 @@ def build() -> None:
         union all by name
         select * replace (case when price is not null then least(greatest(price, 0), 1) end as price),
                case when horizon in ('h365', 'h730') then 'long_horizon' else 'reanchored' end horizon_source from hzr""")
-    con.execute(f"create temp table ans as select * from '{WORK / 'answer_ts.parquet'}'")
+    con.execute(f"create temp table ans as select * from {src['answers']}")
     con.execute("""create temp table j as
         select h.venue, h.market_id, mk.event_id, mk.category, mk.question, mk.outcome_label, h.horizon, h.ts,
                a.anchor_ts, a.anchor_basis, mk.scheduled_close_ts, mk.open_ts,
@@ -289,34 +346,13 @@ def build() -> None:
                settled_value is not null and not is_void outcome_ok,
                horizon <> 'last' and drop_reason is null and settled_value is not null and not is_void is_scored
         from j2""")
-    con.execute("""create temp table br as
-        select category, horizon, avg(settled_value) base_rate, count(*) base_n
-        from j3 where is_scored and not is_thin group by all""")
-    con.execute("""create temp table brv as
-        select venue, category, horizon, avg(settled_value) base_rate_venue
-        from j3 where is_scored and not is_thin group by all""")
-    sql = """select j3.venue, market_id, event_id, j3.category, question, outcome_label, j3.horizon, ts, anchor_ts,
-                    anchor_basis, scheduled_close_ts, open_ts, days_to_anchor, horizon_source, price_raw, price_basis,
-                    spread, premium_to_date, premium_complete, trades_to_date, traders_to_date, currency, is_thin,
-                    thin_reason, answer_ts, answer_basis, drop_reason, is_multi, should_sum, event_n_priced,
-                    event_raw_sum, norm_status, price, settled_value, result_flag, is_void, was_disputed,
-                    outcome_ok, is_scored, close_is_resolution, fee_type, fees_enabled, url,
-                    br.base_rate, br.base_n, brv.base_rate_venue
-             from j3 left join br using (category, horizon) left join brv using (venue, category, horizon)
-             order by venue, market_id, horizon"""
-    write(con, sql, "pm_horizon_scored", ["venue", "market_id", "horizon"])
-    print(con.execute(f"""select venue, horizon, count(*), count(*) filter (where is_scored),
-        count(*) filter (where is_scored and not is_thin),
-        count(*) filter (where drop_reason = 'after_answer'), count(*) filter (where drop_reason = 'after_anchor'),
-        count(*) filter (where drop_reason = 'manifold_close_is_resolution')
-        from '{TABLES / 'pm_horizon_scored.parquet'}' group by all order by all""").fetchall())
 
 
-def recompute_kalshi(con) -> None:
+def recompute_kalshi(con, src: dict[str, str]) -> None:
     con.execute("create or replace temp table pk as select market_id, horizon, ts from plan where venue = 'kalshi'")
     con.execute(f"""create or replace temp table c as
         select market_id, to_timestamp(end_ts)::timestamp end_ts, bid, ask
-        from read_parquet('{KWORK}/horizon/candles/*.parquet') semi join (select distinct market_id from pk) s using (market_id)
+        from {src['kalshi_candles']} semi join (select distinct market_id from pk) s using (market_id)
         where bid is not null and ask is not null
         qualify row_number() over (partition by market_id, end_ts order by bid, ask) = 1""")
     con.execute("""create or replace temp table q as
@@ -325,7 +361,7 @@ def recompute_kalshi(con) -> None:
         where c.end_ts >= date_trunc('hour', pk.ts) - interval 2 hour""")
     con.execute(f"""create or replace temp table hb as
         select market_id, hour_ts + interval 1 hour hour_end, sum(trades) trades, sum(contracts) contracts, sum(premium) premium
-        from read_parquet('{KWORK}/tape/hourly/*.parquet') semi join (select distinct market_id from pk) s using (market_id)
+        from {src['kalshi_tape_hourly']} semi join (select distinct market_id from pk) s using (market_id)
         group by all""")
     con.execute("""create or replace temp table cum as
         select market_id, hour_end, sum(premium) over w cp, sum(trades) over w ct, sum(contracts) over w cc
@@ -348,18 +384,18 @@ def recompute_kalshi(con) -> None:
         from ka join kb using (market_id, horizon) left join q using (market_id, horizon)""")
 
 
-def recompute_polymarket(con) -> None:
+def recompute_polymarket(con, src: dict[str, str]) -> None:
     con.execute("create or replace temp table pp as select market_id, horizon, ts from plan where venue = 'polymarket'")
     con.execute(f"""create or replace temp table ph as
         select market_id, hour_ts, midpoint, vwap, notional, premium
-        from {t('pm_price_hourly_polymarket')} semi join (select distinct market_id from pp) s using (market_id)""")
+        from {src['price_hourly_polymarket']} semi join (select distinct market_id from pp) s using (market_id)""")
     con.execute("""create or replace temp table pmid as select market_id, hour_ts, midpoint from ph where midpoint is not null""")
     con.execute("""create or replace temp table q1 as
         select pp.market_id, pp.horizon, m.midpoint from pp asof join pmid m on m.market_id = pp.market_id and m.hour_ts <= pp.ts
         where m.hour_ts >= pp.ts - interval 2 hour""")
     con.execute(f"""create or replace temp table pd as
         select market_id, (day + interval 1 day)::timestamp obs_ts, midpoint, vwap, notional, premium
-        from {t('pm_price_daily_polymarket')} semi join (select distinct market_id from pp) s using (market_id)""")
+        from {src['price_daily_polymarket']} semi join (select distinct market_id from pp) s using (market_id)""")
     con.execute("""create or replace temp table q2 as
         select pp.market_id, pp.horizon, d.midpoint from pp asof join (select * from pd where midpoint is not null) d
           on d.market_id = pp.market_id and d.obs_ts <= pp.ts
@@ -385,19 +421,19 @@ def recompute_polymarket(con) -> None:
                null::varchar thin_reason, 'dollars' currency
         from pp left join q1 using (market_id, horizon) left join q2 using (market_id, horizon)
         left join q3 using (market_id, horizon) join pr using (market_id, horizon)
-        join {t('pm_markets_polymarket')} m on m.market_id = pp.market_id
+        join {src['markets_polymarket']} m on m.market_id = pp.market_id
         where coalesce(q1.midpoint, q2.midpoint, q3.vwap24) is not null""")
 
 
-def recompute_manifold(con) -> None:
+def recompute_manifold(con, src: dict[str, str]) -> None:
     con.execute("create or replace temp table pm_ as select market_id, horizon, ts from plan where venue = 'manifold'")
     con.execute(f"""create or replace temp table mb as
         select market_id, hour_utc + interval 1 hour end_ts, price_close, premium, trades, 'hourly' g
-        from {t('pm_price_hourly_manifold')} semi join (select distinct market_id from pm_) s using (market_id)
+        from {src['price_hourly_manifold']} semi join (select distinct market_id from pm_) s using (market_id)
         union all
         select d.market_id, d.day_utc + interval 1 day, d.price_close, d.premium, d.trades, 'daily'
-        from {t('pm_price_daily_manifold')} d semi join (select distinct market_id from pm_) s using (market_id)
-        anti join (select distinct market_id from {t('pm_price_hourly_manifold')}) h using (market_id)""")
+        from {src['price_daily_manifold']} d semi join (select distinct market_id from pm_) s using (market_id)
+        anti join (select distinct market_id from {src['price_hourly_manifold']}) h using (market_id)""")
     con.execute("""create or replace temp table mcum as select market_id, end_ts, price_close, g,
         sum(premium) over w cp, sum(trades) over w ct from mb window w as (partition by market_id order by end_ts rows unbounded preceding)""")
     con.execute("""create or replace temp table rm as

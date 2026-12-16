@@ -4,10 +4,10 @@
 import { useMemo } from "preact/hooks";
 import { useQuery, type Row } from "../api";
 import { href, setParams } from "../route";
-import { fmt, venueName, catName, SECTION, SECTION_ORDER, toDate, n, outcomeName } from "../format";
+import { fmt, venueName, venueColor, catName, SECTION, SECTION_ORDER, toDate, n, outcomeName } from "../format";
 import { Load, Load2, PageHead, Section, Seg, VenueSources } from "../ui";
-import { Spark, Ladder } from "../charts";
-import { RecordStrip, RecordWords, StripKey, recOf } from "../record";
+import { Spark, Ladder, Reliability, DotPlot } from "../charts";
+import { RecordStrip, RecordWords, StripKey, recOf, MIN_REC } from "../record";
 
 type P = { params: Record<string, string> };
 const HOME_QUESTIONS = 2; // per section on the home view
@@ -31,7 +31,7 @@ const outText = (label: unknown) => String(label ?? "").replace(/\?$/, "");
 
 function Move({ v }: { v: unknown }) {
   const m = n(v);
-  if (m == null) return <span class="mv" title="No price 7 days ago">new</span>;
+  if (m == null) return <span class="mv" title="No price 7 days ago">new this week</span>;
   const c = Math.round(m * 100);
   const cls = c > 0 ? "up" : c < 0 ? "down" : "flat";
   return <span class={"mv " + cls} title="Change in price over the last 7 days"><i aria-hidden="true">{c > 0 ? "▲" : c < 0 ? "▼" : "•"}</i>{fmt.move(m)}<span class="mv-wk"> this week</span></span>;
@@ -45,11 +45,11 @@ function Line({ lead, others, spark }: { lead: Row; others: Row[]; spark: Map<st
   const mv = n(lead.move_7d) ?? 0;
   const label = lead.outcome_label ? outText(name || lead.outcome_label) : "";
   return (
-    <div class="line">
+    <div class={"line" + (rec.rec_yes_rate == null ? " quiet" : "")}>
       <div class="l-out">
         {label ? <span class={"out" + (label.length > 34 ? " long" : "")}>{label}</span> : <span class="out yes">Yes</span>}
-        <span class="venue">{venueName(lead.venue)}{lead.is_thin ? <span class="tag" title="Under $1,000 paid for contracts so far">thin</span> : null}</span>
-        {others.length ? <span class="also">{others.map((o, i) => <span>{i ? " · " : "Also "}{venueName(o.venue)} <b class="num">{fmt.cents(o.price_now)}</b></span>)}</span> : null}
+        <span class="venue">{venueName(lead.venue)}{lead.is_thin ? <span class="tag" title="Under $1,000 paid for contracts so far, too little money to score">under $1,000 traded</span> : null}
+          {others.length ? <span class="also">{others.map((o) => <span>, and <b class="num">{fmt.cents(o.price_now)}</b> on {venueName(o.venue)}</span>)}</span> : null}</span>
       </div>
       <div class="l-quote">
         <span class="quote" aria-label={`Priced ${fmt.cents(lead.price_now)}`}>{fmt.centsNum(lead.price_now)}<small>¢</small></span>
@@ -132,11 +132,12 @@ export function BoardPage({ params }: P) {
   const big = movers.rows[0];
   const bigText = big ? moverText(big) : null;
   const kN = movers.rows.filter((r) => r.venue === "kalshi").length, pN = movers.rows.filter((r) => r.venue === "polymarket").length;
+  // the mover the explanation reads aloud: of the ten shown, the one now nearest an even price, never the week's largest
+  const mvMark = (() => { const r = movers.rows.slice(1, MOVERS_SHOWN).filter((x) => n(x.price_now) != null && n(x.price_7d_ago) != null).sort((a, b) => Math.abs(n(a.price_now)! - 0.5) - Math.abs(n(b.price_now)! - 0.5))[0]; if (!r) return null; const t = moverText(r); return { r, text: t.tail ? `${t.tail}, in “${t.head}”` : `“${t.head}”` }; })();
 
   return (
     <>
-      <PageHead title="What the markets say now, and how often prices like these came true"
-        lede={<>Each price is what traders paid, in cents, for a contract that pays $1 if the answer is Yes. Beside it is how often past markets of the same kind, priced the same about as far from their answer, came true, and whether that price has run high or low. "Now" is Polymarket's latest quote and, on Kalshi, the average of its last 24 hours of trades.</>} />
+      {home ? <Hero /> : <PageHead title={`${SECTION[sec] ?? "A section"}: every open question`} lede="Every tracked question in this section, each outcome's price on Kalshi and Polymarket beside how often past prices like it came true. Pick which venue to show large, and the order." />}
       <nav class="chips" aria-label="Board sections">
         <a href={href(["board"])} aria-current={home ? "page" : undefined}>Top of each</a>
         {SECTION_ORDER.filter((s) => counts[s]).map((s) => <a href={href(["board"], { s })} aria-current={sec === s ? "page" : undefined}>{SECTION[s]} <span class="num">{counts[s]}</span></a>)}
@@ -149,7 +150,7 @@ export function BoardPage({ params }: P) {
             options={[["news", "Most traded"], ["move", "Biggest move"], ["close", "Soonest answer"]]} />
         </div>
       ) : null}
-      <StripKey board />
+      {!home ? <StripKey /> : null}
       <Load2 a={board} b={spark} h={600} soon="The board fills in once the score step has built it." empty="No open questions match these filters.">
         {(rows) => {
           const qs = new Map<string, Row[]>();
@@ -181,11 +182,13 @@ export function BoardPage({ params }: P) {
           );
         }}
       </Load2>
-      <p class="note board-note">Kalshi and Polymarket only. Manifold, a play-money site, has no live prices here, so it counts in the track records but is not on the board. A record needs at least 20 past markets of the same kind and price at one of the distances we keep (a day, a week, 30, 90 and 180 days, a year, two years); where there are fewer, the line says so. The front page leaves out thin and new markets; each section's page has them all.</p>
+      <p class="note board-note">Manifold is a play-money site with no live prices here, so it counts in the track records but is not on the board. {home ? "The front page leaves out markets with under $1,000 traded and those new this week. Each section's own page has them all." : null}</p>
 
+      <VenueGaps />
       <Section id="movers" title="The biggest price moves of the last 7 days"
-        finding={big && bigText ? <>The week's largest move: {bigText.tail ? <>{bigText.tail}, in “{bigText.head}”</> : <>“{bigText.head}”</>}, went from {fmt.cents(big.price_7d_ago)} to {fmt.cents(big.price_now)} on {venueName(big.venue)}.</> : null}
-        how={<>Busy markets only, one line per question ({kN} on Kalshi, {pN} on Polymarket): on Kalshi, at least $100,000 paid for contracts in the 7 days; on Polymarket, at least 250,000 contracts traded in the week by Polymarket's own count, which pay out up to $250,000. Each line runs from the price 7 days ago (hollow dot) to now.</>}>
+        finding={big && bigText ? <>The week's largest move was {bigText.tail ? <>{bigText.tail}, in “{bigText.head}”</> : <>“{bigText.head}”</>}. It went from {fmt.cents(big.price_7d_ago)} to {fmt.cents(big.price_now)} on {venueName(big.venue)}.</> : null}
+        read={mvMark ? <>Each line runs from the hollow dot, the price 7 days ago, to the price now. <b>{mvMark.text}</b> went from {fmt.cents(mvMark.r.price_7d_ago)} to {fmt.cents(mvMark.r.price_now)}.</> : null}
+        method={<>Busy markets only, one line per question, {kN} on Kalshi and {pN} on Polymarket. On Kalshi that means at least $100,000 paid in the week. On Polymarket it means at least 250,000 contracts traded in the week, by Polymarket's own count.</>}>
         <ul class="legend ladder-key"><li><i class="sw hollow-dot" />7 days ago</li><li><i class="sw dot" style={{ background: "var(--yes)" }} />now, after a rise</li><li><i class="sw dot" style={{ background: "var(--no)" }} />now, after a fall</li></ul>
         <Load q={movers} h={640} soon="The week's moves fill in once the score step has built them.">
           {(all) => { const rows = params.m === "all" ? all : all.slice(0, MOVERS_SHOWN); return <>
@@ -206,5 +209,72 @@ export function BoardPage({ params }: P) {
       </Section>
       <VenueSources venues={["kalshi", "polymarket"]} />
     </>
+  );
+}
+
+const bandOf = (lo: number) => { const c = Math.round(lo * 100); return c >= 90 ? "90¢ or more" : `${c} to ${c + 10}¢`; };
+const near = (a: unknown, b: number) => Math.abs((n(a) ?? -1) - b) < 1e-6;
+
+/** The front page's first screen: what the board is and how to read a line, and beside it how far prices like these
+ * have been worth trusting, from the same lookup the trust page uses (all kinds of question, 7 days out). */
+function Hero() {
+  const board = useQuery("board");
+  const grid = useQuery("track_grid", { CAT: "all" });
+  const nq = new Set(board.rows.map((r) => r.question_id)).size;
+  const h7 = grid.rows.filter((r) => r.horizon === "h7" && n(r.bin_lo)! >= 0);
+  const fav = h7.find((r) => near(r.bin_lo, 0.7) && n(r.n)! >= MIN_REC);
+  const mark = h7.find((r) => near(r.bin_lo, 0.2) && n(r.n)! >= MIN_REC);
+  return (
+    <div class="hero">
+      <div class="hero-main">
+        <p class="kicker">{nq ? `${nq} open questions in the news` : "Open questions in the news"}</p>
+        <h1>What the markets say now, and how far to trust them</h1>
+        <p class="lede">Prices from Kalshi and Polymarket on the questions in the news. Each one sits beside how often past markets priced like it came true.</p>
+        <div class="howto">
+          <p class="howto-h">How to read a line</p>
+          <StripKey />
+          <p>A price is what traders pay, in cents, for a contract that pays $1 if the answer is Yes. The dot is how often past markets came true when they were the same kind of question, at that price, as far from their answer. Where the price sits inside the dot's range, prices like it have been about right.</p>
+        </div>
+      </div>
+      <aside class="hero-trust" aria-labelledby="hero-trust-h">
+        <h2 id="hero-trust-h">How far to trust a price</h2>
+        <p class="finding">{fav ? <>Of {fmt.int(fav.n)} past markets priced 70 to 80¢ a week before their answer, {fmt.outOf(fav.yes_rate)} came true.</> : null}</p>
+        <Load q={grid} h={260} soon="The track records fill in once the score step has built them.">
+          {() => <Reliability name="hero-cal" label="How often prices came true, a week before the answer, all kinds of question" compact maxW={340} h={250}
+            curves={[{ key: "h7", label: "All markets, 7 days out", color: "var(--rec)", points: h7.map((r) => ({ x: n(r.mean_price)!, y: n(r.yes_rate)!, lo: n(r.lo), hi: n(r.hi), n: n(r.n)!, bin: n(r.bin_lo)! })) }]} />}
+        </Load>
+        {mark ? <p class="read">Each dot is a 10-cent band of prices, and a dot on the diagonal means prices there were right. Markets priced <b>{bandOf(n(mark.bin_lo)!)}</b> came true {fmt.timesIn(mark.yes_rate)}.</p> : null}
+        <p class="hero-more"><a href={href(["trust"])}>Look up any price, and where prices ran high or low →</a></p>
+      </aside>
+    </div>
+  );
+}
+
+const GAPS_SHOWN = 10;
+
+/** Where the two venues price the same outcome differently today: a dot for each venue's price, the widest gaps first. */
+function VenueGaps() {
+  const gaps = useQuery("venue_gaps");
+  const qs = useQuery("questions");
+  const short = (id: string) => String(qs.rows.find((q) => q.question_id === id)?.short_title ?? "");
+  const name = (r: Row) => outcomeName([{ venue: "polymarket", outcome_label: r.label_polymarket, outcome_key: r.outcome_key }, { venue: "kalshi", outcome_label: r.label_kalshi }]) || "Yes";
+  const rows = gaps.rows;
+  const top = rows[0];
+  const within = rows.filter((r) => n(r.gap)! < 0.02).length;
+  const shown = rows.slice(0, GAPS_SHOWN);
+  const mark = shown.length > 2 ? shown[Math.floor(shown.length / 2)] : null;
+  const label = (r: Row) => `${short(r.question_id) || r.title} · ${name(r)}`;
+  return (
+    <Section id="venue-gaps" layout="side" title="Where Kalshi and Polymarket disagree now"
+      finding={top ? <>{within} of the {rows.length} outcomes both venues list sit within 2 cents of each other. The widest gap is {name(top)} in “{top.title}”, at {fmt.cents(top.price_kalshi)} on Kalshi and {fmt.cents(top.price_polymarket)} on Polymarket.</> : null}
+      read={mark ? <>Each row is one outcome both venues list, with a dot for each venue's price. <b>{label(mark)}</b> is {fmt.cents(mark.price_kalshi)} on Kalshi and {fmt.cents(mark.price_polymarket)} on Polymarket.</> : null}
+      method="Kalshi's price now is its average over the last day of trades, and Polymarket's is its latest quote, so part of a gap is timing. Outcomes with under $1,000 traded are left out.">
+      <Load q={gaps} h={320} soon="Fills in once the board is built." empty="No outcome is listed on both venues today.">
+        {() => <DotPlot name="venue-gaps" label="Kalshi's and Polymarket's price on the same outcome, the widest gaps first" xFmt={(v) => `${Math.round(v * 100)}¢`} xTitle="Price now"
+          series={[{ key: "kalshi", label: "Kalshi", color: venueColor("kalshi") }, { key: "polymarket", label: "Polymarket", color: venueColor("polymarket") }]}
+          rows={shown.map((r) => ({ key: `${r.question_id}|${r.outcome_key}`, label: label(r), vals: { kalshi: { v: n(r.price_kalshi) }, polymarket: { v: n(r.price_polymarket) } },
+            say: <>On {name(r)}, in “{r.title}”, Kalshi's price is {fmt.cents(r.price_kalshi)} and Polymarket's is {fmt.cents(r.price_polymarket)}, {Math.round(n(r.gap)! * 100) === 0 ? "less than a cent" : `${Math.round(n(r.gap)! * 100)} cents`} apart.</> }))} />}
+      </Load>
+    </Section>
   );
 }

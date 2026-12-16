@@ -77,6 +77,13 @@ def mrow(m: dict, src: str, now: str) -> dict:
     return r
 
 
+def erow(e: dict, now: str) -> dict:
+    r = {f: as_str(e.get(f)) for f in EVENT_FIELDS}
+    r["n_nested"] = str(len(e.get("markets") or []))
+    r["fetched_at"] = now
+    return r
+
+
 def chain(name: str, path: str, params: dict, key: str) -> None:
     out = CAT / name
     out.mkdir(parents=True, exist_ok=True)
@@ -99,10 +106,7 @@ def chain(name: str, path: str, params: dict, key: str) -> None:
             mrows, erows = [], []
             for e in items:
                 nested = e.get("markets") or []
-                er = {f: as_str(e.get(f)) for f in EVENT_FIELDS}
-                er["n_nested"] = str(len(nested))
-                er["fetched_at"] = now
-                erows.append(er)
+                erows.append(erow(e, now))
                 mrows.extend(mrow(m, "live", now) for m in nested)
             pq.write_table(pa.Table.from_pylist(erows, schema=ESCHEMA), CAT / "events_meta" / f"p{state['page']:06d}.parquet")
         else:

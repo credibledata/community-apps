@@ -2,6 +2,9 @@
 
 Inputs: the catalogue chains (fetch_catalog.py), the series catalogue, the exchange-data series
 file, and the reduced trade tape (tape.py) for traded volume and premium.
+
+category_rows and market_rows hold the rules; the daily refresh (pipeline/daily/settled_kalshi.py) calls them on the
+same shapes fetched from Kalshi's API.
 """
 from __future__ import annotations
 
@@ -56,6 +59,17 @@ def harmonise(series: str, vcat: str | None, tags: list[str]) -> tuple[str, str]
 def build_category_map(con) -> None:
     cat = json.loads((RAW / "catalog" / "series.json").read_text())["series"]
     ex = json.loads((RAW / "exchange" / "series.json").read_text())
+    ev = con.execute("select series_ticker, any_value(category order by event_ticker) from ev group by 1").fetchall()
+    out = category_rows(cat, ex, ev)
+    d = TABLES / "pm_category_map"
+    d.mkdir(exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(out), d / "kalshi.parquet", compression="zstd")
+    print("category map", len(out))
+
+
+def category_rows(cat: list[dict], ex: dict, ev: list[tuple]) -> list[dict]:
+    """pm_category_map's Kalshi rows from the series catalogue, the exchange-data series file and (series, category)
+    pairs seen on events."""
     rows = {}
     for s in cat:
         rows[s["ticker"]] = (s.get("category"), s.get("tags") or [], s.get("title"), s.get("frequency"), "series_catalog")
@@ -63,7 +77,6 @@ def build_category_map(con) -> None:
         if k not in rows:
             rows[k] = (v.get("category"), [], v.get("title"), None, "exchange_series")
     # series seen only on events (old or delisted series): the event's own (deprecated) category
-    ev = con.execute("select series_ticker, any_value(category order by event_ticker) from ev group by 1").fetchall()
     for k, c in ev:
         if k and k not in rows:
             rows[k] = (c, [], None, None, "event_category")
@@ -77,36 +90,21 @@ def build_category_map(con) -> None:
         out.append({"venue": "kalshi", "series_id": k, "series_title": title, "venue_category": vcat,
                     "venue_tags": "|".join(tags), "frequency": freq, "category": c, "rule": rule,
                     "category_source": src})
-    d = TABLES / "pm_category_map"
-    d.mkdir(exist_ok=True)
-    pq.write_table(pa.Table.from_pylist(out), d / "kalshi.parquet", compression="zstd")
-    print("category map", len(out))
+    return out
 
 
-def main() -> None:
-    con = duck("4GB", 3)
-    con.execute(f"""create temp table ev as
-        select * from read_parquet('{CAT}/events_meta/p*.parquet')
-        qualify row_number() over (partition by event_ticker order by last_updated_ts desc nulls last, fetched_at desc) = 1""")
-    build_category_map(con)
-    sources = [f"'{CAT}/events/p*.parquet'", f"'{CAT}/historical/p*.parquet'"]
-    if list((CAT / "tickers").glob("*.parquet")):
-        sources.append(f"'{CAT}/tickers/*.parquet'")
-    con.execute(f"""create temp table mk as
-        select * from read_parquet([{','.join(sources)}], union_by_name=true)
-        qualify row_number() over (partition by ticker
-            order by updated_time desc nulls last, (source='live') desc, fetched_at desc) = 1""")
-    # Traded totals from the tape (non-combo markets).
-    con.execute(f"""create temp table vol as
-        select market_id, sum(trades)::bigint trades, sum(contracts) contracts, sum(premium) premium,
-               min(first_ts) first_trade_ts, max(last_ts) last_trade_ts, count(*) trade_days
-        from read_parquet('{TAPE}/daily/*.parquet') group by 1""")
-    con.execute(f"""create temp table oil as
-        select market_id, arg_max(open_interest, day) oi_last, max(day) oi_last_day
-        from read_parquet('{TAPE}/oi/*.parquet') group by 1""")
-    con.execute(f"create temp view cmap as select * from read_parquet('{TABLES}/pm_category_map/kalshi.parquet')")
-    con.execute("""create temp table em as
-        select event_ticker, count(*) n_markets from mk group by 1""")
+MARKET_COLS = """venue, market_id, event_id, series_id, question, outcome_label, venue_category,
+          venue_tags, category, is_combo, is_multi, open_ts, scheduled_close_ts, settled_ts, status, settled_value,
+          result_flag, volume_notional, volume_premium, open_interest_last, url,
+          scheduled_close_basis, close_ts, expected_expiration_ts, occurrence_ts, n_trades, api_volume_contracts,
+          last_price, yes_bid, yes_ask, first_trade_ts, last_trade_ts, trade_days, can_close_early, market_type,
+          strike_type, floor_strike, cap_strike, created_ts, catalog_source"""
+
+
+def market_rows(con) -> None:
+    """Temp tables m (with rules_primary) and m2 (pm_markets_kalshi's rows) from temp tables mk (catalogue market
+    rows, text fields as fetched), ev (catalogue event rows), cmap (pm_category_map's Kalshi rows), em (event_ticker,
+    n_markets), vol (traded totals per market) and oil (last open interest per market)."""
 
     def ts(col: str) -> str:
         return f"try_cast({col} as timestamptz)::timestamp"
@@ -159,16 +157,37 @@ def main() -> None:
                when result_raw in ('void', 'voided') then 'void'
                when result_raw is not null then result_raw end result_flag
         from m""")
+
+
+def main() -> None:
+    con = duck("4GB", 3)
+    con.execute(f"""create temp table ev as
+        select * from read_parquet('{CAT}/events_meta/p*.parquet')
+        qualify row_number() over (partition by event_ticker order by last_updated_ts desc nulls last, fetched_at desc) = 1""")
+    build_category_map(con)
+    sources = [f"'{CAT}/events/p*.parquet'", f"'{CAT}/historical/p*.parquet'"]
+    if list((CAT / "tickers").glob("*.parquet")):
+        sources.append(f"'{CAT}/tickers/*.parquet'")
+    con.execute(f"""create temp table mk as
+        select * from read_parquet([{','.join(sources)}], union_by_name=true)
+        qualify row_number() over (partition by ticker
+            order by updated_time desc nulls last, (source='live') desc, fetched_at desc) = 1""")
+    # Traded totals from the tape (non-combo markets).
+    con.execute(f"""create temp table vol as
+        select market_id, sum(trades)::bigint trades, sum(contracts) contracts, sum(premium) premium,
+               min(first_ts) first_trade_ts, max(last_ts) last_trade_ts, count(*) trade_days
+        from read_parquet('{TAPE}/daily/*.parquet') group by 1""")
+    con.execute(f"""create temp table oil as
+        select market_id, arg_max(open_interest, day) oi_last, max(day) oi_last_day
+        from read_parquet('{TAPE}/oi/*.parquet') group by 1""")
+    con.execute(f"create temp view cmap as select * from read_parquet('{TABLES}/pm_category_map/kalshi.parquet')")
+    con.execute("""create temp table em as
+        select event_ticker, count(*) n_markets from mk group by 1""")
+    market_rows(con)
     n, nk = con.execute("select count(*), count(distinct market_id) from m2").fetchone()
     assert n == nk, f"market_id not unique: {n} vs {nk}"
     out = TABLES / "pm_markets_kalshi.parquet"
-    con.execute(f"""copy (select venue, market_id, event_id, series_id, question, outcome_label, venue_category,
-          venue_tags, category, is_combo, is_multi, open_ts, scheduled_close_ts, settled_ts, status, settled_value,
-          result_flag, volume_notional, volume_premium, open_interest_last, url,
-          scheduled_close_basis, close_ts, expected_expiration_ts, occurrence_ts, n_trades, api_volume_contracts,
-          last_price, yes_bid, yes_ask, first_trade_ts, last_trade_ts, trade_days, can_close_early, market_type,
-          strike_type, floor_strike, cap_strike, created_ts, catalog_source
-        from m2 order by market_id) to '{out}' (format parquet, compression zstd)""")
+    con.execute(f"""copy (select {MARKET_COLS} from m2 order by market_id) to '{out}' (format parquet, compression zstd)""")
     con.execute(f"""copy (select market_id, rules_primary from m where rules_primary is not null and volume_premium >= 1000
         order by market_id) to '{TABLES}/pm_market_rules_kalshi.parquet' (format parquet, compression zstd)""")
     # Events: every event the /events chain returned, with counts from the markets we hold.

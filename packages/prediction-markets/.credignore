@@ -1,9 +1,8 @@
-# Tooling, the pipeline, the app source, design notes and local data stay out of what `cred publish` uploads.
-# Publisher serves the model (index.malloy, model/ and tables.malloy) and the built app in public/. A merge into main
+# The app source, design notes and local data stay out of what `cred publish` uploads. Publisher serves the model
+# (index.malloy, model/ and tables.malloy) and the built app in public/; the daily and weekly jobs on the agent
+# computer read pipeline/ and tooling/tables.txt from the published package, so those stay in. A merge into main
 # publishes every committed file, and does not read this file.
 /data-local/
-/pipeline/
-/tooling/
 /app/
 /design/
 /package.json

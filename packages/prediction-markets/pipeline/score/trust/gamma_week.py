@@ -21,11 +21,8 @@ FLOOR = 250_000
 API = "https://gamma-api.polymarket.com/markets"
 
 
-def main() -> None:
-    if OUT.exists():
-        print("cached", OUT)
-        return
-    OUT.parent.mkdir(parents=True, exist_ok=True)
+def fetch() -> list[dict]:
+    """Gamma's open markets by volume1wk, down to the first page under the floor."""
     rows, offset = [], 0
     while True:
         for attempt in range(5):
@@ -45,6 +42,15 @@ def main() -> None:
             break
         offset += len(page)  # Gamma returns at most 100 a page whatever the limit
         time.sleep(1)
+    return rows
+
+
+def main() -> None:
+    if OUT.exists():
+        print("cached", OUT)
+        return
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    rows = fetch()
     OUT.write_text(json.dumps(rows))
     print(len(rows), "markets,", sum(r["volume1wk"] >= FLOOR for r in rows), "over", FLOOR)
 

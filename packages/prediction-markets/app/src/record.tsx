@@ -2,7 +2,7 @@
 // market is priced now, and a neutral dot with its 95% range where markets priced like it have come true. The
 // sentence beside it says the same in words, with n, so the strip is never the only way to read it.
 import type { Row } from "./api";
-import { fmt, catName, HORIZON_SHORT, HORIZON_DAYS, n } from "./format";
+import { fmt, catName, HORIZON_DAYS, n } from "./format";
 
 export type Rec = { price: number | null; rec_horizon?: string | null; rec_bin_lo?: number | null; rec_n?: number | null; rec_yes_rate?: number | null;
   rec_lo?: number | null; rec_hi?: number | null; rec_base_rate?: number | null; days?: number | null; category?: string; verdict?: string | null };
@@ -25,7 +25,8 @@ export function verdictOf(rec: Rec): string | null {
   return "priced about right";
 }
 
-/** When the record's distance is not this market's own, say so: "the nearest distance we keep to this one's 49 days". */
+/** When the record's distance is not this market's own, say so in plain words: "This one is 3 days from its answer,
+ * so it is read against markets 7 days out, the closest distance the records use." Null when they match. */
 export function distanceNote(rec: Rec): string | null {
   const hz = rec.rec_horizon ?? nearestHorizon(rec.days);
   if (!hz || rec.days == null || rec.days < 0) return null;
@@ -33,8 +34,13 @@ export function distanceNote(rec: Rec): string | null {
   if (!d) return null;
   const r = Math.max(rec.days, 0.5) / d;
   if (r > 0.75 && r < 1.34) return null;
-  return `the nearest distance we keep to this one's ${fmt.span(rec.days)}`;
+  return `This one is ${fmt.span(rec.days)} from its answer, so it is read against markets ${HORIZON_OUT[hz]}, the closest distance the records use.`;
 }
+
+/** how far out a record's markets were priced, as a reader says it */
+export const HORIZON_OUT: Record<string, string> = { h730: "two years out", h365: "a year out", h180: "180 days out", h90: "90 days out", h30: "30 days out", h7: "7 days out", h1: "a day out", open_plus_7: "a week after opening" };
+/** the same, as time still to go: "with 7 days to go" */
+export const HORIZON_TOGO: Record<string, string> = { h730: "two years to go", h365: "a year to go", h180: "180 days to go", h90: "90 days to go", h30: "30 days to go", h7: "7 days to go", h1: "a day to go", open_plus_7: "a week after opening" };
 
 const FAR = Math.max(...Object.values(HORIZON_DAYS));
 export const FEW = 30;
@@ -53,26 +59,25 @@ export function nearestHorizon(days: number | null | undefined): string | null {
   for (const [h, d] of Object.entries(HORIZON_DAYS)) { const r = Math.abs(Math.log(Math.max(days, 0.5) / d)); if (r < bd) { best = h; bd = r; } }
   return best;
 }
-const kindOf = (cat?: string) => (cat === "all" || !cat ? "markets" : `${catName(cat).toLowerCase().replace(/^us /, "US ")} markets`);
-const outWords = (days: number | null | undefined) => { const h = nearestHorizon(days); return h ? `about ${HORIZON_SHORT[h]} out` : "at this distance"; };
+const KIND: Record<string, string> = { markets_finance: "finance markets", other: "other markets", combos: "combo markets" };
+export const kindOf = (cat?: string) => (cat === "all" || !cat ? "markets" : KIND[cat] ?? `${catName(cat).toLowerCase().replace(/^us /, "US ")} markets`);
+const outWords = (days: number | null | undefined) => { const h = nearestHorizon(days); return h ? `with about ${HORIZON_TOGO[h]}` : "at this distance"; };
 
 /** why a price has no record, in plain words: the reason the table left it null, not a guess */
 export function noRecordWhy(rec: Rec): string {
   if (rec.price == null) return "No price now, so there is no record to set beside it.";
-  if (rec.days != null && rec.days < 0) return "No record: the answer was due already and the market has not settled.";
-  if (rec.days != null && rec.days > FAR * 1.5) return `No record this far out: the answer is due in ${fmt.span(rec.days)}, and records reach two years.`;
-  return `No record: fewer than 20 past ${kindOf(rec.category)} were priced like this ${outWords(rec.days)}, too few to say.`;
+  if (rec.days != null && rec.days < 0) return "No record yet. The answer was due already and the market has not settled.";
+  if (rec.days != null && rec.days > FAR * 1.5) return `No record this far out. The answer is due in ${fmt.span(rec.days)}, and records reach two years.`;
+  return `No record. Fewer than 20 past ${kindOf(rec.category)} were priced like this ${outWords(rec.days)}, too few to say.`;
 }
 
-/** the same reason, split for the board: a short head and one line under it */
+/** the same reason for the board, as one quiet line; the full reason goes in its hover title */
 export function noRecordShort(rec: Rec): [string, string] {
-  if (rec.price == null) return ["No price now", "Nothing to set a record beside."];
-  if (rec.days != null && rec.days < 0) return ["No record", "The answer was due already, not settled yet."];
-  if (rec.days != null && rec.days > FAR * 1.5) return ["No record this far out", `Due in ${fmt.span(rec.days)}; records reach two years.`];
+  if (rec.price == null) return ["No price now", noRecordWhy(rec)];
+  if (rec.days != null && rec.days < 0) return ["No record, past its close", noRecordWhy(rec)];
+  if (rec.days != null && rec.days > FAR * 1.5) return ["Too far out for a record", noRecordWhy(rec)];
   const h = nearestHorizon(rec.days);
-  const at = h ? `at ${HORIZON_SHORT[h]}` : "at this distance";
-  const dn = distanceNote(rec);
-  return ["Too little history", `Fewer than 20 past ${kindOf(rec.category)} were priced like this ${at}${dn ? `, ${dn}` : ""}.`];
+  return ["Too little history to judge", `Fewer than 20 past ${kindOf(rec.category)} were priced like this ${h ? `with ${HORIZON_TOGO[h]}` : "at this distance"}, too few to say.`];
 }
 
 /** the strip alone; width follows the box (positions in percent, so dots stay round at any width) */
@@ -82,7 +87,7 @@ export function RecordStrip({ rec, h = 30, ends = true }: { rec: Rec; h?: number
   const has = rec.rec_yes_rate != null;
   const mid = ends ? (h - 10) / 2 : h / 2;
   const aria = has
-    ? `Priced ${fmt.cents(rec.price)}; markets priced like it came true ${fmt.pct(rec.rec_yes_rate)} of the time, ${fmt.int(rec.rec_n)} markets`
+    ? `Priced ${fmt.cents(rec.price)}. Of ${fmt.int(rec.rec_n)} markets priced like it, ${fmt.outOf(rec.rec_yes_rate)} came true`
     : `Priced ${fmt.cents(rec.price)}. ${noRecordWhy(rec)}`;
   return (
     <svg class="rstrip" height={h} role="img" aria-label={aria}>
@@ -96,27 +101,30 @@ export function RecordStrip({ rec, h = 30, ends = true }: { rec: Rec; h?: number
   );
 }
 
-/** The sentence. Short (the board): "15% came true / of 88 world markets priced 30 to 40¢, 180 days out".
- * Long (the question and the lookup): one full sentence with n, the range and, when few, a warning. */
+/** The sentence. Short (the board): "15 in 100 came true / of 88 past world markets priced 30 to 40¢ with 180 days to go".
+ * Long (the question and the lookup): short sentences with n, the likely range, the verdict and, when few, a warning. */
 
 export function RecordWords({ rec, short }: { rec: Rec; short?: boolean }) {
-  if (rec.rec_yes_rate == null && short) { const [a, b] = noRecordShort(rec); return <span class="rwords none"><span class="rw-main">{a}</span><span class="rw-sub">{b}</span></span>; }
+  if (rec.rec_yes_rate == null && short) { const [a, b] = noRecordShort(rec); return <span class="rwords none" title={b}><span class="rw-main">{a}</span></span>; }
   if (rec.rec_yes_rate == null) return <span class="rwords none">{noRecordWhy(rec)}</span>;
   const kind = kindOf(rec.category);
-  const hz = HORIZON_SHORT[rec.rec_horizon!] ?? rec.rec_horizon;
+  const togo = HORIZON_TOGO[rec.rec_horizon!] ?? rec.rec_horizon;
   const few = (rec.rec_n ?? 0) < FEW;
+  const dn = distanceNote(rec);
   if (short) {
     return (
-      <span class="rwords">
-        <span class="rw-main"><b class="num">{fmt.pct(rec.rec_yes_rate)}</b> came true{verdictOf(rec) ? <span class={"verdict v-" + verdictKey(verdictOf(rec)!)}>{verdictOf(rec)}</span> : null}</span>
-        <span class="rw-sub">of {fmt.int(rec.rec_n)} {kind} priced {binWords(rec.rec_bin_lo)}, {hz} out{distanceNote(rec) ? <>, {distanceNote(rec)}</> : null}{few ? ". Few markets: read loosely" : ""}</span>
+      <span class="rwords" title={dn ?? undefined}>
+        <span class="rw-main"><span class="rw-n"><b class="num">{fmt.outOf(rec.rec_yes_rate)}</b> came true</span>{verdictOf(rec) ? <>{" "}<span class={"verdict v-" + verdictKey(verdictOf(rec)!)}>{verdictOf(rec)}</span></> : null}</span>
+        <span class="rw-sub">of {fmt.int(rec.rec_n)} past {kind} priced {binWords(rec.rec_bin_lo)} with {togo}{few ? ", few enough to read loosely" : ""}</span>
       </span>
     );
   }
+  const v = verdictOf(rec);
   return (
     <span class="rwords">
-      Of {fmt.int(rec.rec_n)} {kind} priced {binWords(rec.rec_bin_lo)} {hz} before the answer was due{distanceNote(rec) ? <> ({distanceNote(rec)})</> : null}, <b>{fmt.pct(rec.rec_yes_rate)}</b> came true
-      {rec.rec_lo != null ? <> (95% range {fmt.pct(rec.rec_lo)} to {fmt.pct(rec.rec_hi)})</> : null}{verdictOf(rec) ? <>: {verdictOf(rec)}</> : null}.
+      Of {fmt.int(rec.rec_n)} past {kind} priced {binWords(rec.rec_bin_lo)} with {togo}, <b>{fmt.outOf(rec.rec_yes_rate)}</b> came true.
+      {dn ? <> {dn}</> : null}
+      {rec.rec_lo != null ? <> The true rate is likely between {Math.round(rec.rec_lo * 100)} and {fmt.outOf(rec.rec_hi)}{v ? <>, so {v === "priced about right" ? "this price looks about right" : <>markets like it {v}</>}</> : null}.</> : null}
       {few ? " That rests on few markets, so read it loosely." : ""}
     </span>
   );
@@ -124,15 +132,12 @@ export function RecordWords({ rec, short }: { rec: Rec; short?: boolean }) {
 
 const verdictKey = (v: string) => (/more often/.test(v) ? "more" : /less often/.test(v) ? "less" : "right");
 
-/** the strip's key; on the board it also says what the "thin" and "new" tags mean */
-export function StripKey({ board, record = true }: { board?: boolean; record?: boolean }) {
+/** the strip's key: the price tick and the record dot with its range */
+export function StripKey({ record = true }: { record?: boolean }) {
   return (
     <ul class="legend strip-key">
       <li><i class="sw tick" />Price now, on a 0 to 100¢ track</li>
-      {record ? <li><i class="sw rec" />How often markets priced like it came true, with a 95% range</li> : null}
-      {board ? <li><span class="tag">thin</span>under $1,000 paid so far</li> : null}
-      {board ? <li><b class="also-key">Also</b>the same contract on the other venue</li> : null}
-      {board ? <li><span class="mv">new</span>not open a week ago, so no weekly move</li> : null}
+      {record ? <li><i class="sw rec" />How often markets priced like it came true, and the range that rate likely sits in</li> : null}
     </ul>
   );
 }

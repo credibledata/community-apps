@@ -22,13 +22,24 @@ API = "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipe
 lim = RateLimiter(100, min_gap=0.2)
 
 
+def window(first_open):
+    """The first day kept: the question's first market open, no earlier than the API's start (YYYYMMDD)."""
+    return max(first_open.date() if first_open else date(2015, 7, 1), date(2015, 7, 1)).strftime("%Y%m%d")
+
+
+def rows(slug, article, start, items):
+    """pm_pageviews_daily rows from one article's response, from `start` (YYYYMMDD) on."""
+    return [dict(slug=slug, article=article, day_utc=datetime.strptime(it["timestamp"][:8], "%Y%m%d").date(),
+                 views=it["views"]) for it in items if it["timestamp"][:8] >= start]
+
+
 def main():
     con = db()
     qs = con.execute(f"select slug, first_open_ts, wikipedia_articles from '{TABLES}/pm_tracked_questions.parquet'").fetchall()
     end = (datetime.now(timezone.utc).date() - timedelta(days=1)).strftime("%Y%m%d")
-    rows, missing = [], []
+    out, missing = [], []
     for slug, first, arts in qs:
-        start = max(first.date() if first else date(2015, 7, 1), date(2015, 7, 1)).strftime("%Y%m%d")
+        start = window(first)
         for a in arts:
             p = D / f"{a.replace('/', '_')}.json"
             if not p.exists():
@@ -37,13 +48,10 @@ def main():
             items = json.loads(p.read_text()).get("items", [])
             if not items:
                 missing.append({"slug": slug, "article": a})
-            for it in items:
-                d = it["timestamp"][:8]
-                if d >= start:
-                    rows.append(dict(slug=slug, article=a, day_utc=datetime.strptime(d, "%Y%m%d").date(), views=it["views"]))
+            out += rows(slug, a, start, items)
     (WORK / "pageviews_missing.json").write_text(json.dumps(missing, indent=1))
     print("missing articles:", missing)
-    con.register("v", pa.Table.from_pylist(rows))
+    con.register("v", pa.Table.from_pylist(out))
     write_table(con, """select slug, article, day_utc, views::BIGINT views, 'en.wikipedia' project, 'user' agent,
         'Wikimedia Foundation pageviews API (CC0)' source from v""", "pm_pageviews_daily", ["slug", "article", "day_utc"])
 
