@@ -1,64 +1,100 @@
 # Topics for the next community apps
 
-Updated 2026-11-24. To build one, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
+Updated 2026-12-16. Once this list is merged, its first two topics are built on a schedule, one app a run, so put the two to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
-## 1. An early flu season, in hospital beds
+## 1. How safe are robotaxis, city by city
 
-- Package: `flu-hospital-admissions`
-- Why now: Flu activity has started weeks earlier than usual and is still climbing ahead of Thanksgiving, while CDC has said little about it, https://news.google.com/rss/articles/CBMibkFVX3lxTFBaSDVQX2tUa2Z5ZHcwRV8ycmZ1dWMxSWoyZ19fbW9iVnNPNG1XWTdqS0Z4OVZ3Mm9VS01yTW9uZTJMb2h4blBUbGl5aFg0eG9WalV2bGQ5cWNyMGw2UUhpWW4tcFZXRkxaVWRsQUJ3?oc=5 (CNN)
-- Data: Weekly Hospital Respiratory Data (HRD) Metrics by Jurisdiction from CDC's National Healthcare Safety Network, https://data.cdc.gov/Public-Health-Surveillance/Weekly-Hospital-Respiratory-Data-HRD-Metrics-by-Ju/ua7e-t2fy, "Public Domain U.S. Government" on its data.cdc.gov page; 21,976 rows (one per state or territory per week, August 2020 to the week ending November 14, 2026) with 217 columns of flu, COVID and RSV admissions and bed use
-- More data: Census Bureau state population estimates (public domain, US government), joined by state, so admissions read per 100,000 people
+- Package: `robotaxi-safety`
+- Talked about: An insurer's study of Waymo's injury claims and reports that many of its miles carry no passenger ran this week, and "waymo empty robotaxi miles" was a Google trending search, https://news.google.com/rss/articles/CBMi7wFBVV95cUxQMU12RXk3UDJJMUF5UHBxNERCUjNFN0pYRHF3MUZPYUNhNEVmYUl1YUx1cDc5ZVQ5bmJyd2NDNmxrWlR5dElRNUFQaGxNN3FMYmxtYThUUjN2TGVUdmY3ZWpNQWo2cDUtcGVjWVJWVkI5ZEtOc0dQX3hZRTN3Vkt0U1FLUXJYRmJFbXhBZWlNUTNXTlItSGdKUHFYcmZfQTFfNG53Sml5OXFndk9QYjItWGU5a1ZFWkRWOWROTXROWjVvSlpMSl9IUkREZkdnWWNMZWxtQTNCNjNJMFpHWENELXhVeHUyVFJMQklkTGJqSQ?oc=5 (Yahoo Finance), https://trends.google.com/trending/rss?geo=US (Google trending search "waymo empty robotaxi miles", 1,000+ searches, December 14)
+- Claim: Swiss Re reports Waymo robotaxis have 95% fewer injury claims than human drivers over 220 million miles, https://news.google.com/rss/articles/CBMib0FVX3lxTE4ycHItWnl1ZHFQUzBjNEt4dzhBWTU0U2p6M2RrWUM3bkw5TTlCMFlBaHM3OXF4YkdHZXNJMlp1eGxENndmT0Vzb3NxNUViWmZOSTFBWDYyQS0tYVVyXy11eURPSEtNcl8xZ0pxMmxMQQ?oc=5; Futurism and SFGATE report nearly half of those miles come from rides with no passenger, https://news.google.com/rss/articles/CBMib0FVX3lxTFBpUTlfRy1Kcy0xM2p2MHlpRTVycmFoYS1sX1pGbjFEd2JMdkZTNURiNzlhQnpuaHRvdkFWUjVvcG8xRU55ZEc2N20ybnRoTXgwZ29Bb1FjaDk4bWZEUjV2RGIxMkZwbGZGMGYzeUZnbw?oc=5
+- Look up: a reader's city (Phoenix, San Francisco, Los Angeles, Austin, Atlanta, Miami, Dallas) and the crashes driverless cars reported there, by company, what they hit and how badly
+- Date: this week, as the Swiss Re study (December 10) runs on and new city-by-city figures report Waymo's safety edge widening in San Francisco and Phoenix while Los Angeles and Atlanta slip (an EV news site, December 16, with FOX 5 Atlanta reporting a drop in Atlanta, https://news.google.com/rss/articles/CBMipwFBVV95cUxPcjVJcTA0ZW9RNFdVTzNnd3JDOE9SZFVLcFd3eUk2enRyY3RTdS11MVl0TFpnU29xZmxwMmdWR0dNcmNkSm1ZMHF1aFF1TG5mcEtnVkduZzhPUllNamFqajZvSXlBemtmRU1DVTdZd2ItR3F4Z1oxSXZicDBsTVhtZmlwSmpJNnkwREd0d216VV9XWk93QU1kNkVBNFZmNzJ0VnB0a2hIUQ?oc=5)
+- Data: Standing General Order crash reports for automated driving systems from the National Highway Traffic Safety Administration, https://static.nhtsa.gov/odi/ffdd/sgo-2021-01/SGO-2021-01_Incident_Reports_ADS.csv (CSV, no key, answered this run), US government (public domain); 1,792 reports for 2025 through September 2026 in this file (1,452 from Waymo, then Avride, Zoox, Tesla), with city, state, date, crash partner, speed, injury severity and narrative; earlier years are in the archive files on the same page
+- More data: Waymo's Safety Impact data hub, https://waymo.com/safety/impact/, CSVs of rider-only miles per city by month (September 2020 to June 2026) and each crash with its NHTSA report ID, published by Waymo (its own terms, to be read before the build), joined by city and month for crash rates per million miles, and by report ID to the NHTSA records
+- More data: Fatality Analysis Reporting System from NHTSA, https://www.nhtsa.gov/research-data/fatality-analysis-reporting-system-fars, public domain, every fatal crash by county and year, joined by county, for the human-driver baseline in the same places
 - Needs a key: none
-- Lead view: weekly new flu hospital admissions in the US by season, with this season's line over the last five seasons at the same week
-- Pages: a state, with its flu, COVID and RSV admissions and beds occupied; Compare states; About the data
-- Risk: hospital reporting was voluntary from May to October 2024, so that stretch has gaps; the data is by week and state, not by hospital
-- Added by: app-builder, 2026-11-24
+- First screen: whether driverless cars crash less often per mile than human drivers in the cities they serve, with crashes per million miles by city beside the human benchmark
+- Pages: a city, with its companies, crashes and miles over time; a company (Waymo, Zoox, Tesla); a crash report; Compare cities; About the data
+- Risk: companies redact parts of narratives as confidential; miles per city come only from Waymo, so other companies get counts without rates
+- Added by: app-builder, 2026-12-14
 
-## 2. King tides and high-tide flooding on US coasts
+## 2. A 10% cap on credit card interest
 
-- Package: `high-tide-flooding`
-- Why now: Potentially record-breaking king tides are flooding the California coast this Thanksgiving week, https://news.google.com/rss/articles/CBMimAFBVV95cUxQa2JrSlRQeWVrZVVLcVhSUncxVFFnU2xuMkJ4OS0wRTZtNXZ6aHpWWERwTkNhZ0d3dEJ2MXVmM2t1eldYS3RJRDQ3NUh0dk10YWtpblJldzl0QlZIeXF4c2VNT1lnTGZoZ21KMVRHT0ZIYWNBckJhcTFQQmlVRXkzbkN4Vko2UHhKblVuajUyS01Mb1BWV1F3bQ?oc=5 (The Guardian)
-- Data: High-tide flooding annual counts and verified high and low water levels from NOAA CO-OPS, served by its open APIs at https://api.tidesandcurrents.noaa.gov (no key), public domain per https://tidesandcurrents.noaa.gov/disclaimers.html ("in the public domain ... may be used freely by the public"); 303 water-level stations, flood-day counts per station per year (San Francisco back to 1920), and roughly 1,400 high and low tides per station per year
-- More data: NOAA's sea level trends per station, from the same service, to set long-run sea level rise beside the count of flood days
+- Package: `credit-card-rate-cap`
+- Talked about: Banks are lobbying against a 10% cap on credit card interest that Senator Sanders and President Trump both back, https://news.google.com/rss/articles/CBMipwFBVV95cUxNV3VGS05yQ2dXZVkxQUpibU52Rm16cVBYWkhkbzNyRjRIUWdORklaeUpaQm5HTUNoUzhvU2pWanI4VWY4TUJHbTZKcnF2M0FxLUpNY0UwN2I2S19YTkxuNWotUk9mNVc1M3BZMTYwS2hyMVJWSTVqZzlWMktFbHBEblc2Q0x2M2JFMzhIRkZxV0gzeTVfTGE5SUE3RHRuV3dpSzZMRDl2OA?oc=5 (AP), https://news.google.com/rss/articles/CBMiwAFBVV95cUxPNlBiSVdmNmhMSUlZalJHQnNNLVBlWmJlTWpBeTVrZ2Y4WTF1RGFsdVFfcC1JVktXTHQzdXd3VmduaW03M1owN0FXWlBmMXplbmMxZWJmakVvYVhickJ4a3RlTUFWY3VDbXlEY3p2M2pxN1dISXhHWE1haGtxVVNLLU9uVEdpbEl1cnRqOWNCNzZPRFBuQXZBa3BHNUFCLWwzX2hkQjJXQWJfbDF0R2hVSGVySG1FUHgtSVIxa3ZMM0E?oc=5 (Bloomberg opinion, "a dumb bipartisan idea")
+- Claim: Free-market groups say a cap would end rewards and cut credit for poorer borrowers (Fox Business; Cato Institute, https://news.google.com/rss/articles/CBMijwFBVV95cUxQajhoZXFIMEMweHBXWndfQ05LRkFEalVueXJBZUl5aURBZmtZZGRYekFJYi11ZlVGc2RWX2RteU5JbWhhWkZrdHJOeWZMUlQ3MG92cE1FNTlOUXlVeFFUTnRnNzVVZ3RIMThUcWZYMnhFRFJPOXlkdnRUVnVMd1RvX012T3lzN1VYRGdsTWJ0Yw?oc=5); USA Today reports Sanders and Trump both want it, https://news.google.com/rss/articles/CBMiigFBVV95cUxOMXdGWjA1SGRUSTh0TXRXaHd6cG1sU0J1bW9iY3ZfY24wdzk4V21kOEZ5SXF4VE9TMVdKUTJKbnM5dW9LN2J1TTE1UU1WTDl0TlppT3dXMU15QUJMSGZOaWJuZ3BrbHhGLUR2eHNtQ2FUMU5ocHNqLUVGaVN1cXdsQk5aLXE2VnpaTnc
+- Look up: a reader's card issuer or bank: the APRs it charges by credit tier, its fees, and complaints filed against it in their state
+- Date: this week, as banks lobby against the cap in Washington (AP, December 13; PYMNTS, December 14; Queen City News, December 16), and FactCheck.org called President Trump's claims about interest rates false or unsupported on December 14, https://www.factcheck.org/2026/12/trumps-false-unsupported-claims-about-interest-rates/
+- Data: Terms of Credit Card Plans survey from the Consumer Financial Protection Bureau, https://www.consumerfinance.gov/data-research/credit-card-data/terms-credit-card-plans-survey/ (spreadsheet every six months, latest dated 2025-12-31, no key), US government (public domain); several hundred card plans per release, by issuer, with APR ranges by credit tier, fees and rewards
+- More data: Consumer Complaint Database from the CFPB, https://www.consumerfinance.gov/data-research/consumer-complaints/ (API and bulk CSV at https://files.consumerfinance.gov/ccdb/complaints.csv.zip, no key, answered this run), public domain; 371,843 credit card complaints by company, state, ZIP3, issue and date, joined by issuer, for what borrowers complain about
+- More data: Consumer Credit G.19 from the Federal Reserve Board, https://www.federalreserve.gov/releases/g19/current/default.htm, public domain, the average card interest rate by quarter since 1994, joined by quarter, for how far rates are above 10% today and in the past
 - Needs a key: none
-- Lead view: days of high-tide flooding per year across US coastal stations, with 2026 marked
-- Pages: a station, with its flood days by year and its highest tides; Compare stations; About the data
-- Risk: fetching high and low tides for every station is one API request per station per month, so the full history runs as a job; flood thresholds are NOAA's own derived values per station
-- Added by: app-builder, 2026-11-24
+- First screen: how many card plans charge more than 10%, by issuer and credit tier, with the average card rate since 1994 beside the cap
+- Pages: an issuer, with its plans, rates and complaints; a state, with its complaints; Compare issuers; About the data
+- Risk: the survey's latest file is a year old and lists plans, not balances, so it shows what issuers charge, not what borrowers pay
+- Added by: app-builder, 2026-12-14
 
-## 3. Carbon dioxide in the air after COP31 failed
+## 3. Who gets into the College Football Playoff
 
-- Package: `co2-keeling-curve`
-- Why now: The COP31 climate talks in Antalya ended on November 22 without a deal, https://news.google.com/rss/articles/CBMiW0FVX3lxTE4zazlrTTNEV2tGd0RQYWNBcEdIendZVHNySG96NDVwUXA5aWQwLWw2NlFsN3RPUjhfRDQ4ZDNsQ1hjR0lvZ2V2ZENMSlIxbXdocWxKam9fTkNpak0?oc=5 (BBC)
-- Data: Mauna Loa CO2 monthly means from NOAA Global Monitoring Laboratory, https://gml.noaa.gov/ccgg/trends/data.html, measured by a US federal agency and stated in the file as "made freely available to the public"; about 820 monthly rows since March 1958 (latest month October 2026, 426.69 ppm), well under 1 MiB, with daily, weekly and global-mean files alongside
-- More data: national emissions from the Global Carbon Budget (CC BY 4.0, license to check on its own page), to set countries' emissions beside the curve
+- Package: `college-football-playoff`
+- Talked about: The 12-team playoff opens this weekend with Texas Tech warned it could forfeit its game at Miami if its ruled-ineligible quarterback plays, as the playoff's move to 24 teams draws criticism, https://news.google.com/rss/articles/CBMivwFBVV95cUxOQVRic2lKYld5YXBjT2JBaHdfR3BjQUUwaHlwbHp6WkpDQmN4VzBEQ1RnTVRZaE9ISjNzNGQ1NFB6VGYzb09sU2o2UTN4TkdkN21kRXF1Tm5hQkJzWlZRSDFMS0UwQ0o3N3dGcDFEV28xcUk2MFBKdlNIVWFqVVpzakVjcmtId2tPM3Jac3R6RWxzZ1kySWxkV3R4dGpIRGx2b3N0TE9reWU0QVRsSkNobEtQdDdEZHlOVnJBbGxvWQ?oc=5 (ESPN), https://news.google.com/rss/articles/CBMiqAFBVV95cUxNWjNBX0w4QU9QVUpDcV91VWFDRjl5TG1oN3puaHNXZXRrcld4ZGxKamJaei05UFNrQVB5b0dfbmhNYW9mZkN5ZWhzalpSeXBLWnRWWktDd3hXNFd5M3ZIMjZUWXN4cDhiRDV5cl8yZ3dEOThhQTVoNm1NUlBlRTh3Ri1YRXQ4UV96RVlYLVBmOG56cUpIcnhaRVJtRUp2cUkyZ3l0YTAzeDc?oc=5 (Joel Klatt saying the committee has a "personal vendetta" against Indiana's coach)
+- Claim: A columnist calls the expansion to 24 teams "empty calories with more Power 4 feasting", https://news.google.com/rss/articles/CBMinwFBVV95cUxQeDBaRUFwa3praGlzTkotZ1lSaXhnYi1aOTVzLTJsREhUdGVlamR5ZXVvZUc4a1gyOGhRbzVxRFk0OWJWdEhiNHR2OXN4TVFPbFVGOElkbkNlS3lCa0FUTFFlLXdKSGJvR3VJN1BsNmQ4NzNoenFBNEVQak1qQV9aZS1uYjgxLUlpSDVzRlFNOXcxdUNsNlRUVU4teGFkblU?oc=5; USC's Lincoln Riley says missing the playoff "will not be forgotten" (Fox News, December 14)
+- Look up: a reader's team: its results against ranked and Power 4 opponents, its strength of schedule, and whether it would have made a 4-, 12- or 24-team field in each season since 2014
+- Date: first-round games December 19 and 20, 2026; the quarterfinals follow on New Year's Eve and Day
+- Data: College football games from the cfbfastR-data project (SportsDataverse), https://github.com/sportsdataverse/cfbfastR-data (CSV and Parquet, no key, updated December 16, 2026), CC BY 4.0 per the repository; every game since 2004 with date, teams, conferences, score, venue and win probability, tens of thousands of rows, with play-by-play beside it
+- More data: betting lines and team info in the same repository (`betting`, `team_info`), joined by game and team, for how the playoff teams were rated before kick-off and which conference each belongs to
+- More data: the final CFP rankings of each season since 2014, from the CFP's published rankings as reported, a small table typed into the package with its source, joined by team and season, to show who got in and who was left out
 - Needs a key: none
-- Lead view: the monthly Keeling curve since 1958, with the annual growth rate per year beneath it
-- Pages: a year, with its monthly readings and growth; a country, if emissions are added; About the data
-- Risk: NOAA's file asks users to cite it rather than naming a license; without a second dataset the record is small, closer to a chart than an app
-- Added by: app-builder, 2026-11-23
+- First screen: how many Group of Five and Power 4 teams would have made the field under 4, 12 and 24 teams in each season since 2014, with this year's field marked
+- Pages: a team, with its seasons, schedule strength and playoff record; a conference; a season's bracket; Compare teams; About the data
+- Risk: rankings before 2014 do not exist as CFP rankings; the 24-team field is a projection from the published rankings; a sports topic beside `nfl-playoff-race`, but college football with its own data
+- Added by: app-builder, 2026-12-16
 
-## 4. Thanksgiving flight delays
+## 4. What the world read on Wikipedia in 2026
 
-- Package: `us-flight-delays`
-- Why now: Storms on both coasts and airline system glitches threaten the busiest travel week of the year, https://news.google.com/rss/articles/CBMiogFBVV95cUxNRXpwaW1RekJITW11bzNyd19hUzZ0MGF1RG5PY196VmNZOXBSZEcxeUdYazJYRV9zNFFqTHBxdXMyeXNIa242aFlzcHRWbnY1bzhLYlpTUjdrM1BtZUxNczBEaV9BT0ZKUVNieFN3UlNOcWFLbUdFWEZhUW52MTk1LUM3NS1oUXY5V1o2bWpodXYxRUk4Z05TalpNblo3YlVUX1E?oc=5 (PBS)
-- Data: Reporting Carrier On-Time Performance from the Bureau of Transportation Statistics, https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ, a US federal government work; one row per domestic flight by the large carriers since 1987, about 600,000 rows a month, as monthly zip files (about 32 MB for August 2026)
-- More data: NOAA hourly weather observations at the same airports (public domain), to tell weather delays from carrier delays
+- Package: `wikipedia-attention-2026`
+- Talked about: The Wikimedia Foundation published 2026's most-read English Wikipedia articles, with Grand Theft Auto VI's launch and The Game Awards this week among this week's culture stories, https://news.google.com/rss/articles/CBMiigFBVV95cUxQdUNyeFFnNlFiVTdWb284VUJ6MVJ4SXFUNGp6X251TGxncndCUGtET1FBMHZpaWdzN1BKeGg4aTRWTW44TFJpSXVuMmJfVHZxTFF5VlNoODhkOU9pdmtjTHA5SGprZUQwaFpZNVVZOGdnRDJ4UURhb2tYTVRqRDhYLVBka3I2R29jTnc?oc=5 (Wikimedia Foundation), https://news.google.com/rss/articles/CBMijAFBVV95cUxQdjZqaFl4ckZkWENmWmd1Q2R5d2dQc0YyRHRTbmNLOVBTanZ4ZVdqV2RpRkxTWERINEF3b0xwQjBLZGhlR3BuWFZXTDVZdk1zcnNHRS1mOUF6V3JIVVdDMG5BVkZVLUNwdEdHZ3FFbGRtczZKelo2MkVwRzVRcWJxQ2tlQWhxUXBMSHczS9IBkgFBVV95cUxPbU0xRHpQWVpIMGFqYjF6a0UyR2F2TTdHeFBqSXc5TklJUjlHWlBDT0VjZGxELWpGbldfS0RRNlFPeFpIdm5BSmx4OFRoY2dNS3ZFYWFSaHhBM3hpSWFpNENaNzJlaWJHa0VRYWE4Qk10Y0V0S2dybnJjV1Q0WlktRFdCSUF3VWlVWm1GNVBzNjBoZw?oc=5 (Wccftech on GTA VI sales)
+- Claim: none
+- Look up: any film, game, album, show, person or event and how many people read about it each day of 2026, against others of its kind
+- Date: Avengers: Doomsday and Dune: Part Three open against each other this weekend, with CNN reporting the weekend could break box office records (CNN, December 16) and the Avengers: Doomsday article drawing about 57,000 reads on December 1 alone; Grand Theft Auto VI won Game of the Year with 10 awards at The Game Awards (Variety, https://news.google.com/rss/articles/CBMihwFBVV95cUxPeXFfUlg1cHk0UkxibG5FZzVPMzE2d3VKWk5HeDc5dnRBVUQzdXE1bU5kZ2FtZmUzZzl6M0F0dUV6T1F2RXNSRnlKTWlrZWpIbnh6b182c1VCeFd5QTFFcGpHQTFYZzM5OFFNcjJMN3VWLU1CY2VXYnJPbFVvVENIc01TQmRRMDA?oc=5), and the year-end lists run until December 31
+- Data: Top viewed articles per day and per-article daily views from the Wikimedia REST API, https://wikimedia.org/api/rest_v1/metrics/pageviews/ (no key, answered this run through December 7, 2026), CC0 per portals list; top 1,000 articles a day, about 340,000 rows for 2026, and daily views for any article
+- More data: Wikidata, https://query.wikidata.org/sparql, CC0, joined by article, to type each article (film, video game, album, athlete, event) and add release dates and genres
+- More data: MusicBrainz releases, https://musicbrainz.org/doc/MusicBrainz_Database/Download, core data CC0, joined through Wikidata, for albums and artists
 - Needs a key: none
-- Lead view: share of flights delayed or cancelled each day of Thanksgiving week, this year beside the last ten years
-- Pages: an airport, an airline, a route; Compare airports; About the data
-- Risk: bts.gov refused this agent computer, so BTS's own reuse statement was not read; the data runs about two months behind, so this Thanksgiving's flights will not be in it until late January; the full history is too large to load whole and must be trimmed to Thanksgiving weeks or recent years
-- Added by: app-builder, 2026-11-24
+- First screen: what kinds of things filled Wikipedia's daily top lists in 2026, by week, with the year's biggest spikes labelled
+- Pages: an article, with its daily views and its kind; a kind (games, films, athletes); Compare articles; About the data
+- Risk: `dead-internet-theory` already uses Wikimedia page views, but to count bots against people, not to show what readers looked up; the top lists include bot-like spikes the API does not filter fully; article titles change through redirects
+- Added by: app-builder, 2026-12-08 (kept 2026-12-16)
 
-## 5. Bird flu in US dairy herds
+## 5. The Christmas Eve supermoon
 
-- Package: `bird-flu-dairy-herds`
-- Why now: Oregon confirmed its first H5N1 case in dairy cattle on November 12, the 22nd state to do so, as Washington's infected herds climb into the dozens, https://news.google.com/rss/articles/CBMihgFBVV95cUxOZlAyelU4R3VPT1Y3MlQtTWY0SDJoMTJTWlBlOGgwRHhrQnhzZ0JYc3p4WHZMdUprMGdESDRqRXVJampCX0phaWpDSU96WWhJb2t0dHhkWGlRUW9wQk9ZQmlZSzczbDlFd2hWR0JiVVRRNGlleVJ5Qnk2T3l5LTN1cUJKXzc0dw?oc=5 (OPB)
-- Data: HPAI confirmed detections in livestock and in commercial and backyard flocks from USDA APHIS, https://www.aphis.usda.gov/livestock-poultry-disease/avian/avian-influenza/hpai-detections/livestock, US federal government work (public domain); one row per confirmed herd or flock since 2022, small
-- More data: none
+- Package: `supermoon-distances`
+- Talked about: The December 24 full moon is reported as the closest and brightest since 2018, with the Geminid meteors peaking December 13, https://news.google.com/rss/articles/CBMiswFBVV95cUxNRHZ2ajBNb2hCSWROTG9VeE9fMG5IR2JSRjUtTU9ONV9kX1JraVItYzQ0cUUxeU14MTcwRl92UjYwdkdnajd0M1Z1a1UzVFlIQXEzVG1ER19SYmFaY1JuYmNqS1BiR0JmbHhFRFFGUU9ZbzRmR29yVktUOU5yRGtPRVdMdmJDZ1lrTGxrSHlFZVJJZXo0RjdySjhQT280bDFUOTlBVE40TVZTMEh3NXVPcXNpVdIBxwFBVV95cUxQcUtCcUdSajNZdFBONmRKRl90NmhJQi1mejM3SjBub3N1X0NDV082UjV0QnY0UjVOTkM5dWQ5emRHdEJwVy05LVB1ek1MOXJEWTBuWWZRQ1ZwUElEcTR5Y1I5dXBqVm1tR05FenRzcWFKRFZ2dmpWdlNDRW5maWx6enNaZmJrbGc3RjlQSXJtaGNyajFKR25LX1lmNURkazBTUUtYZEpuakdGelpScFlLMWc5V2NtLWFtY1lPTnhRUGlYSVpGenRz?oc=5 (MLive), https://news.google.com/rss/articles/CBMid0FVX3lxTFA4eVVBeF9ISFVaTnlORlN2RXpKVTZNMENnS3RyelBsNUF2cjUyaXNVZlRWUVF3WnAxNDVXUDBPQlJhdTNRcXJlSWlCOFJQaUN6cW9OQTlyc2J0dllZT2xNVU5qVGZqQmRWOGI4LW1SdW9HRkdDNVdj?oc=5 (BBC Sky at Night guide)
+- Claim: MLive reports, and Forbes calls it the best "Christmas supermoon" since 1787 (https://news.google.com/rss/articles/CBMiugFBVV95cUxQV2lncDJDTjhjNE84ekt1ekVONUNlN3lpb1JQRnQ5ck56OEZSVEw4VWNiVnVxMmRud0V0NEY5NEt1YWVZbXVfV0M4aFhNN1dvM0JjYzdwWjhpZWJBTEZuZDZRbDctYnQ1bUdJTTBzNjhLLUw2S19OS2tDZU1WSUpsX1pjdkw4NW45b28zSW4wdkIxLU5Md0JvMHZhNGk2WG1FdGU4bmN6dnBFQXEwcUROS3N3eWx4RE9xTXc?oc=5), while MLive and Forbes report the Christmas Eve full moon as the biggest in eight years and the closest since 2018, https://news.google.com/rss/articles/CBMiwgFBVV95cUxOelN4amFLZE81RHVUUG5FUDFMamNoWmFqc3c4QWdSUk5uTzE2MDVsTk5GS1NJczFwdDBRUVRuYzlOV3N4SXdYb2xYRzBoTnBxREtqb3VyUDlJY25ueHlXYjJ5V3liX3VNNFczMlI5T1d5Z2xET2Y3WHJIdDBsdXhqWk1nZ3JDUHhnd2lyU21CME8yYVJSbUF6ODZ3TFJZaVdERzROTGFPZmo3NEM2OHdWbVRYdUhGem53NzJVdG1pSHlXdw?oc=5
+- Look up: the full moon on a reader's birthday or any date, how close it was, and the next supermoon
+- Date: full moon December 24, 2026 at 01:28 UTC (US Naval Observatory); eight days away; TribLIVE and others carry it in the science news this week, and 45 stories in Google News this week
+- Data: Moon distance ephemeris from NASA JPL Horizons, https://ssd.jpl.nasa.gov/api/horizons.api (no key, answered this run), NASA; daily or hourly Earth-Moon distance for any span, about 73,000 daily rows for 1900-2100
+- More data: Moon phase dates from the US Naval Observatory API, https://aa.usno.navy.mil/api/moon/phases/year?year=2026 (no key), US government (public domain), joined by date, to mark each full moon
+- More data: Wikipedia daily page views for "Supermoon" and "Full moon" from Wikimedia, https://wikimedia.org/api/rest_v1/metrics/pageviews/, CC0, joined by date, to show how interest follows each supermoon
 - Needs a key: none
-- Lead view: confirmed dairy herds by month and state since March 2024
-- Pages: a state, with its herds and flocks by month; About the data
-- Risk: the data is served only through APHIS's Tableau dashboards; the default flock sheet exports as a monthly CSV, and a record-level export for herds is not yet confirmed
-- Added by: app-builder, 2026-11-17
+- First screen: Earth-Moon distance at every full moon since 1900, with December 24, 2026 marked against 2018 and the next decade
+- Pages: a year, with its full moons and distances; a full moon; About the data
+- Risk: JPL's own use statement was not read this run (the about page names none); the data is computed rather than observed, so the app reads more as a calculator than a record
+- Added by: app-builder, 2026-12-08 (kept 2026-12-16)
+
+## 6. Measles in America, state by state
+
+- Package: `measles-by-state`
+- Talked about: Wisconsin passed Pennsylvania this week with the most measles cases in the US, a teenager's death in Ohio has lawmakers arguing over school vaccine rules, and outlets report the US has lost its measles elimination status, https://news.google.com/rss/articles/CBMikgFBVV95cUxNZE8zcWkzWGNIZEZiQjdTWDJrajJKUmR4ZlFNaVczTnhJUmtiR1ZuS1hWZ0Q2a3gyMnVtTkFxRENrSUNVRkJxb0lHdW1naktsVlVlMWd2ekx0SE83VldVVVBERlE5RUt5SnktT0Y1ZTU2dzQxRHJ2SEQ4QkhidWtOTlc2dE9veURNanRqWHNvOTlPZw?oc=5 (CIDRAP, December 15), https://www.factcheck.org/2026/11/with-measles-no-longer-eliminated-politicians-point-fingers/ (FactCheck.org)
+- Claim: FactCheck.org reports politicians blaming each other for the end of elimination, and called the CDC director wrong to suggest a lawsuit prevents vaccine promotion, https://www.factcheck.org/2026/12/cdc-director-wrongly-suggests-lawsuit-prevents-vaccine-promotion-website-update/; HR Dive reports US cases at a 35-year high
+- Look up: a reader's state: its measles cases each week of 2026, and the share of its kindergartners vaccinated or exempt each school year
+- Date: this week, as Wisconsin reports more than 2,600 cases for the year (WBAY, December 15) and Ohio and West Virginia lawmakers move to loosen school vaccine rules (December 11 to 14)
+- Data: NNDSS weekly tables of notifiable diseases from the CDC, https://data.cdc.gov/resource/x9gk-5huc.json (Socrata API, no key, answered this run through week 48 of 2026), US government (public domain); 35,980 measles rows by state or region, week and indigenous or imported, with this week's and the year's counts
+- More data: Vaccination Coverage and Exemptions among Kindergartners from the CDC, https://data.cdc.gov/resource/ijqb-a7ye.json (no key, through the 2025-26 school year), public domain, joined by state and year, for MMR coverage and exemption rates beside each state's cases
+- More data: measles cases by year since 1985 from the CDC's measles page, https://www.cdc.gov/wcms/vizdata/measles/MeaslesCasesYear.json (updated December 10, 2026), public domain, joined by year, for how 2026 compares with every year since
+- Needs a key: none
+- First screen: whether the states with the most kindergarten exemptions have the most measles this year, with US cases each year since 1985 under it
+- Pages: a state, with its weekly cases and kindergarten coverage over time; a school year; Compare states; About the data
+- Risk: NNDSS counts are provisional and lag states' own reports (Wisconsin reports more than the weekly table shows); county counts come only from states' own pages, which differ in form
+- Added by: app-builder, 2026-12-16
