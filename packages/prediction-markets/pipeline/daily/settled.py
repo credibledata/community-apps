@@ -215,9 +215,10 @@ def run(ctx) -> dict[str, pa.Table]:
 def settle(since: dict[str, datetime], until: dict[str, datetime], data_end: datetime, work: Path, log, base_rates: list[dict],
            spreads: list[dict]) -> pa.Table:
     t0 = time.time()
-    # PM_SETTLED_WORKERS fetches fewer venues at once (daily_job.sh sets 1 on the agent computer): each is a process with
-    # its own DuckDB connection, so all three at once is the step's peak.
-    workers = int(os.environ.get("PM_SETTLED_WORKERS") or len(VENUES))
+    # PM_SETTLED_WORKERS fetches fewer venues at once (daily_job.sh sets 2 on the agent computer): each is a process with
+    # its own DuckDB connection, so all three at once is the step's peak. VENUES' order starts Kalshi and Polymarket
+    # first; with 2, Manifold starts when Kalshi ends. 0 or less is taken as 1.
+    workers = max(1, int(os.environ.get("PM_SETTLED_WORKERS") or len(VENUES)))
     with ProcessPoolExecutor(min(workers, len(VENUES)), mp_context=mp.get_context("spawn")) as ex:
         futs = {v: ex.submit(_venue, v, since[v], until[v], data_end, work) for v in VENUES}
         fomc, bls = anchors(log)

@@ -26,9 +26,12 @@ export PM_PUBLISHER="${PM_PUBLISHER:-http://127.0.0.1:4000}" PM_ENVIRONMENT="${P
 # Sized for the agent computer: 8 GiB shared with its own Publisher and with this job's files (the install, DuckDB's
 # spill), which on that computer count against its memory. The steps run side by side, and with the full build's
 # sizes (2-3 GB a connection, three venues at once) they asked for more than the computer has. pipeline/daily/duck.py
-# applies the first two to every connection; settled.py fetches one venue at a time.
+# applies the first two to every connection; settled.py fetches two venues at a time (Kalshi beside Polymarket, then
+# Manifold), so at most four connections are live. The bound comes from those fewer processes and 2 threads each: a
+# connection over 1 GB spills under ./pkg, and on that computer every writable path is the same in-pod volume as
+# /workspace, so a spill moves memory rather than saving it. One venue at a time would not fit settled's 45 minutes.
 export PM_DUCKDB_MEMORY_LIMIT="${PM_DUCKDB_MEMORY_LIMIT:-1GB}" PM_DUCKDB_THREADS="${PM_DUCKDB_THREADS:-2}" \
-  PM_SETTLED_WORKERS="${PM_SETTLED_WORKERS:-1}"
+  PM_SETTLED_WORKERS="${PM_SETTLED_WORKERS:-2}"
 PKG="$WORK/pkg"
 say() { echo "$(date -u +%FT%TZ) $*"; }
 T0=$(date +%s)

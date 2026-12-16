@@ -21,7 +21,9 @@ class Connect(unittest.TestCase):
             os.environ.pop("PM_DUCKDB_MEMORY_LIMIT", None)
             os.environ.pop("PM_DUCKDB_THREADS", None)
             memory, threads = sizes(duck.connect(memory_limit="3GB", threads=3))
-        self.assertEqual(memory, duck.connect(memory_limit="3GB").execute("select current_setting('memory_limit')").fetchone()[0])
+            expected = duck.duckdb.connect(config={"memory_limit": "3GB"}).execute(
+                "select current_setting('memory_limit')").fetchone()[0]
+        self.assertEqual(memory, expected)
         self.assertEqual(threads, 3)
 
     def test_the_job_environment_replaces_every_connections_sizes(self):
