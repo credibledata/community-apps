@@ -26,8 +26,10 @@ data from Credible's `community` database instead;
 
 ## Run the apps in `packages/`
 
+With Node 24 or newer:
+
 ```bash
-npx @malloy-publisher/server@0.11.2 --server_root packages --port 4100 --mcp_port 4140
+npx @malloy-publisher/server@0.26.0 --root packages --port 4100 --mcp-port 4140 --init --watch-env community-apps
 ```
 
 - Wildfire: http://localhost:4100/environments/community-apps/packages/wildfire-season-2026/index.html
@@ -49,9 +51,9 @@ a database.
 - **With the app builder.** In the community-apps environment in Credible, pick the `app-builder` skill set in a
   chat and ask for an app on a topic. It builds the app in a new package and opens the pull request here. See
   [`packages/studio`](packages/studio).
-- **By hand.** Add a folder under `packages/` with a `publisher.json` whose `name` is the folder's name, and open
-  a pull request. Data files ship in the package, so its README has to credit each source. To run it with the
-  others locally, add it to `packages/publisher.config.json` and to the table above.
+- **By hand, from inside or outside Credible.** [CONTRIBUTING.md](CONTRIBUTING.md) has the steps: the package's
+  files, running it locally, its card, the pull request, and what to do when the data is over 20 MiB. Data files
+  ship in the package, so its README has to credit each source. Add the app to the table above.
 
 ## Listing an app on community.credibledata.com
 
