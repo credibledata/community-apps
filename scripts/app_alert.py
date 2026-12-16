@@ -1,8 +1,10 @@
 """Tell the team in Slack about a community app: once when its pull request opens, with the listing pull request and
-the posts that will share it, and once after its merge, with what went live and what did not.
+the posts that will share it, and once after its merge, with what went live and what did not. And about the topics
+proposed for the next apps, when the pull request that changes the studio's topics.md opens or carries a new list.
 
     python3 scripts/app_alert.py opened packages/<name> --app-pr <url> --listing-pr <url> [--share-url <url>]
     python3 scripts/app_alert.py live packages/<name> --app-pr <url> --result <publish_public.py's JSON file>
+    python3 scripts/app_alert.py topics packages/studio/topics.md --app-pr <url> [--before <the list before the push>]
 
 It posts to the incoming webhook in SLACK_WEBHOOK_URL. Without it, it prints the message and posts nothing, so a run
 before the webhook exists still passes. The posts come from the package's share.md, which the app builder writes.
@@ -23,6 +25,12 @@ REFRESH_URL = "https://community.app.credibledata.com/community-apps/{package}/l
 SHARE = "share.md"
 # Slack refuses a section over 3,000 characters.
 LIMIT = 2900
+# The build-next-topic workflow builds this many topics from the top of the merged list, one a run.
+BUILT = 2
+# A topic's heading in topics.md, and how much of its date line the alert shows.
+TOPIC = re.compile(r"^## +(?:\d+\.\s+)?(.*\S)\s*$")
+PACKAGE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+DATE_CHARS = 160
 
 
 def esc(text: str) -> str:
@@ -153,6 +161,60 @@ def live_message(package: Path, app_pr: str, result: dict) -> dict:
             "blocks": [section(head + (f" ({link(app_pr, pr_label(app_pr))})" if app_pr else "") + "\n" + "\n".join(lines))]}
 
 
+def updated_of(topics_md: str) -> str:
+    """The list's own date, from its `Updated <YYYY-MM-DD>` line, or ''."""
+    m = re.search(r"^Updated (\d{4}-\d{2}-\d{2})", topics_md, re.M)
+    return m.group(1) if m else ""
+
+
+def topics(topics_md: str) -> list[dict]:
+    """Each topic in topics.md, in the file's order (the order a person left them in, whatever its headings number):
+    its title, its package and its date line. The list is written from the web, so a link in a line is left out."""
+    found: list[dict] = []
+    for line in topics_md.splitlines():
+        heading = TOPIC.match(line)
+        if heading:
+            found.append({"title": heading.group(1), "package": "", "date": ""})
+            continue
+        field = re.match(r"^- (Package|Date):\s*(.*)$", line)
+        if not (field and found):
+            continue
+        # A link goes, with the comma that led to it and any brackets it leaves empty.
+        value = re.sub(r"\(\s*\)", "", re.sub(r",?\s*https?://[^\s)\]>]+", "", field.group(2)))
+        value = " ".join(value.split())
+        if field.group(1) == "Package":
+            name = PACKAGE.search(value)
+            found[-1]["package"] = name.group(0) if name else ""
+        else:
+            found[-1]["date"] = value if len(value) <= DATE_CHARS else value[:DATE_CHARS].rstrip() + " ..."
+    return found
+
+
+def topics_message(topics_md: str, pr: str) -> dict:
+    found = topics(topics_md)
+    updated = updated_of(topics_md)
+    head = "*Topics for the next community apps*" + (f", proposed {esc(updated)}" if updated else "")
+    where = link(pr, pr_label(pr)) if pr else "the pull request on the studio's topics.md"
+    if not found:
+        return {"text": "Topics for the next community apps",
+                "blocks": [section(f"{head}\n{where} changes the list, and the alert found no topic in it. Open it to see.")]}
+
+    def lines(part: list[dict], first: int) -> str:
+        return "\n".join(
+            f"{first + i}. *{esc(t['title'])}*" + (f" (`{t['package']}`)" if t["package"] else "")
+            + (f"\n      {esc(t['date'])}" if t["date"] else "")
+            for i, t in enumerate(part))
+
+    blocks = [
+        section(f"{head}\n{where}: reorder or edit the list there, then merge it. Merging is the go-ahead: the first"
+                f" {BUILT} are built on the next scheduled builds, each as its own app pull request for review."),
+        section("*Built once it merges*\n" + lines(found[:BUILT], 1)),
+    ]
+    if found[BUILT:]:
+        blocks.append(section("*The rest of the list*\n" + lines(found[BUILT:], BUILT + 1)))
+    return {"text": f"Topics for the next community apps: {len(found)} proposed", "blocks": blocks}
+
+
 def post(message: dict) -> int:
     # A pasted secret can carry a newline, spaces or quotes around the address.
     hook = os.environ.get("SLACK_WEBHOOK_URL", "").strip().strip("'\"").strip()
@@ -176,15 +238,24 @@ def post(message: dict) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("kind", choices=("opened", "live"))
-    ap.add_argument("package", type=Path)
+    ap.add_argument("kind", choices=("opened", "live", "topics"))
+    ap.add_argument("package", type=Path, help="the app's package; for topics, the studio's topics.md")
     ap.add_argument("--app-pr", default="")
     ap.add_argument("--listing-pr", default="")
     ap.add_argument("--share-url", default="")
     ap.add_argument("--result", type=Path, help="for live: the JSON publish_public.py wrote")
     ap.add_argument("--templates", type=Path, help="for opened: the studio's data-app templates, to say what the gate finds")
+    ap.add_argument("--before", type=Path, help="for topics: the list as it was before this push, if there was one")
     args = ap.parse_args(argv)
-    if args.kind == "opened":
+    if args.kind == "topics":
+        text = args.package.read_text(errors="replace")
+        # Later weekly runs push to the same open pull request, and so does a person who reorders the list. Only a
+        # list with a new date is news.
+        if args.before and args.before.is_file() and updated_of(args.before.read_text(errors="replace")) == updated_of(text):
+            print(f"Still the list of {updated_of(text) or 'no date'}, so nothing was posted.")
+            return 0
+        message = topics_message(text, args.app_pr)
+    elif args.kind == "opened":
         message = opened_message(args.package, args.app_pr, args.listing_pr, args.share_url, args.templates)
     else:
         try:

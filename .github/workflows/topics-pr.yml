@@ -1,0 +1,54 @@
+# When a pull request changes the studio's topics.md (the weekly propose-topics run opens one), tell Slack which
+# topics are proposed, so that someone reorders or edits the list and merges it. The merge is what the studio's
+# build-next-topic workflow waits for: it builds the merged list's first two topics, one a run.
+#
+# It posts when the pull request opens, reopens or leaves draft, and on a later push only when the list's own
+# `Updated` date changed: later runs push to the same open pull request, and so does a person who reorders the list.
+#
+# Secret: SLACK_WEBHOOK_URL, as in app-pr.yml (without it the message is printed in the run, not posted). The script
+# runs from main, never from the pull request, and reads the list as text. A pull request from a fork gets no secret,
+# so it is skipped.
+name: Topics pull request
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+    paths: ["packages/studio/topics.md"]
+
+permissions:
+  contents: read
+
+jobs:
+  alert:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The list before this push
+        if: github.event.action == 'synchronize'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A push that rewrote the branch leaves nothing to compare with, and the list is then posted.
+          if git -C pr cat-file -e "$BEFORE:packages/studio/topics.md" 2>/dev/null; then
+            git -C pr show "$BEFORE:packages/studio/topics.md" > before.md
+          else
+            echo "No list from before this push"
+          fi
+
+      - name: Tell Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TOPICS_PR: ${{ github.event.pull_request.html_url }}
+        run: python3 main/scripts/app_alert.py topics pr/packages/studio/topics.md --app-pr "$TOPICS_PR" --before before.md
