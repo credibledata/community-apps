@@ -39,8 +39,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-import duckdb
 import pyarrow as pa
+
+import duck
 
 PKG = Path(__file__).resolve().parents[2]
 PM = PKG / "pipeline" / "polymarket"
@@ -189,7 +190,7 @@ def fetch(since: datetime, until: datetime, data_end: datetime, work: Path, log=
     t0 = time.time()
     calls = Counter()
     (work / "pm_tmp").mkdir(parents=True, exist_ok=True)
-    c = duckdb.connect(config={"memory_limit": "3GB", "threads": 3, "temp_directory": str(work / "pm_tmp")})
+    c = duck.connect(memory_limit="3GB", threads=3, temp_directory=str(work / "pm_tmp"))
     c.execute("set TimeZone='UTC'")
     c.execute("set enable_progress_bar=false")
     gm = M["gamma_markets"]

@@ -38,8 +38,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import duckdb
 import pyarrow as pa
+
+import duck
 
 KDIR = Path(__file__).resolve().parents[1] / "kalshi"
 MAX_QUOTE_PRIORITY = 3  # the laptop's candle fetch covered priorities 1 to 3 (horizon.py fetch 3)
@@ -137,8 +138,7 @@ def fetch(since: datetime, until: datetime, data_end: datetime, work: Path, log=
     series = get("/series", {}, cost=50).get("series") or []
     exch = get(kc.EXCHANGE + "/series.json", {}, cost=1, base="")
 
-    con = duckdb.connect(config={"memory_limit": "3GB", "threads": 3, "temp_directory": str(work / "tmp"),
-                                 "preserve_insertion_order": False})
+    con = duck.connect(memory_limit="3GB", threads=3, temp_directory=str(work / "tmp"), preserve_insertion_order=False)
     con.execute("set TimeZone='UTC'")
     win = {m["ticker"] for m in settled}
     wev = {m["event_ticker"] for m in settled}

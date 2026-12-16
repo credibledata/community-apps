@@ -52,9 +52,10 @@ from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
-import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+import duck
 
 HERE = Path(__file__).resolve().parent
 PIPE = HERE.parent
@@ -321,7 +322,7 @@ def run(ctx) -> dict[str, pa.Table]:
     tq_ready.set()
     log(f"tracked questions: {len(tq_rows)}; kalshi events {len(kev)}, polymarket {len(pev)}, manifold {len(mmk)}")
 
-    con = duckdb.connect(config={"memory_limit": "3GB", "threads": 3, "preserve_insertion_order": False})
+    con = duck.connect(memory_limit="3GB", threads=3, preserve_insertion_order=False)
     con.execute("set enable_progress_bar=false")
     con.execute("set TimeZone='UTC'")
     con.register("t", pa.Table.from_pylist(tq_rows))
@@ -641,7 +642,7 @@ def run(ctx) -> dict[str, pa.Table]:
                                            ("change_bp", pa.int32()), ("statement_ts", pa.timestamp("us")),
                                            ("is_notation_vote", pa.bool_())]))
     after = con.execute("select max(hour_ts)::date from ph_src").fetchall()[0][0]
-    fcon = duckdb.connect()
+    fcon = duck.connect()
     fcon.execute("set TimeZone='UTC'")
     for name in ("fomc_src", "mk_k", "mk_p", "pd_k", "pd_p"):
         fcon.register(name, con.execute(f"select * from {name}").to_arrow_table())

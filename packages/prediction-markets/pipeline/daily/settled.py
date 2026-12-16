@@ -14,7 +14,7 @@ Reads back (READBACK, from the published pm_scored, so as fresh as the last load
 - settled_kalshi_spreads: Kalshi's 7-day rows above the floor with a quoted spread, for the median spread per price
   bucket that half_spread falls back on (scored.MED_SQL); run.py reads it a range of settlement days at a time.
 
-Fetches (no local tables; each venue in its own process, side by side):
+Fetches (no local tables; each venue in its own process, side by side unless PM_SETTLED_WORKERS caps them):
 - pipeline/daily/settled_kalshi.py, settled_polymarket.py and settled_manifold.py: the window's markets, the other
   markets of their multi-outcome events, and the price inputs, in the laptop tables' shapes, each built by the
   venue builder's own rules.
@@ -29,16 +29,18 @@ from __future__ import annotations
 
 import importlib.util
 import multiprocessing as mp
+import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import requests
+
+import duck
 
 HERE = Path(__file__).resolve().parent
 PIPE = HERE.parent
@@ -157,8 +159,7 @@ def score(tabs: dict[str, pa.Table], fomc: pa.Table, bls: pa.Table, since: dict[
     T = _load(PIPE / "score" / "trust", ["common", "horizon", "scored"], "trust")
     hz, sc = T["horizon"], T["scored"]
     (work / "tmp").mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(config={"memory_limit": "3GB", "threads": 3, "temp_directory": str(work / "tmp"),
-                                 "preserve_insertion_order": False})
+    con = duck.connect(memory_limit="3GB", threads=3, temp_directory=str(work / "tmp"), preserve_insertion_order=False)
     con.execute("set TimeZone='UTC'")
     con.execute("set enable_progress_bar=false")
     src = {}
@@ -214,7 +215,11 @@ def run(ctx) -> dict[str, pa.Table]:
 def settle(since: dict[str, datetime], until: dict[str, datetime], data_end: datetime, work: Path, log, base_rates: list[dict],
            spreads: list[dict]) -> pa.Table:
     t0 = time.time()
-    with ProcessPoolExecutor(len(VENUES), mp_context=mp.get_context("spawn")) as ex:
+    # PM_SETTLED_WORKERS fetches fewer venues at once (daily_job.sh sets 2 on the agent computer): each is a process with
+    # its own DuckDB connection, so all three at once is the step's peak. VENUES' order starts Kalshi and Polymarket
+    # first; with 2, Manifold starts when Kalshi ends. 0 or less is taken as 1.
+    workers = max(1, int(os.environ.get("PM_SETTLED_WORKERS") or len(VENUES)))
+    with ProcessPoolExecutor(min(workers, len(VENUES)), mp_context=mp.get_context("spawn")) as ex:
         futs = {v: ex.submit(_venue, v, since[v], until[v], data_end, work) for v in VENUES}
         fomc, bls = anchors(log)
         res = {v: f.result() for v, f in futs.items()}

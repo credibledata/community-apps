@@ -39,8 +39,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-import duckdb
 import pyarrow as pa
+
+import duck
 
 OPEN = Path(__file__).resolve().parents[1] / "open"
 API = "https://api.manifold.markets/v0"
@@ -181,8 +182,7 @@ def build(raw: Path, data_end: datetime, log) -> dict[str, pa.Table]:
         mtopic += [{"id": d["id"], "slug": s} for s in sorted(slugs)]
     _jsonl(raw / "detail_kept.jsonl.gz", [d for d in details if d["id"] in keep_det])
 
-    con = duckdb.connect(config={"memory_limit": "2GB", "threads": 3, "temp_directory": str(raw),
-                                 "preserve_insertion_order": False})
+    con = duck.connect(memory_limit="2GB", threads=3, temp_directory=str(raw), preserve_insertion_order=False)
     con.execute("set TimeZone='UTC'")
     mk_rows = [{"id": d["id"], "question": d.get("question"), "url": d.get("url"), "slug": d.get("slug"),
                 "outcome_type": d.get("outcomeType"), "mechanism": d.get("mechanism"),
