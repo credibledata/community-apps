@@ -1,0 +1,503 @@
+##! experimental.access_modifiers
+
+// How safe are robotaxis, city by city. Seven managed tables in the `community` database, shaped by pipeline/.
+// Measured data: NHTSA's crash reports and FARS, and Waymo's Safety Impact hub. Reported figures (Swiss Re) live in
+// `reported` alone and are never used in a computed rate.
+
+#(doc) US counties where at least one driverless crash report was filed, with their names and states (US Census
+#(doc) Bureau 2020 county codes). The places every other source joins by county FIPS code.
+source: places is community.table('robotaxi_safety__places') include {
+  public:
+    #(doc) Five-digit county FIPS code: two for the state, three for the county.
+    county_fips
+    #(doc) County name as the Census Bureau writes it, such as "Maricopa County".
+    #(index)
+    county_name
+    #(doc) Two-letter state abbreviation.
+    state
+    #(doc) State name.
+    state_name
+} extend {
+  primary_key: county_fips
+  #(doc) County and state, such as "Maricopa County, AZ": the label the app shows.
+  #(index)
+  dimension: place is concat(county_name, ', ', state)
+}
+
+#(doc) Waymo's rider-only miles (no one in the driver's seat) by location through September 2026, from Waymo's
+#(doc) Safety Impact hub (CSV1). A location is a county, or one of Waymo's groups of counties ("Atlanta Area",
+#(doc) "San Francisco Bay Area", "All Locations (mileage blended)"), which have no county code.
+source: waymo_miles is community.table('robotaxi_safety__waymo_miles') include {
+  public:
+    #(doc) Waymo's location name: a county without the word "County", or a group of counties.
+    location
+    #(doc) County FIPS code; null for Waymo's groups of counties.
+    county_fips
+    #(doc) The metro area the county is part of, as this model names it (Phoenix for Maricopa County).
+    metro
+  internal: rider_only_miles
+} extend {
+  primary_key: location
+  #(doc) True for a single county, false for Waymo's groups of counties.
+  dimension: is_county is county_fips is not null
+  #(doc) Rider-only miles driven, summed over the locations in the query. Waymo's groups overlap the counties, so
+  #(doc) sum over counties only, or read one group.
+  measure: miles is rider_only_miles.sum()
+  #(doc) Rider-only miles in millions; null where Waymo lists a location with no miles yet (Clayton County).
+  measure: million_miles is nullif(rider_only_miles.sum(), 0) / 1000000
+
+  #(doc) Rider-only miles by county, most first.
+  view: by_county is {
+    where: is_county
+    group_by: location, metro, county_fips
+    aggregate: million_miles
+    order_by: million_miles desc
+  }
+}
+
+#(doc) Waymo's crash rates against human drivers on the same roads, from Waymo's Safety Impact hub (CSV3), through
+#(doc) September 2026, for four outcomes: any injury reported, any airbag deployment, suspected serious injury or
+#(doc) worse, and police-reported. The human benchmark is Waymo's dynamic benchmark: human crash rates for the same
+#(doc) counties, weighted to where Waymo drives, on surface streets. One row per outcome, location and crash type;
+#(doc) the "All Crashes" row of each outcome and location is the total of its crash types.
+source: waymo_benchmarks is community.table('robotaxi_safety__waymo_benchmarks') include {
+  public:
+    #(doc) The crash outcome compared: Any Injury, Any Airbag Deployment, Suspected Serious Injury+, Police Report.
+    outcome
+    #(doc) Waymo's location: a county, a group of counties, or "All Locations (mileage blended)".
+    location
+    #(doc) County FIPS code; null for Waymo's groups of counties.
+    county_fips
+    #(doc) True on the row that totals every crash type for its outcome and location.
+    all_crash_types
+    #(doc) Waymo's crash type: who or what was hit and how (V2V F2R is front to rear; Secondary Crash is a crash
+    #(doc) that follows another), or "All Crashes".
+    crash_type
+    #(doc) Waymo's own percent change against the benchmark as a fraction (-0.84 is 84% fewer), on the hub.
+    reduction
+    #(doc) Lower bound of Waymo's 95% confidence interval for the change, as a fraction.
+    reduction_lo
+    #(doc) Upper bound of Waymo's 95% confidence interval for the change, as a fraction.
+    reduction_hi
+  internal:
+    waymo_crashes, benchmark_crashes, waymo_per_million, waymo_per_million_lo, waymo_per_million_hi,
+    benchmark_per_million
+} extend {
+  join_one: m is waymo_miles on location = m.location
+
+  #(doc) True for a single county, false for Waymo's groups of counties.
+  dimension: is_county is county_fips is not null
+  #(doc) True on the rows for all of Waymo's locations together.
+  dimension: is_all_locations is location = 'All Locations (mileage blended)'
+  #(doc) The outcome in plain words.
+  dimension: outcome_label is pick 'Injury crashes' when outcome = 'Any Injury'
+    pick 'Airbag crashes' when outcome = 'Any Airbag Deployment'
+    pick 'Serious-injury crashes' when outcome = 'Suspected Serious Injury+'
+    pick 'Police-reported crashes' when outcome = 'Police Report'
+    else outcome
+  #(doc) Order of outcomes from most to least severe, for sorting.
+  dimension: outcome_order is pick 1 when outcome = 'Suspected Serious Injury+' pick 2 when outcome = 'Any Injury'
+    pick 3 when outcome = 'Any Airbag Deployment' else 4
+  #(doc) Waymo's location with "County" added to a single county, such as "Maricopa County".
+  dimension: location_label is pick concat(location, ' County') when county_fips is not null else location
+
+  #(doc) Waymo crashes with this outcome (Waymo's count).
+  measure: waymo_crash_count is waymo_crashes.sum()
+  #(doc) Crashes human drivers would be expected to have over the same miles on the same roads (Waymo's
+  #(doc) benchmark count).
+  measure: benchmark_crash_count is benchmark_crashes.sum()
+  #(doc) Waymo's rider-only miles, in millions, for the locations in the query.
+  measure: million_miles is m.rider_only_miles.sum() / 1000000
+  #(doc) Waymo crashes per million rider-only miles: Waymo crashes over rider-only miles.
+  measure: waymo_rate is waymo_crashes.sum() / nullif(m.rider_only_miles.sum() / 1000000, 0)
+  #(doc) Human-driver crashes per million miles on the same roads: benchmark crashes over the same miles.
+  measure: human_rate is benchmark_crashes.sum() / nullif(m.rider_only_miles.sum() / 1000000, 0)
+  #(doc) Percent fewer crashes than human drivers, as a fraction (0.84 is 84% fewer): one minus Waymo crashes over
+  #(doc) benchmark crashes. Equals Waymo's own reduction on a single row, sign flipped.
+  measure: pct_fewer is 1 - waymo_crashes.sum() / nullif(benchmark_crashes.sum(), 0)
+  #(doc) Lower bound of the percent fewer, from Waymo's 95% confidence interval (a single row only).
+  measure: pct_fewer_low is -max(reduction_hi)
+  #(doc) Upper bound of the percent fewer, from Waymo's 95% confidence interval (a single row only).
+  measure: pct_fewer_high is -min(reduction_lo)
+
+  #(doc) The headline: every outcome for all of Waymo's locations and crash types, most severe first.
+  view: kpis is {
+    where: is_all_locations and all_crash_types
+    group_by: outcome_label, outcome_order
+    aggregate: waymo_crash_count, benchmark_crash_count, million_miles, waymo_rate, human_rate, pct_fewer,
+      pct_fewer_low, pct_fewer_high
+    order_by: outcome_order
+  }
+
+  #(doc) Injury crashes per million miles for Waymo and for human drivers, county by county, most miles first.
+  view: by_county is {
+    where: is_county and all_crash_types and outcome = 'Any Injury'
+    group_by: location_label, county_fips, m.metro
+    aggregate: million_miles, waymo_crash_count, benchmark_crash_count, waymo_rate, human_rate, pct_fewer,
+      pct_fewer_low, pct_fewer_high
+    order_by: million_miles desc
+  }
+
+  #(doc) Each outcome county by county: the percent fewer, most miles first.
+  view: outcome_by_county is {
+    where: is_county and all_crash_types
+    group_by: location_label, county_fips
+    aggregate: million_miles
+    nest: outcomes is {
+      group_by: outcome_label, outcome_order
+      aggregate: waymo_crash_count, benchmark_crash_count, pct_fewer
+      order_by: outcome_order
+    }
+    order_by: million_miles desc
+  }
+
+  #(doc) Injury crashes by crash type, all locations: where Waymo's edge is largest and smallest.
+  view: by_crash_type is {
+    where: is_all_locations and not all_crash_types and outcome = 'Any Injury'
+    group_by: crash_type
+    aggregate: waymo_crash_count, benchmark_crash_count, waymo_rate, human_rate, pct_fewer
+    order_by: benchmark_crash_count desc
+  }
+}
+
+#(doc) Each Waymo crash on Waymo's Safety Impact hub (CSV2), September 2020 to September 2026, with its NHTSA crash
+#(doc) report ID, county, month, road type, crash type and outcome. One row per report version Waymo lists.
+source: waymo_crashes is community.table('robotaxi_safety__waymo_crashes') include {
+  public:
+    #(doc) NHTSA Standing General Order report ID; joins the crash reports.
+    report_id
+    #(doc) Month of the crash.
+    crash_month
+    #(doc) County FIPS code of the crash.
+    county_fips
+    #(doc) County name as Waymo writes it, without "County".
+    county
+    #(doc) Surface Street or Freeway.
+    road_type
+    #(doc) Waymo's crash type (V2V F2R is front to rear; Secondary Crash follows another crash).
+    crash_type
+    #(doc) True when the crash was reported to the police.
+    police_reported
+    #(doc) True when any injury was reported.
+    any_injury
+    #(doc) True when an airbag deployed in any vehicle.
+    any_airbag
+    #(doc) True when someone died.
+    fatal
+  internal: report_version, waymo_airbag, serious_injury
+} extend {
+  join_one: place is places on county_fips = place.county_fips
+
+  #(doc) True for a suspected serious injury or worse (Waymo's flag).
+  dimension: serious_or_worse is serious_injury = 'True'
+  #(doc) Year of the crash.
+  dimension: crash_year is year(crash_month)
+
+  #(doc) Waymo crashes on the hub, counted by report ID.
+  measure: crashes is count(report_id)
+  #(doc) Waymo crashes with any injury reported.
+  measure: injury_crashes is count(report_id) { where: any_injury }
+  #(doc) Waymo crashes with a suspected serious injury or worse.
+  measure: serious_crashes is count(report_id) { where: serious_or_worse }
+  #(doc) Waymo crashes with an airbag deployment in any vehicle.
+  measure: airbag_crashes is count(report_id) { where: any_airbag }
+  #(doc) Share of Waymo crashes with an injury reported: injury crashes over all crashes.
+  measure: injury_share is count(report_id) { where: any_injury } / nullif(count(report_id), 0)
+  #(doc) The newest month on the hub.
+  measure: latest_month is max(crash_month)
+
+  #(doc) Waymo crashes by month, with injury crashes: the record growing as the fleet grew.
+  view: by_month is {
+    group_by: crash_month
+    aggregate: crashes, injury_crashes, serious_crashes
+    order_by: crash_month
+  }
+  #(doc) Waymo crashes by year and county.
+  view: by_year_county is {
+    group_by: crash_year, county
+    aggregate: crashes, injury_crashes
+    order_by: crash_year, crashes desc
+  }
+}
+
+#(doc) NHTSA Standing General Order crash reports for automated driving systems (driverless and supervised), every
+#(doc) company, incidents April 2025 to November 2026 in NHTSA's current file. One row per report, at its latest
+#(doc) version. Narratives, addresses, locations and VINs are left out. These are counts: only Waymo publishes the
+#(doc) miles a rate needs.
+source: crashes is community.table('robotaxi_safety__crashes') include {
+  public:
+    #(doc) NHTSA report ID.
+    report_id
+    #(doc) Shared by reports from different companies about the same crash.
+    incident_id
+    #(doc) Company that filed the report.
+    #(index)
+    company
+    #(doc) Company operating the vehicle.
+    operator
+    #(doc) Month of the crash (NHTSA publishes the month only).
+    incident_month
+    #(doc) Hour of the day of the crash, 0 to 23.
+    incident_hour
+    #(doc) City as reported.
+    #(index)
+    city
+    #(doc) State as reported.
+    state
+    #(doc) County FIPS code, from Waymo's county for its reports, else a hand lookup or the Census place.
+    county_fips
+    #(doc) Where the county came from: waymo, hand or census.
+    county_source
+    #(doc) Vehicle make.
+    make
+    #(doc) Vehicle model.
+    model
+    #(doc) Who was supervising: None (driverless), In-Vehicle, Remote, or both.
+    operator_type
+    #(doc) Street, Intersection, Parking Lot, Highway / Freeway and others.
+    roadway_type
+    #(doc) What the automated vehicle hit, as NHTSA codes it.
+    crash_with
+    #(doc) Highest injury alleged, as NHTSA codes it.
+    injury_severity
+    #(doc) What the automated vehicle was doing just before the crash.
+    av_movement
+    #(doc) What the other party was doing just before the crash.
+    partner_movement
+    #(doc) Speed of the automated vehicle just before the crash, in mph.
+    av_speed_mph
+    #(doc) Whether any airbag deployed.
+    airbags
+    #(doc) Whether any vehicle was towed.
+    towed
+    #(doc) True when NHTSA withheld the narrative as confidential business information.
+    narrative_redacted
+    #(doc) True when the report notes rain.
+    rain
+    #(doc) True when the report ID is on Waymo's Safety Impact hub.
+    in_waymo_hub
+  internal: within_odd, report_type, report_version
+} extend {
+  primary_key: report_id
+  join_one: place is places on county_fips = place.county_fips
+
+  #(doc) Highest injury in plain words: Fatal, Serious, Moderate, Minor, No injury reported, or Unknown (kept apart).
+  dimension: severity is pick 'Fatal' when injury_severity = 'Fatality'
+    pick 'Serious' when injury_severity ~ 'Serious%'
+    pick 'Moderate' when injury_severity ~ 'Moderate%'
+    pick 'Minor' when injury_severity ~ 'Minor%'
+    pick 'No injury reported' when injury_severity ~ '%No Injured Reported%'
+    else 'Unknown'
+  #(doc) Order of severity from worst to none, for sorting.
+  dimension: severity_order is pick 1 when injury_severity = 'Fatality' pick 2 when injury_severity ~ 'Serious%'
+    pick 3 when injury_severity ~ 'Moderate%' pick 4 when injury_severity ~ 'Minor%'
+    pick 5 when injury_severity ~ '%No Injured Reported%' else 6
+  #(doc) True when an injury was alleged (minor or worse).
+  dimension: is_injury is injury_severity ~ r'^(Fatality|Serious|Moderate|Minor)'
+  #(doc) What was hit, grouped: cars and light trucks, trucks and buses, people outside vehicles (pedestrians,
+  #(doc) cyclists, scooters), motorcycles, fixed objects, animals, or other. This model's grouping of NHTSA's codes.
+  dimension: partner is pick 'Car, SUV, pickup or van'
+      when crash_with = 'Passenger Car' or crash_with = 'SUV' or crash_with = 'Pickup Truck' or crash_with = 'Van'
+        or crash_with = 'First Responder Vehicle'
+    pick 'Truck or bus' when crash_with = 'Heavy Truck' or crash_with = 'Bus'
+    pick 'Pedestrian, cyclist or scooter' when crash_with ~ 'Non-Motorist%'
+    pick 'Motorcycle' when crash_with = 'Motorcycle'
+    pick 'Fixed object' when crash_with = 'Other Fixed Object' or crash_with = 'Pole / Tree'
+    pick 'Animal' when crash_with = 'Animal'
+    else 'Other'
+  #(doc) Stopped or parked, or moving, just before the crash (from the automated vehicle's movement).
+  dimension: av_state is pick 'Stopped or parked' when av_movement = 'Stopped' or av_movement = 'Parked'
+    pick 'Unknown' when av_movement is null else 'Moving'
+  #(doc) True when no one was supervising in the vehicle or remotely (operator type None).
+  dimension: is_driverless is operator_type = 'None'
+
+  #(doc) Crash reports, one per report ID.
+  measure: reports is count()
+  #(doc) Crash reports alleging an injury, minor or worse.
+  measure: injury_reports is count() { where: is_injury }
+  #(doc) Crash reports alleging a serious or fatal injury.
+  measure: serious_reports is count() { where: severity = 'Fatal' or severity = 'Serious' }
+  #(doc) Crash reports alleging a death.
+  measure: fatal_reports is count() { where: severity = 'Fatal' }
+  #(doc) Crash reports where the automated vehicle was stopped or parked.
+  measure: stopped_reports is count() { where: av_state = 'Stopped or parked' }
+  #(doc) Share of reports where the automated vehicle was stopped or parked: those reports over all reports.
+  measure: stopped_share is count() { where: av_state = 'Stopped or parked' } / nullif(count(), 0)
+  #(doc) Share of reports alleging an injury: injury reports over all reports, Unknown included in the total.
+  measure: injury_share is count() { where: is_injury } / nullif(count(), 0)
+  #(doc) Companies filing reports.
+  measure: companies is count(company)
+  #(doc) Newest month in the crash reports.
+  measure: latest_month is max(incident_month)
+  #(doc) Oldest month in the crash reports.
+  measure: first_month is min(incident_month)
+
+  #(doc) The crash reports in numbers: reports, injuries, serious and fatal, companies and span.
+  view: kpis is {
+    aggregate: reports, injury_reports, serious_reports, fatal_reports, stopped_share, companies, first_month,
+      latest_month
+  }
+  #(doc) Reports by company, most first.
+  view: by_company is {
+    group_by: company
+    aggregate: reports, injury_reports, serious_reports, stopped_share
+    order_by: reports desc
+  }
+  #(doc) Reports by month and company.
+  view: by_month is {
+    group_by: incident_month
+    aggregate: reports, injury_reports
+    nest: by_company is { group_by: company; aggregate: reports }
+    order_by: incident_month
+  }
+  #(doc) Reports by county, most first.
+  view: by_county is {
+    group_by: place.place, county_fips
+    aggregate: reports, injury_reports, serious_reports
+    nest: by_company is { group_by: company; aggregate: reports; order_by: reports desc }
+    order_by: reports desc
+  }
+  #(doc) Reports by what was hit, most first.
+  view: by_partner is {
+    group_by: partner
+    aggregate: reports, injury_reports, stopped_share
+    order_by: reports desc
+  }
+  #(doc) Reports by highest injury, worst first.
+  view: by_severity is {
+    group_by: severity, severity_order
+    aggregate: reports
+    order_by: severity_order
+  }
+  #(doc) Reports by whether the automated vehicle was stopped or moving.
+  view: by_av_state is {
+    group_by: av_state
+    aggregate: reports, injury_reports
+    order_by: reports desc
+  }
+  #(doc) The reports a reader would check, newest first.
+  view: records is {
+    group_by: report_id, incident_month, company, city, state, place.place, crash_with, partner, severity,
+      av_movement, av_speed_mph, roadway_type, is_driverless
+    order_by: incident_month desc, report_id
+  }
+}
+
+#(doc) The newest year in the FARS table.
+source: fars_latest is community.table('robotaxi_safety__fars_county_year') -> {
+  aggregate: latest_year is max(`year`)
+}
+
+#(doc) Fatal crashes and deaths on US roads by county and year, 2019 to 2024, from NHTSA's Fatality Analysis
+#(doc) Reporting System (FARS): every crash on a public road in which someone died within 30 days. Every US county
+#(doc) with a fatal crash that year; a county with none has no row.
+source: fars is community.table('robotaxi_safety__fars_county_year') include {
+  public:
+    #(doc) Year of the crashes.
+    `year`
+    #(doc) County FIPS code.
+    county_fips
+    #(doc) County name (Census), such as "Maricopa County".
+    county_name
+    #(doc) Two-letter state abbreviation.
+    state
+  internal: fatal_crashes, deaths, fatal_crashes_non_freeway, deaths_non_freeway
+} extend {
+  join_cross: latest is fars_latest
+
+  #(doc) True for the newest year FARS covers.
+  dimension: is_latest_year is `year` = latest.latest_year
+
+  #(doc) Fatal crashes.
+  measure: fatal_crash_count is fatal_crashes.sum()
+  #(doc) People killed.
+  measure: death_count is deaths.sum()
+  #(doc) People killed on roads other than interstates, freeways and expressways (FUNC_SYS 1 and 2): closer to the
+  #(doc) streets robotaxis drive.
+  measure: street_death_count is deaths_non_freeway.sum()
+  #(doc) People killed in the newest FARS year.
+  measure: deaths_latest_year is deaths.sum() { where: is_latest_year }
+  #(doc) People killed per year, on average, over the years in the query.
+  measure: deaths_per_year is deaths.sum() / nullif(count(`year`), 0)
+
+  #(doc) Deaths by year, all US counties.
+  view: by_year is {
+    group_by: `year`
+    aggregate: fatal_crash_count, death_count, street_death_count
+    order_by: `year`
+  }
+}
+
+#(doc) One row per county where a driverless crash report was filed: the crash reports, Waymo's miles and injury
+#(doc) rate against human drivers, Waymo's hub crashes, and the deaths on the same county's roads (FARS). Each
+#(doc) dataset is joined on county FIPS code. A county one dataset lacks is null there, never zero. The periods differ:
+#(doc) crash reports April 2025 to November 2026, Waymo's miles and rates September 2020 to September 2026, FARS
+#(doc) 2019 to 2024.
+source: counties is places extend {
+  join_many: crash is crashes on county_fips = crash.county_fips
+  join_one: miles is waymo_miles on county_fips = miles.county_fips
+  join_many: bench is waymo_benchmarks on county_fips = bench.county_fips
+  join_many: road_deaths is fars on county_fips = road_deaths.county_fips
+
+  #(doc) Driverless crash reports in the county (NHTSA, every company).
+  measure: reports is crash.count()
+  #(doc) Crash reports alleging an injury.
+  measure: injury_reports is crash.count() { where: crash.is_injury }
+  #(doc) Waymo's rider-only miles in the county, in millions (Waymo hub); null where Waymo reports no miles.
+  measure: waymo_million_miles is nullif(miles.rider_only_miles.sum(), 0) / 1000000
+  #(doc) Waymo injury crashes per million rider-only miles (Waymo hub: Waymo's count over its miles).
+  measure: waymo_injury_rate is bench.waymo_crashes.sum() { where: bench.outcome = 'Any Injury' and bench.all_crash_types }
+    / nullif(miles.rider_only_miles.sum() / 1000000, 0)
+  #(doc) Human-driver injury crashes per million miles on the same roads (Waymo's dynamic benchmark over the same
+  #(doc) miles).
+  measure: human_injury_rate is bench.benchmark_crashes.sum() { where: bench.outcome = 'Any Injury' and bench.all_crash_types }
+    / nullif(miles.rider_only_miles.sum() / 1000000, 0)
+  #(doc) People killed on the county's roads in the newest FARS year, by any driver.
+  measure: road_deaths_latest is road_deaths.deaths.sum() { where: road_deaths.is_latest_year }
+  #(doc) People killed on the county's roads per year, 2019 to 2024 (FARS), averaged over the years with a death
+  #(doc) (a year with none has no FARS row).
+  measure: road_deaths_per_year is road_deaths.deaths.sum() / nullif(count(road_deaths.`year`), 0)
+
+  #(doc) Every county, most crash reports first, with Waymo's rates and the road deaths beside them.
+  view: overview is {
+    group_by: place, county_fips, state_name
+    aggregate: reports, injury_reports, waymo_million_miles, waymo_injury_rate, human_injury_rate,
+      road_deaths_latest, road_deaths_per_year
+    order_by: reports desc
+  }
+  #(doc) One county's deaths on its roads, year by year (FARS).
+  view: deaths_by_year is {
+    #(doc) FARS year.
+    group_by: yr is road_deaths.`year`
+    aggregate: road_deaths.death_count, road_deaths.street_death_count
+    order_by: yr
+  }
+}
+
+#(doc) Figures Swiss Re reported, not measured here: its study of Waymo's insurance claims (published December 10,
+#(doc) 2026). Shown only as Swiss Re's, with its link; no rate in this model uses them.
+source: reported is community.table('robotaxi_safety__reported') include {
+  public:
+    #(doc) Who reported the figure.
+    reporter
+    #(doc) What the figure measures, in the reporter's terms.
+    measure
+    #(doc) The period the figure covers.
+    period
+    #(doc) The figure.
+    value
+    #(doc) Its unit.
+    unit
+    #(doc) When it was published.
+    published
+    #(doc) Where it was published.
+    url
+    #(doc) The reporter's own words for it, a headline at most.
+    quote
+} extend {
+  #(doc) Every reported figure.
+  view: figures is {
+    group_by: reporter, measure, value, unit, period, published, url
+    order_by: value desc
+  }
+}
