@@ -16,6 +16,13 @@
         "app-builder"
       ]
     },
+    "build-next-topic": {
+      "description": "On a schedule, from a workspace agent: takes the first two topics of the merged topics.md, picks the one that is due and stages its build in a new package, ending in the app's pull request for review. One app per run.",
+      "instructions": "workflows/build-next-topic/instructions.md",
+      "skillSets": [
+        "app-builder"
+      ]
+    },
     "revisit-app": {
       "description": "Monthly, from a workspace agent: picks the published community app gone longest without a change and stages a revisit of it in its own package, ending in a pull request for review.",
       "instructions": "workflows/revisit-app/instructions.md",

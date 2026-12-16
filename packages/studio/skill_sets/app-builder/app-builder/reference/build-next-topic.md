@@ -1,9 +1,10 @@
 # Build next topic
 
 A person asks, in a chat that picks the `app-builder` skill set, to build one of the topics in `topics.md` in
-`studio`, naming its package, for example "Build the next topic: measles-2026". This turn may have no agent
-computer, no web and no files. It only starts the build in a new package; the agent computer reads the topic from
-the list and builds the app.
+`studio`, naming its package, for example "Build the next topic: measles-2026". Or the scheduled `build-next-topic`
+workflow has picked one of the list's first two topics and starts its build from step 2. A person's turn may have no
+agent computer, no web and no files. It only starts the build in a new package; the agent computer reads the topic
+from the list and builds the app.
 
 ## Steps
 
@@ -12,7 +13,8 @@ the list and builds the app.
    package name from `topics.md`.
 2. **Start the build.** If `stage_work` is not offered to you, stop and say the build needs someone who can edit
    `studio`, in a chat they start themselves. Otherwise call it with `new_package` the package name
-   and `target` `{"skill_set": "app-builder", "package": "studio"}`. Its `summary` is "build <name>". Its
+   and `target` `{"skill_set": "app-builder", "package": "studio"}`; the agent computer with no draft, as the
+   scheduled run is, takes the same call. Its `summary` is "build <name>". Its
    `instruction` is:
 
    "Read the `app-builder` skill first. Build the app for the topic whose package is `<name>`. Read its entry in
@@ -24,7 +26,7 @@ the list and builds the app.
    https://github.com/credibledata/community-apps/pulls already adds it, stop. This build was started from
    `topics.md`, which asks for the app's data in managed tables in the `community` database and for its pull
    request to be opened for review when it is ready."
-   followed by anything else the person's message asks.
+   followed by anything else the person's message asks, or what the workflow's step says to end it with.
 
    If the name is refused as taken, stop and say so; never pick another name for the same topic.
 3. **Hand over.** Reply with the package name and the instruction you staged. Say the build runs on the agent

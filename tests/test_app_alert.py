@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from app_alert import LIMIT, live_message, main, opened_message, posts  # noqa: E402
+from app_alert import LIMIT, live_message, main, opened_message, posts, topics, topics_message  # noqa: E402
 
 SHARE = """# Sharing Coffee prices
 
@@ -29,6 +29,29 @@ final-first-phone.jpg
 ## Facts
 
 - 40%: coffee_yoy
+"""
+
+TOPICS = """# Topics for the next community apps
+
+Updated 2026-12-14. To build one, pick the `app-builder` skill set in a chat. Reorder, edit, or
+add a topic with `Added by:` your name.
+
+## 1. How safe are robotaxis <city by city>
+
+- Package: `robotaxi-safety`
+- Talked about: a study, https://example.com/a-study
+- Date: this week, as the study (https://example.com/a-study) runs in the news (AP, https://example.com/ap)
+- Data: crash reports from NHTSA, https://example.com/data
+
+## 2. A 10% cap on credit card interest
+
+- Package: `credit-card-rate-cap` (lowercase, hyphens)
+- Date: this week
+
+## 7. The Christmas Eve supermoon
+
+- Package: `supermoon-distances`
+- Date: full moon December 24
 """
 
 
@@ -136,6 +159,68 @@ class AlertTest(unittest.TestCase):
                     self.refreshing(flow)
                 self.assertNotIn("refreshes itself", self.text(opened_message(self.pkg, self.app, self.site)))
                 self.assertNotIn("refresh", self.text(live_message(self.pkg, self.app, {"version": "0.0.1"})))
+
+    def topics_file(self, text, name="topics.md"):
+        path = self.pkg.parent / name
+        path.write_text(text)
+        return str(path)
+
+    def test_topics_come_in_the_files_order_with_package_and_date_and_no_links(self):
+        self.assertEqual(topics(TOPICS), [
+            {"title": "How safe are robotaxis <city by city>", "package": "robotaxi-safety",
+             "date": "this week, as the study runs in the news (AP)"},
+            {"title": "A 10% cap on credit card interest", "package": "credit-card-rate-cap", "date": "this week"},
+            {"title": "The Christmas Eve supermoon", "package": "supermoon-distances", "date": "full moon December 24"},
+        ])
+
+    def test_the_topics_message_links_the_pull_request_and_says_which_two_get_built(self):
+        message = topics_message(TOPICS, self.app)
+        head, built, rest = (b["text"]["text"] for b in message["blocks"])
+        self.assertIn("proposed 2026-12-14", head)
+        self.assertIn(f"<{self.app}|credibledata/community-apps#61>", head)
+        self.assertIn("then merge it", head)
+        self.assertIn("1. *How safe are robotaxis &lt;city by city&gt;* (`robotaxi-safety`)", built)
+        self.assertIn("2. *A 10% cap on credit card interest* (`credit-card-rate-cap`)", built)
+        self.assertNotIn("supermoon", built)
+        # A person's order stands, whatever number the heading still carries.
+        self.assertIn("3. *The Christmas Eve supermoon* (`supermoon-distances`)", rest)
+        self.assertNotIn("example.com", self.text(message))
+
+    def test_a_list_of_two_has_no_rest(self):
+        two = TOPICS[:TOPICS.index("## 7.")]
+        self.assertEqual(len(topics_message(two, self.app)["blocks"]), 2)
+
+    def test_a_list_the_alert_cannot_read_still_points_at_the_pull_request(self):
+        message = topics_message("# Topics\n\nUpdated 2026-12-14.\n", self.app)
+        self.assertIn("found no topic", self.text(message))
+        self.assertIn(self.app, self.text(message))
+
+    def test_a_long_date_line_is_cut(self):
+        long = TOPICS.replace("- Date: this week\n", "- Date: " + "word " * 80 + "\n")
+        self.assertTrue(topics(long)[1]["date"].endswith(" ..."))
+        self.assertLessEqual(len(topics(long)[1]["date"]), 164)
+
+    def test_a_push_that_keeps_the_lists_date_posts_nothing(self):
+        # A person reordered the list: the same date, another order.
+        reordered = TOPICS.replace("## 7. The Christmas Eve supermoon", "## 1. The Christmas Eve supermoon")
+        with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": "https://hooks.slack.com/services/T/B/x"}), \
+                mock.patch("urllib.request.urlopen") as sent:
+            code = main(["topics", self.topics_file(reordered), "--app-pr", self.app,
+                         "--before", self.topics_file(TOPICS, "before.md")])
+            self.assertEqual(code, 0)
+            sent.assert_not_called()
+
+    def test_a_push_with_a_new_date_or_nothing_before_it_posts(self):
+        newer = TOPICS.replace("Updated 2026-12-14", "Updated 2026-12-21")
+        for before in (self.topics_file(TOPICS, "before.md"), str(self.pkg.parent / "absent.md"), None):
+            with self.subTest(before=before), \
+                    mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": "https://hooks.slack.com/services/T/B/x"}), \
+                    mock.patch("urllib.request.urlopen") as sent:
+                sent.return_value.__enter__.return_value.status = 200
+                args = ["topics", self.topics_file(newer), "--app-pr", self.app] + (["--before", before] if before else [])
+                self.assertEqual(main(args), 0)
+                sent.assert_called_once()
+                self.assertIn("proposed 2026-12-21", json.loads(sent.call_args[0][0].data)["blocks"][0]["text"]["text"])
 
     def test_without_a_webhook_nothing_is_posted_and_the_run_passes(self):
         with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": ""}), mock.patch("urllib.request.urlopen") as sent:
