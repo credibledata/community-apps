@@ -1,0 +1,5 @@
+{
+  "name": "robotaxi-safety",
+  "version": "0.0.1",
+  "description": "How safe are robotaxis: Waymo's crashes against human drivers county by county, every company's NHTSA crash reports, and road deaths beside them."
+}

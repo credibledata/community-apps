@@ -1,0 +1,11 @@
+{
+ "check": "check_interactions",
+ "public": "9e2c03aa4bda2db5051f117b584e9bbe85d35b97982ae01fab4a0c9981a81c38",
+ "viewport": "1280x900",
+ "entity": null,
+ "headline": {
+  "1280x800": "ok",
+  "390x844": "ok"
+ },
+ "findings": []
+}
