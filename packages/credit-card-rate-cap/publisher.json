@@ -1,0 +1,5 @@
+{
+  "name": "credit-card-rate-cap",
+  "version": "0.0.1",
+  "description": "How many credit card plans a 10% interest cap would reach, by issuer and credit tier, beside the Fed card rate since 1994 and CFPB complaints by state."
+}

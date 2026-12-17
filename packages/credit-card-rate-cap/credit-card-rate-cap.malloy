@@ -1,0 +1,415 @@
+##! experimental.access_modifiers
+
+// Card plans (CFPB Terms of Credit Card Plans survey), card rates and revolving credit (Fed G.19), and card
+// complaints (CFPB Consumer Complaint Database). The survey and the complaints name a company differently,
+// so `issuer` matches both to one short name by hand for the largest issuers; the rest keep their own name.
+
+#(doc) One row per credit card plan an institution reported to the CFPB survey, per release (twice a year, 2023 H1 to 2025 H2). APRs are percent; a tier the plan does not offer is blank.
+source: plans is community.table('credit_card_rate_cap__plans') include {
+  public:
+    #(doc) Row identifier for the plan in this release
+    plan_id
+    #(doc) The reporting institution's name as the survey gives it
+    institution
+    #(doc) True when the institution is one of the 25 largest card issuers in the survey
+    top25
+    #(doc) The plan's name
+    product
+    #(doc) The survey's "as of" date for the release
+    report_date
+    #(doc) Survey release, such as "2025 H2"
+    release
+    #(doc) Where the plan is offered: National, Regional or One State/Territory
+    availability
+    #(doc) States where a regional or one-state plan is offered, as the survey lists them
+    state
+    #(doc) True for a secured card (backed by a deposit)
+    secured
+    #(doc) Index the variable APR follows, such as Prime
+    rate_index
+    #(doc) Purchase APR offered to a borrower with no credit score, percent
+    apr_no_score
+    #(doc) Purchase APR offered to a borrower with a score of 619 or less, percent
+    apr_poor
+    #(doc) Purchase APR offered to a borrower with a score of 620 to 719, percent
+    apr_good
+    #(doc) Purchase APR offered to a borrower with a score of 720 or more, percent
+    apr_great
+    #(doc) Lowest purchase APR the plan charges any borrower, percent
+    apr_min
+    #(doc) Median purchase APR the plan charged its accounts, percent (2024 H2 releases on)
+    apr_median
+    #(doc) Highest purchase APR the plan charges any borrower, percent
+    apr_max
+    #(doc) True when the plan offers an introductory APR
+    intro_apr_offered
+    #(doc) Annual fee, dollars
+    annual_fee
+    #(doc) Late fee, dollars
+    late_fee
+    #(doc) Foreign transaction fee, percent
+    foreign_fee_pct
+    #(doc) Grace period before purchase interest is charged, days
+    grace_period_days
+    #(doc) True when the plan pays rewards
+    has_rewards
+    #(doc) True when the plan pays cash-back rewards
+    cashback_rewards
+    #(doc) True when the plan pays travel rewards
+    travel_rewards
+    #(doc) True when the plan is offered to borrowers with a score of 619 or less
+    targets_poor
+    #(doc) True when the plan is offered to borrowers with a score of 620 to 719
+    targets_good
+    #(doc) True when the plan is offered to borrowers with a score of 720 or more
+    targets_great
+    #(doc) True when the plan charges an annual fee
+    has_annual_fee
+  internal:
+    purchase_apr_offered, apr_varies_by_tier, balance_transfer_offered, cash_advance_apr_median,
+    cash_advance_apr_max, monthly_fee, balance_transfer_fee_pct, cash_advance_fee_pct, targets_no_score
+} extend {
+  #(doc) The issuer's short name, matched by hand across the survey and the complaints for the largest issuers; other institutions keep their survey name
+  dimension: issuer is pick 'Capital One' when upper(institution) ~ r'CAPITAL ONE'
+    pick 'Chase' when upper(institution) ~ r'JPMORGAN'
+    pick 'Citi' when upper(institution) ~ r'^CITIBANK'
+    pick 'Synchrony' when upper(institution) ~ r'SYNCHRONY'
+    pick 'American Express' when upper(institution) ~ r'AMERICAN EXPRESS'
+    pick 'Bank of America' when upper(institution) ~ r'^BANK OF AMERICA'
+    pick 'Bread Financial (Comenity)' when upper(institution) ~ r'COMENITY'
+    pick 'Wells Fargo' when upper(institution) ~ r'^WELLS FARGO'
+    pick 'Goldman Sachs' when upper(institution) ~ r'GOLDMAN SACHS'
+    pick 'Barclays' when upper(institution) ~ r'^BARCLAYS'
+    pick 'Discover' when upper(institution) ~ r'^DISCOVER'
+    pick 'U.S. Bank' when upper(institution) ~ r'^U\.?S\.? BANK|U\.S\. BANCORP'
+    pick 'TD Bank' when upper(institution) ~ r'^TD BANK'
+    pick 'Navy Federal' when upper(institution) ~ r'NAVY FEDERAL'
+    pick 'First National Bank of Omaha' when upper(institution) ~ r'FIRST NATIONAL BANK OF OMAHA'
+    pick 'PNC' when upper(institution) ~ r'^PNC BANK'
+    pick 'Citizens' when upper(institution) ~ r'^CITIZENS BANK'
+    pick 'Credit One' when upper(institution) ~ r'^CREDIT ONE'
+    pick 'USAA' when upper(institution) ~ r'^USAA'
+    pick 'Truist' when upper(institution) ~ r'^TRUIST'
+    pick 'Fifth Third' when upper(institution) ~ r'^FIFTH THIRD'
+    pick 'PenFed' when upper(institution) ~ r'^PENTAGON FEDERAL'
+    else institution
+  #(doc) True for the latest survey release, 2025 H2
+  dimension: is_latest is release = '2025 H2'
+  #(doc) The plan's lowest APR is above 10%, so a 10% cap would bind for every borrower on it
+  dimension: all_above_cap is apr_min > 10
+  #(doc) Which score tiers the plan is offered to, as a label
+  dimension: tier_label is pick 'Poor score (619 or less)' when targets_poor and not targets_good and not targets_great
+    pick 'Great score (720 or more)' when targets_great and not targets_good and not targets_poor
+    pick 'Good score (620 to 719)' when targets_good and not targets_poor and not targets_great
+    else 'Several tiers'
+  #(doc) The plan's lowest APR in a two-point band, such as 18 for 18% to under 20%; null when it reports none
+  dimension: apr_band is floor(apr_min / 2) * 2
+  #(doc) The plan's annual fee in a band a reader would name
+  dimension: fee_band is pick 'No fee' when annual_fee = 0 or annual_fee is null
+    pick 'Under $100' when annual_fee < 100
+    pick '$100 to $299' when annual_fee < 300
+    else '$300 or more'
+  #(doc) Whether the plan pays rewards, as a label
+  dimension: rewards_label is pick 'Rewards' when has_rewards else 'No rewards'
+
+  #(doc) Number of card plans
+  measure: plan_count is count()
+  #(doc) Number of plans that report a lowest APR
+  measure: plans_with_apr is count() { where: apr_min is not null }
+  #(doc) Number of plans whose lowest APR is above 10%
+  measure: plans_above_cap is count() { where: apr_min > 10 }
+  #(doc) Share of plans with an APR whose lowest APR is above 10%
+  measure: share_above_cap is plans_above_cap / nullif(plans_with_apr, 0)
+  #(doc) Average lowest APR across plans, percent
+  measure: avg_apr_min is avg(apr_min)
+  #(doc) Average highest APR across plans, percent
+  measure: avg_apr_max is avg(apr_max)
+  #(doc) Average APR offered to a score of 619 or less, percent
+  measure: avg_apr_poor is avg(apr_poor)
+  #(doc) Average APR offered to a score of 620 to 719, percent
+  measure: avg_apr_good is avg(apr_good)
+  #(doc) Average APR offered to a score of 720 or more, percent
+  measure: avg_apr_great is avg(apr_great)
+  #(doc) Average of the plans' median APRs, percent (2024 H2 releases on)
+  measure: avg_apr_median is avg(apr_median)
+  #(doc) Average annual fee across plans, dollars, counting no fee as zero
+  measure: avg_annual_fee is avg(annual_fee)
+  #(doc) Number of plans that pay rewards
+  measure: rewards_plans is count() { where: has_rewards }
+  #(doc) Number of distinct institutions reporting plans
+  measure: institution_count is count(institution)
+
+  #(doc) Plans above the cap by release
+  view: by_release is {
+    group_by: release
+    aggregate: plan_count, plans_with_apr, plans_above_cap, share_above_cap, avg_apr_min, avg_apr_max
+    order_by: release
+  }
+  #(doc) Latest-release plans above the cap by issuer
+  view: by_issuer is {
+    where: is_latest
+    group_by: issuer
+    aggregate: plan_count, plans_above_cap, share_above_cap, avg_apr_great, avg_apr_good, avg_apr_poor, avg_annual_fee
+    order_by: plan_count desc
+  }
+  #(doc) Latest-release APRs by the score tier a plan is offered to
+  view: by_tier is {
+    where: is_latest
+    group_by: tier_label
+    aggregate: plan_count, plans_with_apr, plans_above_cap, share_above_cap, avg_apr_min, avg_apr_max
+    order_by: plan_count desc
+  }
+  #(doc) The plans a reader would check, highest lowest-APR first
+  view: records is {
+    select: release, issuer, product, availability, apr_min, apr_max, apr_great, apr_good, apr_poor, annual_fee, has_rewards
+    order_by: apr_min desc
+    limit: 50
+  }
+  #(doc) The headline numbers for any scope the explorer sets: plans, those above 10%, and average APRs
+  view: totals is {
+    aggregate: plan_count, plans_with_apr, plans_above_cap, share_above_cap, avg_apr_min, avg_apr_great, avg_apr_good, avg_apr_poor, avg_annual_fee, institution_count
+  }
+  #(doc) Plans above the cap by score tier, any release
+  view: tiers is {
+    group_by: tier_label
+    aggregate: plan_count, plans_with_apr, plans_above_cap, share_above_cap, avg_apr_min
+    order_by: plan_count desc
+  }
+  #(doc) Each issuer's plans, APRs and fees, any release, most plans first
+  view: issuer_profile is {
+    group_by: issuer
+    aggregate: plan_count, plans_with_apr, plans_above_cap, share_above_cap, avg_apr_min, avg_apr_great, avg_apr_good, avg_apr_poor, avg_annual_fee, rewards_plans
+    order_by: plan_count desc
+  }
+  #(doc) How many plans have each lowest APR, in two-point bands
+  view: apr_spread is {
+    where: apr_band is not null
+    group_by: apr_band
+    aggregate: plan_count
+    order_by: apr_band
+  }
+  #(doc) APRs for plans with and without rewards, any release
+  view: rewards is {
+    group_by: rewards_label
+    aggregate: plan_count, plans_above_cap, share_above_cap, avg_apr_great, avg_apr_good, avg_apr_poor
+    order_by: rewards_label desc
+  }
+  #(doc) Plans by annual fee band
+  view: fees is {
+    group_by: fee_band
+    aggregate: plan_count, share_above_cap, avg_apr_min
+    order_by: fee_band
+  }
+  #(doc) Plans by who can get them: nationally, regionally, or in one state
+  view: reach is {
+    group_by: availability
+    aggregate: plan_count, share_above_cap, avg_apr_min
+    order_by: plan_count desc
+  }
+  #(doc) Latest-release APRs for plans with and without rewards
+  view: by_rewards is {
+    where: is_latest
+    group_by: has_rewards
+    aggregate: plan_count, plans_above_cap, avg_apr_great, avg_apr_good, avg_apr_poor
+  }
+}
+
+#(doc) One row per month and Fed G.19 series: the commercial bank card rate (all accounts, and accounts assessed interest), percent, and revolving consumer credit outstanding, millions of dollars
+source: rates is community.table('credit_card_rate_cap__rates') include {
+  public:
+    #(doc) Series key: card_rate_all_accounts, card_rate_assessed_interest or revolving_credit
+    series
+    #(doc) The Fed's series code
+    fed_series
+    #(doc) The Fed's description of the series
+    description
+    #(doc) Unit of the value: Percent or Currency
+    unit
+    #(doc) First day of the month observed
+    `month`
+    #(doc) The observed value: percent for a rate, millions of dollars for revolving credit
+    value
+  internal: unit_mult
+} extend {
+  #(doc) Average card rate on all accounts, percent
+  measure: card_rate is avg(value) { where: series = 'card_rate_all_accounts' }
+  #(doc) Average card rate on accounts assessed interest, percent
+  measure: card_rate_assessed is avg(value) { where: series = 'card_rate_assessed_interest' }
+  #(doc) Average revolving consumer credit outstanding, billions of dollars
+  measure: revolving_credit_bn is avg(value) { where: series = 'revolving_credit' } / 1000
+
+  #(doc) Lowest, highest and latest yearly card rate since 1994
+  view: rate_range is {
+    where: series = 'card_rate_all_accounts' and `month` >= @1994-01-01
+    aggregate:
+      #(doc) Lowest monthly card rate observed since 1994, percent
+      lowest_rate is min(value)
+      #(doc) Highest monthly card rate observed since 1994, percent
+      highest_rate is max(value)
+      #(doc) Latest month with a card rate
+      latest_month is max(`month`)
+  }
+  #(doc) Card rates and revolving credit by year since 1994
+  view: by_year is {
+    where: `month` >= @1994-01-01
+    group_by: yr is `month`.year
+    aggregate: card_rate, card_rate_assessed, revolving_credit_bn
+    order_by: yr
+  }
+}
+
+#(doc) One row per credit card complaint sent to the CFPB, December 2011 on. A complaint is a consumer's account, not a finding.
+source: complaints is community.table('credit_card_rate_cap__complaints') include {
+  public:
+    #(doc) The CFPB's complaint ID
+    complaint_id
+    #(doc) Date the CFPB received the complaint
+    date_received
+    #(doc) Product as the consumer chose it
+    product
+    #(doc) Sub-product, such as General-purpose credit card
+    sub_product
+    #(doc) The issue the consumer chose
+    issue
+    #(doc) The sub-issue the consumer chose
+    sub_issue
+    #(doc) The company the complaint was sent to, as the CFPB names it
+    company
+    #(doc) The consumer's state, as they gave it
+    state
+    #(doc) How the complaint was submitted
+    submitted_via
+    #(doc) How the company responded
+    company_response
+    #(doc) True when the company responded on time
+    timely
+  internal: tags
+} extend {
+  #(doc) The issuer's short name, matched by hand to the survey's for the largest issuers; other companies keep their CFPB name. Credit One is not matched: the CFPB lists no Credit One Bank, and the card complaints that may be its (CLGF Holdco 1, LLC) cannot be tied to it from a public source, so they keep their CFPB name
+  dimension: issuer is pick 'Capital One' when upper(company) ~ r'CAPITAL ONE'
+    pick 'Chase' when upper(company) ~ r'JPMORGAN'
+    pick 'Citi' when upper(company) ~ r'^CITIBANK'
+    pick 'Synchrony' when upper(company) ~ r'SYNCHRONY'
+    pick 'American Express' when upper(company) ~ r'AMERICAN EXPRESS'
+    pick 'Bank of America' when upper(company) ~ r'^BANK OF AMERICA'
+    pick 'Bread Financial (Comenity)' when upper(company) ~ r'BREAD FINANCIAL|COMENITY|ALLIANCE DATA'
+    pick 'Wells Fargo' when upper(company) ~ r'^WELLS FARGO'
+    pick 'Goldman Sachs' when upper(company) ~ r'GOLDMAN SACHS'
+    pick 'Barclays' when upper(company) ~ r'^BARCLAYS'
+    pick 'Discover' when upper(company) ~ r'^DISCOVER'
+    pick 'U.S. Bank' when upper(company) ~ r'U\.S\. BANCORP'
+    pick 'TD Bank' when upper(company) ~ r'^TD BANK'
+    pick 'Navy Federal' when upper(company) ~ r'NAVY FEDERAL'
+    pick 'First National Bank of Omaha' when upper(company) ~ r'FIRST NATIONAL BANK OF OMAHA'
+    pick 'PNC' when upper(company) ~ r'^PNC BANK'
+    pick 'Citizens' when upper(company) ~ r'^CITIZENS FINANCIAL'
+    pick 'USAA' when upper(company) ~ r'UNITED SERVICES AUTOMOBILE'
+    pick 'Truist' when upper(company) ~ r'^TRUIST'
+    pick 'Fifth Third' when upper(company) ~ r'^FIFTH THIRD'
+    pick 'PenFed' when upper(company) ~ r'^PENTAGON FEDERAL'
+    else company
+  #(doc) True for a complaint sent to a credit bureau (Equifax, TransUnion, Experian) rather than a card issuer
+  dimension: is_bureau is upper(company) ~ r'^(EQUIFAX|TRANSUNION|EXPERIAN)'
+  #(doc) Year the complaint was received
+  dimension: year_received is date_received.year
+
+  #(doc) Number of complaints
+  measure: complaint_count is count()
+  #(doc) Share of complaints the company answered on time
+  measure: timely_share is count() { where: timely } / nullif(count(), 0)
+
+  #(doc) Complaints by year
+  view: by_year is { group_by: year_received aggregate: complaint_count order_by: year_received }
+  #(doc) Complaints to issuers (not bureaus) since 2023 by issuer
+  view: by_issuer is {
+    where: not is_bureau and date_received >= @2023-01-01
+    group_by: issuer
+    aggregate: complaint_count, timely_share
+    order_by: complaint_count desc
+    limit: 25
+  }
+  #(doc) Complaints since 2023 by issue
+  view: by_issue is {
+    where: date_received >= @2023-01-01
+    group_by: issue
+    aggregate: complaint_count
+    order_by: complaint_count desc
+    limit: 15
+  }
+  #(doc) Complaints since 2023, and the share answered on time
+  view: since_2023 is {
+    where: date_received >= @2023-01-01
+    aggregate: complaint_count, timely_share
+  }
+  #(doc) Complaints since 2023 by state
+  view: by_state is {
+    where: date_received >= @2023-01-01
+    group_by: state
+    aggregate: complaint_count
+    order_by: complaint_count desc
+  }
+}
+
+#(doc) Each issuer's complaints since 2023 (not to the credit bureaus), one row per issuer
+source: issuer_complaints is complaints -> {
+  where: not is_bureau and date_received >= @2023-01-01
+  group_by: issuer
+  aggregate: complaint_count
+} include {
+  public:
+    #(doc) The issuer's short name, as the complaints source matches it
+    issuer
+    #(doc) Complaints the CFPB received about the issuer from 2023 on
+    complaint_count
+}
+
+#(doc) One row per issuer in the latest survey release (2025 H2): its plans and APRs from the CFPB survey, and its complaints since 2023 from the complaints database, matched on the hand-made issuer name. An issuer the complaints name differently has no complaints here (null, not zero).
+source: issuers is plans -> {
+  where: is_latest
+  group_by: issuer
+  aggregate: plan_count, plans_above_cap, avg_apr_min, avg_apr_great, avg_apr_good, avg_apr_poor, rewards_plans
+} include {
+  public:
+    #(doc) The issuer's short name
+    issuer
+    #(doc) Plans the issuer reported in 2025 H2
+    plan_count
+    #(doc) Of those, plans whose lowest APR is above 10%
+    plans_above_cap
+    #(doc) Average lowest APR of the issuer's plans, percent
+    avg_apr_min
+    #(doc) Average APR offered to a score of 720 or more, percent
+    avg_apr_great
+    #(doc) Average APR offered to a score of 620 to 719, percent
+    avg_apr_good
+    #(doc) Average APR offered to a score of 619 or less, percent
+    avg_apr_poor
+    #(doc) Plans that pay rewards
+    rewards_plans
+} extend {
+  join_one: c is issuer_complaints on issuer = c.issuer
+  #(doc) Complaints since 2023 from the complaints database, null when no company there matches the issuer
+  dimension: complaints_since_2023 is c.complaint_count
+  #(doc) Number of issuers
+  measure: issuer_count is count()
+  #(doc) Total plans across issuers (survey)
+  measure: total_plans is plan_count.sum()
+  #(doc) Total complaints since 2023 across matched issuers (complaints database)
+  measure: total_complaints is c.complaint_count.sum()
+
+  #(doc) Issuers with the most plans, with their complaints
+  view: top_issuers is {
+    group_by: issuer, plan_count, plans_above_cap, avg_apr_great, avg_apr_poor, complaints_since_2023
+    order_by: plan_count desc
+    limit: 20
+  }
+}
+
+#(doc) The headline question's scope: card plans in the latest survey release (2025 H2), the plans a 10% cap would meet today
+source: latest_plans is plans extend {
+  where: is_latest
+  #(doc) The headline numbers: plans in 2025 H2, how many have a lowest APR above 10%, and the average APRs
+  view: kpis is {
+    aggregate: plan_count, plans_with_apr, plans_above_cap, share_above_cap, avg_apr_min, avg_apr_great, avg_apr_good, avg_apr_poor, institution_count
+  }
+}
