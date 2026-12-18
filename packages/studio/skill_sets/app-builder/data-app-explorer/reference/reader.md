@@ -38,6 +38,8 @@ turns it over to all five.
   - A chance or a share is a count: `C.outOf(v)` writes "57 in 100", and `C.chanceWord(v)` adds how to judge it
     ("a bit better than a coin flip") where the reader must. A bare "57%" is read as "they will make it". An axis
     may stay in percent; the sentences count.
+  - A rate over time, such as the interest on a loan, is not a share. It stays a percentage and names its period:
+    "21% a year". The interaction check reads a percentage with no period as a share.
   - A gap between two percentages gives both ends ("from 30 in 100 to 57 in 100"). If the chart labels the gap
     itself, the label is "points", and the card says what a point is in `terms`.
   - A unit the app made up (a score, an index, "playoff spots that swing") says what 1 of it is, in `read` and in
