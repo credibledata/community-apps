@@ -102,6 +102,8 @@ const RAW_DATE = /\b(19|20)\d\d-\d\d-\d\d\b/
 // A phrase that marks a sentence nobody would say aloud.
 const STOCK = /\b(it(?:'|’)s worth noting|in other words|at a glance|tells? the story|paints? a picture|the bottom line|a testament to|plays? a (key|crucial) role|delves? into|underscores?|showcas(es|ing))\b/i
 const CHANGE = /\b(rose|rise|fell|fall|grew|growth|dropped|drop|up|down|more|fewer|less|higher|lower|change|faster|slower)\b/i
+// A percentage that names its period ("21% a year", "20% to 22% a year") is a rate over time, such as interest: not a share.
+const PER_TIME = /\d[\d.,]*%(?:\s+(?:to|and|or)\s+\d[\d.,]*%)?\s+(?:a|per|each|every)\s+(?:year|month|quarter|week|day)\b/gi
 const findings = []
 let entityView = null // the first entity page a link opened: checked like a view, once
 const notes = []
@@ -217,7 +219,7 @@ async function checkView(page, view) {
       if (role) find(label, cardNames[i], `names a side by its role in the data ("${role[0]}"): name it as the reader would`)
       const named = TITLE_WORDS.exec(reader.title)
       if (named) find(label, cardNames[i], `its title names a table or a statistic ("${named[0]}"), not what the card answers`)
-      if (/\d%/.test(reader.read) && !CHANGE.test(reader.read)) find(label, cardNames[i], 'its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)')
+      if (/\d%/.test(reader.read.replace(PER_TIME, '')) && !CHANGE.test(reader.read)) find(label, cardNames[i], 'its explanation gives a share or a chance as a percentage: write it as a count (C.outOf). A rate over time, such as interest, names its period ("21% a year")')
       // The mark an explanation names is in bold, and so is the one a finding names: the same name in both is one mark read twice.
       const names = reader.readBold.filter((t) => !/^[\d\s.,%<>+−-]+$/.test(t) && !/\d in \d/.test(t))
       if (names.length && names.every((t) => reader.foundBold.includes(t))) find(label, cardNames[i], 'its explanation and its finding name the same thing: explain with a different mark, one that teaches the chart')
