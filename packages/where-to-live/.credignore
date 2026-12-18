@@ -1,0 +1,8 @@
+# Local data, tooling and the venv stay out of the published package.
+/data-local/
+/tooling/
+/tables.local.malloy
+.venv/
+__pycache__/
+.gitignore
+.DS_Store

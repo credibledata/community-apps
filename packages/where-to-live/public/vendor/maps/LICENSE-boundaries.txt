@@ -1,0 +1,24 @@
+counties-2024-albers.json
+
+Source: U.S. Census Bureau, 2024 Cartographic Boundary File (SHP), County and Equivalent for United States,
+1:5,000,000 (cb_2024_us_county_5m), https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_county_5m.zip
+
+Credit to show: "County boundaries: U.S. Census Bureau, 2024 Cartographic Boundary Files."
+
+Terms, quoted from the file's own metadata (cb_2024_us_county_5m.shp.iso.xml, "Use Constraints"):
+
+  "These products are free to use in a product or publication, however acknowledgement must be given to the
+  U.S. Census Bureau as the source. The boundary information is for visual display at appropriate small scales
+  only. Cartographic boundary files should not be used for geographic analysis including area or perimeter
+  calculation. Files should not be used for geocoding addresses. Files should not be used for determining precise
+  geographic area relationships."
+
+The Census Bureau is a U.S. federal agency, and works of the U.S. Government are not subject to copyright in the
+United States (17 U.S.C. 105), so the data is in the public domain there; the acknowledgement above is still
+asked for and given.
+
+Changes made: kept the 3,144 counties and equivalents in the 50 states and DC (Puerto Rico and the island areas
+dropped), projected with d3-geo geoAlbersUsa (scale 1300, translate [487.5, 305]: a 975 x 610 frame with Alaska
+and Hawaii as insets), simplified and quantized as TopoJSON, with states and nation merged from the counties.
+The recipe follows us-atlas 3.0.1 (https://github.com/topojson/us-atlas, ISC license); no us-atlas data is
+included. Build script: pipeline/boundaries/build_topo.mjs.

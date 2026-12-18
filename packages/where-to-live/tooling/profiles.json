@@ -1,0 +1,36 @@
+{
+  "balanced": {
+    "about": "The model's defaults: an 85 F July, a 25 F January, some snow, buying at $350,000, a suburb or small city, a mixed crowd, a growing place, groceries, coffee and parks.",
+    "givens": {}
+  },
+  "warm_affordable_small_town": {
+    "about": "Warm and affordable, small town: hot summers are fine, mild winters matter most, no snow, buying under $250,000, a small town, low disaster risk and a doctor nearby.",
+    "givens": {
+      "SUMMER_HIGH_F": 92, "WINTER_LOW_F": 40, "SNOW": "none", "HOUSING": "buy", "HOME_BUDGET_USD": 250000,
+      "PLACE_TYPE": "small_town", "CROWD_AGE": "mixed", "GROWTH": "growing", "PLACES": "grocery,pharmacies",
+      "W_SUMMER": 1, "W_WINTER": 2, "W_SNOW": 1, "W_MUGGY": 0, "W_FUTURE_HEAT": 0.5, "W_HOUSING": 2, "W_PROPERTY_TAX": 1,
+      "W_PLACE": 2, "W_CROWD": 0, "W_GROWTH": 0, "W_RISK": 1, "W_AIR": 0, "W_DOCTORS": 1, "W_BROADBAND": 0,
+      "W_COMMUTE": 0, "W_PARK": 0, "W_AIRPORT": 0, "W_PLACES": 0.5
+    }
+  },
+  "remote_worker_mountains": {
+    "about": "Remote worker near mountains with fast internet: a cool summer, real winters with lots of snow, a National Park close, broadband, trails and coffee, an airport within reach, buying up to $500,000.",
+    "givens": {
+      "SUMMER_HIGH_F": 80, "WINTER_LOW_F": 15, "SNOW": "lots", "HOUSING": "buy", "HOME_BUDGET_USD": 500000,
+      "PLACE_TYPE": "small_town", "CROWD_AGE": "mixed", "GROWTH": "growing", "PLACES": "trails,coffee",
+      "W_SUMMER": 1, "W_WINTER": 0.5, "W_SNOW": 1, "W_MUGGY": 1, "W_FUTURE_HEAT": 0, "W_HOUSING": 1, "W_PROPERTY_TAX": 0,
+      "W_PLACE": 1, "W_CROWD": 0, "W_GROWTH": 0, "W_RISK": 0.5, "W_AIR": 0, "W_DOCTORS": 0, "W_BROADBAND": 3,
+      "W_COMMUTE": 0, "W_PARK": 3, "W_AIRPORT": 1, "W_PLACES": 1
+    }
+  },
+  "big_city_mild_airport": {
+    "about": "Big city, mild climate, near a big airport: a 78 F July, a 40 F January, no snow, renting at up to $2,500, restaurants, coffee and bars.",
+    "givens": {
+      "SUMMER_HIGH_F": 78, "WINTER_LOW_F": 40, "SNOW": "none", "HOUSING": "rent", "RENT_BUDGET_USD": 2500,
+      "PLACE_TYPE": "big_city", "CROWD_AGE": "younger", "GROWTH": "growing", "PLACES": "restaurants,coffee,bars",
+      "W_SUMMER": 2, "W_WINTER": 2, "W_SNOW": 1, "W_MUGGY": 1, "W_FUTURE_HEAT": 0, "W_HOUSING": 1, "W_PROPERTY_TAX": 0,
+      "W_PLACE": 3, "W_CROWD": 0, "W_GROWTH": 0, "W_RISK": 0, "W_AIR": 0, "W_DOCTORS": 0, "W_BROADBAND": 0,
+      "W_COMMUTE": 0, "W_PARK": 0, "W_AIRPORT": 3, "W_PLACES": 1
+    }
+  }
+}
