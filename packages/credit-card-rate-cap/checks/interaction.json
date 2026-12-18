@@ -1,0 +1,19 @@
+{
+ "check": "check_interactions",
+ "public": "aa79e0e344f20f0503565bbf8bb758b16f506d5a332bb05afb4b00a7fecb394b",
+ "viewport": "1280x900",
+ "entity": null,
+ "headline": {
+  "1280x800": "ok",
+  "390x844": "ok"
+ },
+ "findings": [
+  "overview | The average card rate since 1994, against the 10% cap | its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)",
+  "overview | Rewards cards charge more at every score | its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)",
+  "explore | Plans above and below the cap | its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)",
+  "explore | Where the lowest rates fall | its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)",
+  "explore | Rewards and the rate | its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)",
+  "explore | Lowest rate by annual fee | its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)",
+  "explore | Plans sold in one state charge less | its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)"
+ ]
+}
