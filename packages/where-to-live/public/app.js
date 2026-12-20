@@ -457,10 +457,11 @@ function checkBanner(fails, passed) {
 // ---- Words and numbers as a person says them ----
 
 const R = Math.round
-const deg = (v) => `${R(v)}°F`
-const usd = (v) => (v >= 1e6 ? `$${(v / 1e6).toFixed(2).replace(/0$/, '').replace(/\.0$/, '')} million` : `$${C.fmt(R(v / 1000) * 1000)}`)
-const usdShort = (v) => (v >= 1e6 ? `$${(v / 1e6).toFixed(1).replace(/\.0$/, '')}M` : v >= 1000 ? `$${R(v / 1000)}k` : `$${R(v)}`)
-const dollars = (v) => `$${C.fmt(R(v))}`
+const ND = 'no data'
+const deg = (v) => (v == null ? ND : `${R(v)}°F`)
+const usd = (v) => (v == null ? ND : v >= 1e6 ? `$${(v / 1e6).toFixed(2).replace(/0$/, '').replace(/\.0$/, '')} million` : `$${C.fmt(R(v / 1000) * 1000)}`)
+const usdShort = (v) => (v == null ? ND : v >= 1e6 ? `$${(v / 1e6).toFixed(1).replace(/\.0$/, '')}M` : v >= 1000 ? `$${R(v / 1000)}k` : `$${R(v)}`)
+const dollars = (v) => (v == null ? ND : `$${C.fmt(R(v))}`)
 const people = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1).replace(/\.0$/, '')} million` : C.fmt(v >= 1e4 ? R(v / 100) * 100 : R(v)))
 const of100 = (p) => C.outOf(p / 100)
 const signed = (v, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`
@@ -634,7 +635,7 @@ function overview() {
   const dek = h('p', { class: 'dek', 'data-query': qK })
   query(qTop).then(([t]) => {
     if (t && !Object.keys(S.givens()).length) bestFips = bestFips || t.fips
-    if (!t) return headline.replaceChildren('Nothing matches these settings yet.')
+    if (!t) return headline.replaceChildren('Say that something matters to see your matches.')
     headline.replaceChildren(...prose(['Your best match is ', { b: t.county_label }, ', at ', { b: String(R(t.ranking_score)) }, ' out of 100.']))
   }).catch(() => headline.replaceChildren('That change did not load. Try it again.'))
   query(qK).then(([k]) => dek.replaceChildren(...prose(['All ', { b: C.fmt(k.county_count) }, ' US counties, scored on what you want from a place to live. Pick a start, then make it yours.'])))
@@ -805,15 +806,16 @@ function entity() {
   const lede = h('div', { class: 'lede county-lede', 'data-redraw': 'lede' })
   Promise.all([query(qP), query(qFit)]).then(([[p], [f]]) => {
     if (!p) return
-    const hotter = p.july_high_f_pct >= 70 ? ['hotter than ', { b: of100(p.july_high_f_pct) }, ' counties'] : p.july_high_f_pct <= 30 ? ['cooler than ', { b: of100(100 - p.july_high_f_pct) }, ' counties'] : ['near the middle of the country']
+    const hotter = p.july_high_f_pct == null ? [] : p.july_high_f_pct >= 70 ? ['hotter than ', { b: of100(p.july_high_f_pct) }, ' counties'] : p.july_high_f_pct <= 30 ? ['cooler than ', { b: of100(100 - p.july_high_f_pct) }, ' counties'] : ['near the middle of the country']
     const s = [
       { b: p.county_name }, ` is ${placeWordOf(p.place_type)} of `, { b: people(p.population) }, ` people in ${p.state_name}. `,
-      'July highs average ', { b: deg(p.july_high_f) }, ', ', ...hotter, '. January lows average ', { b: deg(p.jan_low_f) }, '. ',
-      p.zillow_value_usd ? ['A typical home is worth about ', { b: usd(p.zillow_value_usd) }, ', and rent runs about ', { b: dollars(p.median_gross_rent_usd) }, ' a month. '] : ['Homes are worth about ', { b: usd(p.median_home_value_usd) }, '. '],
+      p.july_high_f != null ? ['July highs average ', { b: deg(p.july_high_f) }, ...(hotter.length ? [', ', ...hotter] : []), '. January lows average ', { b: deg(p.jan_low_f) }, '. '] : [],
+      p.zillow_value_usd || p.median_home_value_usd ? ['A typical home is worth about ', { b: usd(p.zillow_value_usd || p.median_home_value_usd) }, '. '] : [],
+      p.median_gross_rent_usd != null ? ['Rent runs about ', { b: dollars(p.median_gross_rent_usd) }, ' a month. '] : [],
       'Half its people are older than ', { b: String(R(p.median_age)) }, '. ',
-      p.net_migration_latest != null ? [p.net_migration_latest >= 0 ? 'More people came from other US counties than moved to them last year, by ' : 'More people moved to other US counties than came from them last year, by ', { b: C.fmt(Math.abs(p.net_migration_latest)) }, '.'] : [],
+      p.net_migration_latest === 0 ? ['As many people came from other US counties as moved to them last year.'] : p.net_migration_latest != null ? [p.net_migration_latest > 0 ? 'More people came from other US counties than moved to them last year, by ' : 'More people moved to other US counties than came from them last year, by ', { b: C.fmt(Math.abs(p.net_migration_latest)) }, '.'] : [],
     ].flat()
-    const score = f ? [' For you it scores ', { b: String(R(f.ranking_score)) }, ' out of 100.'] : []
+    const score = f?.ranking_score != null ? [' For you it scores ', { b: String(R(f.ranking_score)) }, ' out of 100.'] : []
     lede.replaceChildren(...prose([...s, ...score]))
   })
   const ask = askButton(`Ask Credible about ${name(id)}`, `In the where-to-live package's index.malloy, what is it like to live in ${name(id)} (fips ${id})? Use county -> profile and match -> county_fit with these givens: ${JSON.stringify(S.givens())}. Lead with two sentences, then at most three bullets on its trade-offs.`)
@@ -831,6 +833,7 @@ function entity() {
       return k ? ['A full bar is a perfect fit. ', { b: FACT[k].name }, ' gets ', { b: String(R(fitOf(f, k))) }, `, with ${FACT[k].raw(f)}.`] : ''
     },
     finding: ([[f]]) => {
+      if (f.ranking_score == null) return ['Nothing you asked for counts yet. Say that something matters on the Find page.']
       const missing = S.FACTORS.filter((k) => weightOf(k) > 0 && fitOf(f, k) === null).map((k) => FACT[k].name.toLowerCase())
       return ['It scores ', { b: String(R(f.ranking_score)) }, ' out of 100 for you. ', missing.length ? `No data here for ${missing.join(' and ')}.` : 'Everything you weighed is measured here.']
     },
@@ -853,7 +856,7 @@ function entity() {
   })
   const climateCard = tile({
     title: 'Its year, month by month', cls: 'span-2 topic-climate',
-    queries: () => [S.longQuery('climate_monthly', 'by_month', id, known), 'run: climate_monthly -> by_month'],
+    queries: () => [S.longQuery('climate_monthly', 'by_month', id, known, 'fips', 'having: high_f is not null'), 'run: climate_monthly -> by_month'],
     explain: ['This county’s normal low and high for each month, 1991 to 2020.', 'The same, averaged over every county.'],
     draw: ([rows, us], body) => climateBand(chartBox(body), rows.map((r, i) => ({ month: r.month_name, low: r.low_f, high: r.high_f, refLow: us[i]?.low_f, refHigh: us[i]?.high_f })), { name: short(name(id)), refName: 'All counties, averaged', color: '--topic-climate' }),
     read: ([rows]) => {
@@ -874,10 +877,11 @@ function entity() {
     matters: 'It tells you what each season feels like, not just the extremes.',
     method: 'These are averages for 1991 to 2020 over the whole county, so a mountain town and its valley share one number.',
     source: 'NOAA NCEI, nClimDiv, 1991-2020 normals',
+    empty: 'NOAA has no climate averages for this county.',
   })
   const heatCard = tile({
     title: 'Hot days now and by mid-century', cls: 'topic-climate',
-    queries: () => [S.longQuery('heat_future', 'added_vs_now', id, known, 'fips', "where: scenario = 'ssp245'")],
+    queries: () => [S.longQuery('heat_future', 'added_vs_now', id, known, 'fips', "where: scenario = 'ssp245' and days_over_95f is not null")],
     explain: ['Days and nights over each line a year, by the average of 16 climate models, for 1991-2020 and 2040-2069 on the middle emissions path.'],
     draw: ([rows], body) => {
       const now = rows.find((r) => r.period === '1991-2020')
@@ -913,22 +917,22 @@ function entity() {
   })
   const costCard = tile({
     title: 'What a home costs', cls: 'cost-card topic-cost',
-    queries: () => [S.longQuery('home_values', 'value_by_month', id, known), qP],
-    explain: ['Zillow’s typical home value each month.', 'Census rent and home value, and the property tax rate, for the county.'],
-    draw: ([rows, [p]], body) => {
+    queries: () => [qP, S.longQuery('home_values', 'value_by_month', id, known)],
+    explain: ['Census rent and home value, and the property tax rate, for the county.', 'Zillow’s typical home value each month.'],
+    draw: ([[p], rows], body) => {
       body.append(h('div', { class: 'kpis kpis--small' },
         kpi('Typical home', p.zillow_value_usd ? usdShort(p.zillow_value_usd) : usdShort(p.median_home_value_usd), p.zillow_value_usd ? 'Zillow, latest month' : 'Census survey'),
         kpi('Rent', dollars(p.median_gross_rent_usd), 'a month, Census survey'),
-        kpi('Property tax', `$${C.fmt(R(p.property_tax_rate * 100000))}`, 'a year on a $100,000 home')))
+        kpi('Property tax', p.property_tax_rate == null ? ND : `$${C.fmt(R(p.property_tax_rate * 100000))}`, 'a year on a $100,000 home')))
       if (!rows.length) return
       return C.lines(chartBox(body), rows.map((r) => monthYear(r.value_month)), [{ name: 'Typical home', values: rows.map((r) => r.home_value_usd), color: '--topic-cost' }], { format: usdShort, beginAtZero: false, height: 180, label: 'Typical home value by month', maxTicks: 5 })
     },
-    read: ([rows]) => {
+    read: ([, rows]) => {
       if (!rows.length) return ''
       const r = rows[Math.max(0, rows.length - 61)]
       return ['The line is Zillow’s typical home, month by month. In ', { b: monthYear(r.value_month) }, ' it was about ', { b: usdShort(r.home_value_usd) }, '.']
     },
-    finding: ([rows, [p]]) => (p.zillow_value_change_1y == null ? ['Zillow has no recent values here.'] : ['Over the past year, home values ', p.zillow_value_change_1y >= 0 ? 'rose ' : 'fell ', { b: C.pct(Math.abs(p.zillow_value_change_1y), 1) }, '. The middle county changed ', { b: C.pct(p.zillow_value_change_1y_median, 1) }, '.']),
+    finding: ([[p]]) => (p.zillow_value_change_1y == null ? ['Zillow has no recent values here.'] : ['Over the past year, home values ', p.zillow_value_change_1y >= 0 ? 'rose ' : 'fell ', { b: C.pct(Math.abs(p.zillow_value_change_1y), 1) }, '. The middle county changed ', { b: C.pct(p.zillow_value_change_1y_median, 1) }, '.']),
     say: (lines) => `${lines[0]}: a typical home here was worth ${lines[1]?.replace(/^.*: /, '')}.`,
     terms: ['Typical home value', 'Middle county'],
     matters: 'It shows whether prices are running away or settling down.',
@@ -1114,13 +1118,13 @@ function compareTable(rows) {
     ['People', (r) => people(r.population), 'topic-place'],
     ['July high', (r) => deg(r.july_high_f), 'topic-climate'],
     ['January low', (r) => deg(r.jan_low_f), 'topic-climate'],
-    ['Snow a year', (r) => `${R(r.annual_snow_in)} in`, 'topic-climate'],
+    ['Snow a year', (r) => (r.annual_snow_in == null ? ND : `${R(r.annual_snow_in)} in`), 'topic-climate'],
     ['More days over 95°F by mid-century', (r) => (r.hot_days_95f_added == null ? 'no data' : `+${R(r.hot_days_95f_added)}`), 'topic-climate'],
     ['Typical home (Zillow)', (r) => (r.zillow_value_usd ? usdShort(r.zillow_value_usd) : 'no data'), 'topic-cost'],
     ['Rent a month', (r) => dollars(r.median_gross_rent_usd), 'topic-cost'],
-    ['Property tax on a $100,000 home', (r) => `$${C.fmt(R(r.property_tax_rate * 100000))} a year`, 'topic-cost'],
-    ['Half the people are older than', (r) => String(R(r.median_age)), 'topic-place'],
-    ['Disaster losses for its size, out of 100', (r) => String(R(r.loss_rate_percentile)), 'topic-safety'],
+    ['Property tax on a $100,000 home', (r) => (r.property_tax_rate == null ? ND : `$${C.fmt(R(r.property_tax_rate * 100000))} a year`), 'topic-cost'],
+    ['Half the people are older than', (r) => (r.median_age == null ? ND : String(R(r.median_age))), 'topic-place'],
+    ['Disaster losses for its size, out of 100', (r) => (r.loss_rate_percentile == null ? ND : String(R(r.loss_rate_percentile))), 'topic-safety'],
     ['Homes online', (r) => C.outOf(r.share_broadband), 'topic-daily'],
     ['Commute', (r) => `${R(r.mean_commute_min)} min`, 'topic-daily'],
     ['Big airport', (r) => `${R(r.dist_airport_mi)} miles`, 'topic-daily'],
@@ -1289,11 +1293,11 @@ const LAYERS = {
   july_high_f: { name: 'July highs', fmt: deg, topic: 'topic-climate' },
   jan_low_f: { name: 'January lows', fmt: deg, topic: 'topic-climate' },
   july_dewpoint_f: { name: 'Summer stickiness (dew point)', fmt: deg, terms: ['Dew point'], topic: 'topic-climate' },
-  annual_snow_in: { name: 'Snow a year', fmt: (v) => `${R(v)} in`, topic: 'topic-climate' },
+  annual_snow_in: { name: 'Snow a year', fmt: (v) => (v == null ? ND : `${R(v)} in`), topic: 'topic-climate' },
   hot_days_95f_added: { name: 'Hot days added by mid-century', fmt: (v) => `+${R(v)} days`, terms: ['Hot day', 'Mid-century'], topic: 'topic-climate' },
   median_home_value_usd: { name: 'Home values', fmt: usdShort, topic: 'topic-cost' },
   median_gross_rent_usd: { name: 'Rent a month', fmt: dollars, topic: 'topic-cost' },
-  property_tax_rate: { name: 'Property tax on a $100,000 home', fmt: (v) => `$${C.fmt(R(v * 100000))}`, topic: 'topic-cost' },
+  property_tax_rate: { name: 'Property tax on a $100,000 home', fmt: (v) => (v == null ? ND : `$${C.fmt(R(v * 100000))}`), topic: 'topic-cost' },
   median_age: { name: 'Age (half are older than)', fmt: (v) => String(R(v)), topic: 'topic-place' },
   pop_density_per_sqmi: { name: 'People per square mile', fmt: (v) => C.fmt(R(v)), topic: 'topic-place' },
   net_migration_per_1k_yearly: { name: 'Net moves a year, per 1,000 people', fmt: (v) => signed(v), terms: ['Net moves'], topic: 'topic-place' },

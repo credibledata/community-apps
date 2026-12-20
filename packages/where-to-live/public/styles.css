@@ -83,6 +83,17 @@
   --radius: 8px;
 }
 
+/* Under any other theme (?theme=), the topics take that theme's own categorical colours. */
+:root {
+  --topic-climate: var(--c1);
+  --topic-climate-2: var(--c1);
+  --topic-cost: var(--c2);
+  --topic-cost-2: var(--c2);
+  --topic-safety: var(--c3);
+  --topic-daily: var(--c4);
+  --topic-place: var(--c5);
+  --topic-place-2: var(--c5);
+}
 /* Colour by topic, over the ember theme, in its three selectors so it wins in every mode. The five topic colours pass
    the dataviz validator in both modes (band, chroma, neighbours apart in normal and red-green colour blind vision,
    3:1 on the page); the accent is the ramp's strongest end. */

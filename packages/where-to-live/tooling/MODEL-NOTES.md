@@ -20,7 +20,8 @@ here is a query result from that server unless it says otherwise.
 | `tooling/famous.sh`, `tooling/famous_format.mjs`, `tooling/famous_counties.md` | The famous-counties check |
 
 `tooling/tables.txt` gained `heat_future` and `similar_counties`; `gen_tables.sh` was rerun (23 tables).
-`../publisher.config.json` lists the package. `publisher.json` is name `where-to-live`, version `0.0.1`.
+`../publisher.config.json` does not list the package: it reads the `community` database, which a local Publisher
+lacks, so `tooling/serve.sh` serves it on its own. `publisher.json` is name `where-to-live`, version `0.0.1`.
 
 ## How the reader's settings reach the query: givens
 
@@ -192,13 +193,11 @@ With the default weights, 962 counties have every factor (the gap is almost all 
 
 1. **Disaster risk: resolved.** The fit now uses FEMA's size-free loss rate percentile (see "Disaster risk is
    size-free" above). The famous-counties check has Los Angeles and Lee FL added for it.
-2. **Doctor counts may not be publishable.** The health TABLES.md quotes HRSA: AMA and AHA data "may not be copied or
-   reproduced in whole or in part without the prior consent of the copyright owner", and says showing them in a
-   public app needs that answered first. The model uses `primary_care_per_100k` in the doctors fit and the profile.
-   If the answer is no, drop the doctors factor (weight 0 and remove the field from the views).
-3. **New tables to load before publish**: `heat_future` and `similar_counties` are in `tooling/tables.txt`, so
-   `tooling/load_tables.sh` will load them, but they are not in Credible's database yet. `tables.malloy` already
-   names `where_to_live__heat_future` and `where_to_live__similar_counties`.
+2. **Doctor counts carry AMA terms.** The health TABLES.md quotes HRSA: AMA and AHA data "may not be copied or
+   reproduced in whole or in part without the prior consent of the copyright owner". The model uses `primary_care_per_100k` in the doctors fit and the profile.
+   To drop the doctors factor, set its weight to 0 and remove the field from the views.
+3. **Tables on Credible**: all 23 in `tooling/tables.txt`, `heat_future` and `similar_counties` among them, were
+   loaded on 2026-12-18 and `tooling/load_tables.sh verify` matched each one's rows.
 4. **Not run against Credible.** Everything was checked on a local Publisher over Parquet. The model has no
    DuckDB-only functions that I know of (regex match on a given, `rank()`, `first_value()`, `months()`), but the
    community database's dialect was not tested.

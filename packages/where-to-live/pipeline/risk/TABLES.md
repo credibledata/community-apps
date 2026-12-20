@@ -284,7 +284,8 @@ From the user guide, "Public Domain Notice":
 > reproduced in whole or in part without the prior consent of the copyright owner.
 
 Every column here except `population` and `primary_care_shortage_area` comes from AMA (physicians) or AHA (hospitals,
-beds) data. Showing them in a public app needs that permission question answered first.
+beds) data. The app shows primary care doctors per 100,000 people; the hospital columns are in the table but not
+shown.
 
 Citation the guide asks for when AMA or AHA data are used:
 

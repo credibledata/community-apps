@@ -2,7 +2,8 @@
 
 Say what you want from a place to live, and every US county is scored, mapped and explained, today and by
 mid-century. The scoring is a Malloy model: the reader's settings travel as Malloy givens, so Credible's agent and an
-analyst run the same `match` the app does, and can explain any county.
+analyst run the same `match` the app does, and can explain any county. The idea comes from "A Home Fit For You", an
+entry in MotherDuck's DiveMaxxing 2026.
 
 ## What it shows
 
@@ -16,8 +17,7 @@ analyst run the same `match` the app does, and can explain any county.
 | Explore | `#/explore` | One factor at a time across the country, by state and kind of place, and what a cheaper home comes with |
 | About | `#/about` | Sources with credits and terms, how the score is made, coverage, caveats |
 
-The model is described in `tooling/MODEL-NOTES.md` (local only): each factor's rule, the givens, the views and the
-choices behind them.
+`tooling/MODEL-NOTES.md` describes the model: each factor's rule, the givens, the views and the choices behind them.
 
 ## Sources
 
@@ -51,8 +51,8 @@ as its 9 planning regions), and the model joins them. The app is independent; no
 - Climate models run warm against the record, so the app only shows their change, never their count beside the record.
 - IRS moves leave out arrivals from abroad, so big cities can look as if they are shrinking.
 - Overture listings run high and include closed places; the app compares counties rather than counting.
-- Doctor counts come from AMA data that HRSA says may not be reproduced without the owner's consent. Confirm
-  permission before publishing, or set the doctors factor's weight to 0 and drop it from the views.
+- Doctor counts come from AMA data in HRSA's Area Health Resources Files, which HRSA says may not be reproduced
+  without the copyright owner's consent. The app shows them as primary care doctors per 100,000 people.
 - Every threshold and slope in the score is the model's choice and is documented on its field.
 
 ## How to rebuild
@@ -81,5 +81,3 @@ Publisher over the Parquet files.
 - The unit, arranged by the data: a row of map pins of rising height for the top matches. Reads as a ranking, not as places.
 
 Picked: the place. The lower 48 as tiles in a neutral tone, the best-fitting fifth for the default reader in the accent (from `match -> map_scores`), and one pin on the best match. A first draft shaded every tile in the warm ramp and read too close to the wildfire card.
-
-Built by Credible's app-builder.

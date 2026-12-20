@@ -31,10 +31,6 @@
         {
           "name": "wow-forever-market",
           "location": "./wow-forever-market"
-        },
-        {
-          "name": "where-to-live",
-          "location": "./where-to-live"
         }
       ],
       "connections": []

@@ -240,7 +240,8 @@ export function buildHash(route, scope) {
 export function parseHash(hash, known) {
   const raw = String(hash || '').replace(/^#\/?/, '')
   const [path, query = ''] = raw.split('?')
-  const [first, id] = path.split('/').map((s) => (s === undefined ? s : decodeURIComponent(s)))
+  const decode = (s) => { try { return decodeURIComponent(s) } catch { return s } }
+  const [first, id] = path.split('/').map(decode)
   const view = pathView(first)
   let route = { view: 'overview', id: null, compare: [] }
   if (view === ENTITY.view && isEntity(id, known)) route = { view, id, compare: [] }

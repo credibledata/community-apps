@@ -30,7 +30,7 @@ while read -r t; do
   [ -f "$f" ] || { echo "STOP   $t is listed in tooling/tables.txt but missing in data-local/tables" >&2; exit 1; }
   name="where_to_live__$t"
   rows=$(duckdb -noheader -list -c "SELECT count(*) FROM '$f'")
-  bytes=$(stat -f %z "$f")
+  bytes=$(wc -c < "$f" | tr -d ' ')
   n=$((n + 1)); total=$((total + bytes))
   case "$MODE" in
     plan) printf '%2d  %-40s %10s rows %8.1f MB\n' "$n" "$name" "$rows" "$(echo "$bytes / 1000000" | bc -l)" ;;

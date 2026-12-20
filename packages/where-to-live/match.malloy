@@ -483,7 +483,7 @@ source: match is match_fits -> {
     ranking_score is coverage * match_score + (1 - coverage) * 50
 
 
-  #(doc) The best-matching counties for the reader, best first by ranking_score: match score, coverage, and each factor's fit beside its raw value, so the app can say why (the highest weighted fits) and what the trade-off is (the lowest)
+  #(doc) The best-matching counties for the reader, best first by ranking_score, none when nothing the reader weighs counts: match score, coverage, and each factor's fit beside its raw value, so the app can say why (the highest weighted fits) and what the trade-off is (the lowest)
   view: top_matches is {
     select:
       fips, county_label, state_abbr, place_type, population, match_score, coverage, ranking_score,
@@ -493,6 +493,7 @@ source: match is match_fits -> {
       air_fit, air_bad_days_per_year, doctors_fit, doctors_per_100k, broadband_fit, share_broadband,
       commute_fit, mean_commute_min, park_fit, dist_national_park_mi, nearest_national_park,
       airport_fit, dist_airport_mi, nearest_airport, places_fit
+    where: ranking_score is not null
     order_by: ranking_score desc
     limit: 25
   }
