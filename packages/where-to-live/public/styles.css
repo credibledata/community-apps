@@ -1,10 +1,19 @@
-/* Where to live: the ember theme (themes.css). What each colour means, on every view:
-   --accent  the reader's match and the county in focus (map ramp, a county's own bars and dots, its climate band)
-   --c2      people arriving, and the cheapest fifth of counties; everyday places
-   --c3      people leaving
-   --c4      friendship ties
-   --c-bar   a neutral count with no side (dollar losses, permits, data coverage), and the middle county
-   --seq-*   the maps' ramp: darker is more (a better match, more heat, more of the factor)
+/* Where to live: the ember theme (themes.css), recoloured by topic below. What each colour means, on every view:
+   --accent          the reader's match and the county in focus: match scores, the headline, a county's dot among
+                     all counties. It is the ramp's strongest end.
+   --seq-*           the maps' and heatmaps' ramp, cream to gold, coral, rose, plum and deep indigo: darker is more (a
+                     better match, more heat, more of the factor); on a dark page brighter is more.
+   --topic-climate   Climate: summer heat, winter cold, snow, muggy summers, heat to come
+   --topic-cost      Cost: home costs, property tax
+   --topic-safety    Safety and health: disaster losses, clean air, doctors
+   --topic-daily     Daily life: home internet, commute, National Park, big airport, everyday places
+   --topic-place     Place: city or country, age of neighbours, growth, who moves in and out, friendships
+   --topic-*-2       a topic's second step, for the other side of a pair in that topic: people who left (Place), the
+                     priciest fifth (Cost), and on Compare the second and fourth county (Climate, the fourth dashed)
+   --c-bar           a neutral count with no side or topic (net moves, data coverage), and the middle county
+   --up / --down     bad news and good news only (more hot days ahead)
+   The theme's --c1 to --c6 are not used. A topic's colour marks its controls on Find, its cards' rule and charts
+   everywhere else; its text is the same colour mixed toward the ink, so it reads at 4.5:1.
 */
 :root {
   --bg: #ffffff;
@@ -73,6 +82,73 @@
 
   --radius: 8px;
 }
+
+/* Colour by topic, over the ember theme, in its three selectors so it wins in every mode. The five topic colours pass
+   the dataviz validator in both modes (band, chroma, neighbours apart in normal and red-green colour blind vision,
+   3:1 on the page); the accent is the ramp's strongest end. */
+:root[data-theme="ember"] {
+  --accent: #362e7e;
+  --accent-soft: #e8e5ef;
+  --seq-0: #f5e8cc;
+  --seq-1: #f2d08e;
+  --seq-2: #eba25a;
+  --seq-3: #de6374;
+  --seq-4: #8d4ea1;
+  --seq-5: #362e7e;
+  --topic-climate: #0564a6;
+  --topic-climate-2: #0c3c75;
+  --topic-cost: #ae7f23;
+  --topic-cost-2: #755002;
+  --topic-safety: #8d246b;
+  --topic-daily: #9379c5;
+  --topic-place: #0e999b;
+  --topic-place-2: #006263;
+}
+:root[data-theme="ember"][data-mode="dark"] {
+  --accent: #c7c3f9;
+  --accent-soft: #2c2840;
+  --seq-0: #302220;
+  --seq-1: #612326;
+  --seq-2: #863e49;
+  --seq-3: #b66879;
+  --seq-4: #cc89af;
+  --seq-5: #c7c3f9;
+  --topic-climate: #037bc5;
+  --topic-climate-2: #63b0f2;
+  --topic-cost: #b68120;
+  --topic-cost-2: #e7b870;
+  --topic-safety: #ab437e;
+  --topic-daily: #a489e2;
+  --topic-place: #31a49b;
+  --topic-place-2: #80d8cf;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="ember"]:not([data-mode="light"]) {
+    --accent: #c7c3f9;
+    --accent-soft: #2c2840;
+    --seq-0: #302220;
+    --seq-1: #612326;
+    --seq-2: #863e49;
+    --seq-3: #b66879;
+    --seq-4: #cc89af;
+    --seq-5: #c7c3f9;
+    --topic-climate: #037bc5;
+    --topic-climate-2: #63b0f2;
+    --topic-cost: #b68120;
+    --topic-cost-2: #e7b870;
+    --topic-safety: #ab437e;
+    --topic-daily: #a489e2;
+    --topic-place: #31a49b;
+    --topic-place-2: #80d8cf;
+  }
+}
+/* An element in a topic carries it as --topic, for its rule, marks and text. */
+.topic-climate { --topic: var(--topic-climate); }
+.topic-cost { --topic: var(--topic-cost); }
+.topic-safety { --topic: var(--topic-safety); }
+.topic-daily { --topic: var(--topic-daily); }
+.topic-place { --topic: var(--topic-place); }
+:is(.topic-climate, .topic-cost, .topic-safety, .topic-daily, .topic-place) { --topic-ink: color-mix(in oklab, var(--topic) 72%, var(--text-strong)); }
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-md)/1.5 var(--font-ui); font-variant-numeric: tabular-nums; }
@@ -416,10 +492,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .live { margin: 0; font: 400 var(--fs-md)/1.4 var(--font-serif); color: var(--text); }
 .groups { columns: 2; column-gap: var(--sp-5); }
 .group { break-inside: avoid; margin-bottom: var(--sp-4); }
-.group { min-width: 0; border-top: 1px solid var(--text-strong); padding-top: var(--sp-2); }
+.group { min-width: 0; border-top: 3px solid var(--topic, var(--text-strong)); padding-top: var(--sp-2); }
 .group > summary { list-style: none; cursor: pointer; display: grid; gap: 2px; margin-bottom: var(--sp-2); }
 .group > summary::-webkit-details-marker { display: none; }
-.group__name { font: 600 var(--fs-xs)/1.3 var(--font-ui); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--accent); }
+.group__name { font: 600 var(--fs-xs)/1.3 var(--font-ui); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--topic-ink, var(--accent)); }
 .group__name::after { content: " ▾"; color: var(--text-muted); }
 .group:not([open]) .group__name::after { content: " ▸"; }
 .group__sum { font: 400 var(--fs-xs)/1.35 var(--font-serif); color: var(--text-muted); }
@@ -431,7 +507,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .factor__label { font: 600 11px/1 var(--font-ui); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--text-muted); }
 .target { display: grid; gap: 2px; }
 .target__text { font: 400 var(--fs-sm)/1.3 var(--font-serif); color: var(--text); }
-.target input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+.target input[type="range"] { width: 100%; accent-color: var(--topic, var(--accent)); margin: 0; }
 .stack { display: grid; gap: 6px; }
 .target[hidden] { display: none; }
 .factor > .seg, .stack > .seg, .factor > .picks { justify-self: start; }
@@ -440,7 +516,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .seg span { padding: 4px 9px; font: 500 var(--fs-xs)/1.3 var(--font-ui); color: var(--text); white-space: nowrap; border-left: 1px solid var(--border); }
 .seg label:first-child span { border-left: 0; }
-.seg input:checked + span { background: var(--text-strong); color: var(--surface); }
+.seg input:checked + span { background: var(--topic-ink, var(--text-strong)); color: var(--surface); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .seg--btns { border: 0; background: none; gap: var(--sp-2); overflow: visible; }
 .seg--btns .btn { margin-left: 0; }
@@ -448,7 +524,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pick { position: relative; display: inline-flex; }
 .pick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .pick span { padding: 3px 9px; border: 1px solid var(--border-strong); border-radius: 999px; font: 500 var(--fs-xs)/1.3 var(--font-ui); color: var(--text); background: var(--surface); }
-.pick input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--text-strong); }
+.pick input:checked + span { background: color-mix(in oklab, var(--topic, var(--accent)) 16%, var(--surface)); border-color: var(--topic, var(--accent)); color: var(--text-strong); }
 .pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .leads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); margin-top: var(--sp-7); }
@@ -475,6 +551,18 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .climate-month { cursor: default; outline: none; }
 .climate-month:focus-visible rect { stroke: var(--text-strong); stroke-width: 2; }
 
+/* A card in a topic: its rule, and the marks the chart module colours from the stylesheet, take the topic's colour. */
+.card:is(.topic-climate, .topic-cost, .topic-safety, .topic-daily, .topic-place) { border-top: 2px solid var(--topic); }
+.card[class*="topic-"] .rt__bar i { background: var(--topic); }
+.card[class*="topic-"] .fx-arrow__shaft { stroke: var(--topic); }
+.card[class*="topic-"] .fx-arrow__head { fill: var(--topic); }
+/* The fit on each factor, grouped by topic (climate.js) */
+.fx .fit-group__name { font: 600 11px/1 var(--font-ui); letter-spacing: var(--tr-caps); text-transform: uppercase; fill: var(--topic-ink); }
+.fit-row rect.fit-bar { fill: var(--topic); }
+.fit-row:hover rect.fit-bar, .fit-row:focus-visible rect.fit-bar { stroke: var(--text-strong); stroke-width: 1.5; }
+.fit-row { outline: none; cursor: default; }
+.fit-track { fill: var(--surface-2); }
+
 /* Moves */
 .moves-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin: var(--sp-7) 0 var(--sp-5); padding-top: var(--sp-4); border-top: 3px solid var(--text-strong); }
 .moves-pick__title { font: 400 var(--fs-2xl)/1.15 var(--font-display); margin: 0; flex-basis: 100%; }
@@ -487,11 +575,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .find-pick li[aria-selected="true"], .find-pick li:hover { background: var(--accent-soft); }
 
 /* Explore */
-.layer-pick { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-5); font: 600 var(--fs-xs)/1 var(--font-ui); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--text-muted); }
+.layer-pick { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-5); font: 600 var(--fs-xs)/1 var(--font-ui); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--text-muted); }
 .layer-pick select { text-transform: none; letter-spacing: 0; font-size: var(--fs-md); }
+.layer-topic { padding-left: var(--sp-2); border-left: 3px solid var(--topic); color: var(--topic-ink); }
 
 /* Compare */
 .compare-table th[scope="row"] { font: 400 var(--fs-sm)/1.35 var(--font-serif); text-transform: none; letter-spacing: 0; color: var(--text); border-bottom: 1px solid var(--border); white-space: normal; }
+.compare-table th[scope="row"][class*="topic-"] { border-left: 3px solid var(--topic); padding-left: var(--sp-3); }
 .compare-table td { font-variant-numeric: tabular-nums; color: var(--text-strong); }
 .compare-table thead th a { font: 600 var(--fs-sm)/1.3 var(--font-ui); text-transform: none; letter-spacing: 0; }
 .suggest { margin-top: var(--sp-4); }

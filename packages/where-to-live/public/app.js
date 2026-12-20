@@ -1,7 +1,7 @@
 import * as S from './scope.js'
 import * as C from './charts.js'
 import { cards } from './card.js'
-import { climateBand } from './climate.js'
+import { climateBand, fitBars } from './climate.js'
 
 const $ = (sel, root = document) => root.querySelector(sel)
 
@@ -497,11 +497,11 @@ const FACT = {
   places: { q: 'What do you want nearby?', name: 'Everyday places', raw: (r) => (r.places_fit == null ? 'no places picked' : `more of your picks per person than ${of100(r.places_fit)} counties`), good: () => 'lots of your everyday places', bad: () => 'few of your everyday places' },
 }
 const GROUPS = [
-  ['Climate', ['summer', 'winter', 'snow', 'muggy', 'future_heat']],
-  ['Cost', ['housing', 'property_tax']],
-  ['Place', ['place', 'crowd', 'growth']],
-  ['Safety and health', ['risk', 'air', 'doctors']],
-  ['Daily life', ['broadband', 'commute', 'park', 'airport', 'places']],
+  ['Climate', ['summer', 'winter', 'snow', 'muggy', 'future_heat'], 'topic-climate'],
+  ['Cost', ['housing', 'property_tax'], 'topic-cost'],
+  ['Place', ['place', 'crowd', 'growth'], 'topic-place'],
+  ['Safety and health', ['risk', 'air', 'doctors'], 'topic-safety'],
+  ['Daily life', ['broadband', 'commute', 'park', 'airport', 'places'], 'topic-daily'],
 ]
 const weightOf = (f, r = reader()) => r[`w_${f}`]
 const fitOf = (row, f) => row[`${f}_fit`]
@@ -769,7 +769,7 @@ function controls(live) {
     }
     return null
   }
-  const groups = GROUPS.map(([g, fs], gi) => {
+  const groups = GROUPS.map(([g, fs, topic], gi) => {
     const rows = fs.map((f) => {
       const row = h('div', { class: 'factor', 'data-f': f },
         h('p', { class: 'factor__q', text: FACT[f].q }),
@@ -781,7 +781,7 @@ function controls(live) {
     })
     const sum = h('span', { class: 'group__sum' })
     syncers.push(() => { const on = fs.filter((f) => weightOf(f) > 0).map((f) => FACT[f].name); sum.textContent = on.length ? on.join(', ') : 'Nothing here counts' })
-    return h('details', { class: 'group', open: gi < 2 || !compact() ? true : null }, h('summary', {}, h('span', { class: 'group__name', text: g }), sum), ...rows)
+    return h('details', { class: `group ${topic}`, open: gi < 2 || !compact() ? true : null }, h('summary', {}, h('span', { class: 'group__name', text: g }), sum), ...rows)
   })
   const copy = h('button', { type: 'button', class: 'btn btn--primary', text: 'Copy link to your list', onclick: () => {
     navigator.clipboard?.writeText(location.href).then(() => { copy.textContent = inCredible() ? 'Copied. It opens the app on its own page.' : 'Link copied'; setTimeout(() => (copy.textContent = 'Copy link to your list'), 2400) }, () => {})
@@ -822,8 +822,8 @@ function entity() {
     queries: () => [qFit],
     explain: ['This county’s fit on every factor, beside its own number, for your settings (match -> county_fit).'],
     draw: ([[f]], body) => {
-      const rows = S.FACTORS.filter((k) => weightOf(k) > 0 && fitOf(f, k) !== null).map((k) => ({ label: FACT[k].name, value: fitOf(f, k), key: k })).sort((a, b) => b.value - a.value)
-      return C.bars(chartBox(body), rows, { horizontal: true, direct: true, format: (v) => String(R(v)), color: '--accent', label: 'Fit on each factor, out of 100' })
+      const groups = GROUPS.map(([name, fs, topic]) => ({ name, topic, rows: fs.filter((k) => weightOf(k) > 0 && fitOf(f, k) !== null).map((k) => ({ label: FACT[k].name, value: fitOf(f, k), key: k })).sort((a, b) => b.value - a.value) }))
+      return fitBars(chartBox(body), groups, { format: (v) => String(R(v)), label: 'Fit on each factor, out of 100, by topic' })
     },
     read: ([[f]]) => {
       const ks = S.FACTORS.filter((k) => weightOf(k) > 0 && fitOf(f, k) !== null).sort((a, b) => fitOf(f, a) - fitOf(f, b))
@@ -852,10 +852,10 @@ function entity() {
     method: 'It compares counties, not people. A big city and a tiny county count once each.',
   })
   const climateCard = tile({
-    title: 'Its year, month by month', cls: 'span-2',
+    title: 'Its year, month by month', cls: 'span-2 topic-climate',
     queries: () => [S.longQuery('climate_monthly', 'by_month', id, known), 'run: climate_monthly -> by_month'],
     explain: ['This county’s normal low and high for each month, 1991 to 2020.', 'The same, averaged over every county.'],
-    draw: ([rows, us], body) => climateBand(chartBox(body), rows.map((r, i) => ({ month: r.month_name, low: r.low_f, high: r.high_f, refLow: us[i]?.low_f, refHigh: us[i]?.high_f })), { name: short(name(id)), refName: 'All counties, averaged' }),
+    draw: ([rows, us], body) => climateBand(chartBox(body), rows.map((r, i) => ({ month: r.month_name, low: r.low_f, high: r.high_f, refLow: us[i]?.low_f, refHigh: us[i]?.high_f })), { name: short(name(id)), refName: 'All counties, averaged', color: '--topic-climate' }),
     read: ([rows]) => {
       const apr = rows.find((r) => r.month_number === 4) || rows[3]
       return ['Each bar runs from a month’s normal low to its normal high. In ', { b: 'April' }, ' that is ', { b: deg(apr.low_f) }, ' to ', { b: deg(apr.high_f) }, '.']
@@ -876,7 +876,7 @@ function entity() {
     source: 'NOAA NCEI, nClimDiv, 1991-2020 normals',
   })
   const heatCard = tile({
-    title: 'Hot days now and by mid-century',
+    title: 'Hot days now and by mid-century', cls: 'topic-climate',
     queries: () => [S.longQuery('heat_future', 'added_vs_now', id, known, 'fips', "where: scenario = 'ssp245'")],
     explain: ['Days and nights over each line a year, by the average of 16 climate models, for 1991-2020 and 2040-2069 on the middle emissions path.'],
     draw: ([rows], body) => {
@@ -898,10 +898,10 @@ function entity() {
     empty: 'The climate models do not cover this county.',
   })
   const riskCard = tile({
-    title: 'What natural disasters cost here',
+    title: 'What natural disasters cost here', cls: 'topic-safety',
     queries: () => [S.longQuery('hazards', 'ranked_for_county', id, known, 'fips', 'where: expected_annual_loss_usd > 0'), qP],
     explain: ['FEMA’s expected yearly loss for each hazard in this county, in dollars, biggest first.', 'The county’s disaster losses for its size, against all counties.'],
-    draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 8).map((r) => ({ label: r.hazard, value: r.expected_annual_loss_usd })), { horizontal: true, direct: true, format: usdShort, color: '--c-bar', label: 'Expected yearly loss by hazard' }),
+    draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 8).map((r) => ({ label: r.hazard, value: r.expected_annual_loss_usd })), { horizontal: true, direct: true, format: usdShort, color: '--topic-safety', label: 'Expected yearly loss by hazard' }),
     read: ([rows]) => { const r = rows[Math.min(2, rows.length - 1)]; return ['A longer bar is a bigger yearly loss. ', { b: r.hazard }, ' costs about ', { b: usdShort(r.expected_annual_loss_usd) }, ' a year here.'] },
     finding: ([rows, [p]]) => [{ b: rows[0].hazard }, ' costs most. For its size, the county loses more to disasters than ', { b: of100(p.loss_rate_percentile) }, ' counties.'],
     say: (lines, d) => (d?.label ? `${d.label}: FEMA expects about ${usdShort(d.value)} a year of damage here, averaged over good and bad years.` : null),
@@ -912,7 +912,7 @@ function entity() {
     empty: 'FEMA expects no losses from these hazards here.',
   })
   const costCard = tile({
-    title: 'What a home costs', cls: 'cost-card',
+    title: 'What a home costs', cls: 'cost-card topic-cost',
     queries: () => [S.longQuery('home_values', 'value_by_month', id, known), qP],
     explain: ['Zillow’s typical home value each month.', 'Census rent and home value, and the property tax rate, for the county.'],
     draw: ([rows, [p]], body) => {
@@ -921,7 +921,7 @@ function entity() {
         kpi('Rent', dollars(p.median_gross_rent_usd), 'a month, Census survey'),
         kpi('Property tax', `$${C.fmt(R(p.property_tax_rate * 100000))}`, 'a year on a $100,000 home')))
       if (!rows.length) return
-      return C.lines(chartBox(body), rows.map((r) => monthYear(r.value_month)), [{ name: 'Typical home', values: rows.map((r) => r.home_value_usd), color: '--accent' }], { format: usdShort, beginAtZero: false, height: 180, label: 'Typical home value by month', maxTicks: 5 })
+      return C.lines(chartBox(body), rows.map((r) => monthYear(r.value_month)), [{ name: 'Typical home', values: rows.map((r) => r.home_value_usd), color: '--topic-cost' }], { format: usdShort, beginAtZero: false, height: 180, label: 'Typical home value by month', maxTicks: 5 })
     },
     read: ([rows]) => {
       if (!rows.length) return ''
@@ -936,10 +936,10 @@ function entity() {
     source: 'Zillow Home Value Index, Zillow Economic Research; Census ACS 2020-2024',
   })
   const permitCard = tile({
-    title: 'New homes being built',
+    title: 'New homes being built', cls: 'topic-cost',
     queries: () => [S.longQuery('permits_annual', 'permits_by_year', id, known), qP],
     explain: ['Homes approved for building each year, 2015 to 2025, from the Census building permits survey.', 'Homes approved in the latest 12 months, per 1,000 people.'],
-    draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: String(r.permit_year), value: r.homes_permitted })), { format: (v) => C.fmt(R(v)), height: 190, color: '--c-bar', label: 'Homes approved each year' }),
+    draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: String(r.permit_year), value: r.homes_permitted })), { format: (v) => C.fmt(R(v)), height: 190, color: '--topic-cost', label: 'Homes approved each year' }),
     read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['Each column is a year of approved homes. In ', { b: String(r.permit_year) }, ' there were ', { b: C.fmt(r.homes_permitted) }, '.'] },
     finding: ([rows, [p]]) => (p.permits_per_1k_12m == null ? ['The latest year is not complete in the survey here.'] : ['In the last 12 months it approved ', { b: p.permits_per_1k_12m.toFixed(1) }, ' homes per 1,000 people. The middle county approved ', { b: p.permits_per_1k_12m_median.toFixed(1) }, '.']),
     say: (lines, d) => (d?.label ? `In ${d.label}, ${C.fmt(R(d.value))} new homes were approved here.` : null),
@@ -950,10 +950,10 @@ function entity() {
     empty: 'No building permits are reported for this county.',
   })
   const placesCard = tile({
-    title: 'Everyday places, against other counties',
+    title: 'Everyday places, against other counties', cls: 'topic-daily',
     queries: () => [S.longQuery('amenities', 'places_in_county', id, known, 'fips', 'where: is_reader_choice')],
     explain: ['For each kind of place, the share of counties with fewer listed per person, and up to five example names (Overture Maps).'],
-    draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: PLACE_NAMES[r.category_key] || r.category, value: r.places_pct, examples: (r.examples || []).map((e) => e.place_name) })), { horizontal: true, direct: true, format: (v) => String(R(v)), color: '--c2', refs: [{ value: 50, label: '' }], label: 'Place among counties for each kind of place' }),
+    draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: PLACE_NAMES[r.category_key] || r.category, value: r.places_pct, examples: (r.examples || []).map((e) => e.place_name) })), { horizontal: true, direct: true, format: (v) => String(R(v)), color: '--topic-daily', refs: [{ value: 50, label: '' }], label: 'Place among counties for each kind of place' }),
     read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['The line at 50 is the middle county. For ', { b: lc(r.category) }, ' it sits at ', { b: String(R(r.places_pct)) }, '.'] },
     finding: ([rows]) => ['It has more ', { b: lc(rows[0].category) }, ' per person than ', { b: of100(rows[0].places_pct) }, ' counties.'],
     say: (lines, d) => (d?.label ? `${d.label}: more per person than ${of100(d.value)} counties${d.examples?.length ? `. Listed here: ${d.examples.slice(0, 3).join(', ')}` : ''}.` : null),
@@ -966,7 +966,7 @@ function entity() {
   const spanBtns = () => h('div', { class: 'seg seg--btns', role: 'group', 'aria-label': 'Which years' },
     ...[['latest', 'Latest year'], ['5yr', 'Five years']].map(([v, t]) => h('button', { type: 'button', class: 'btn btn--small', 'aria-pressed': String(S.getExtra().span === v), text: t, onclick: () => setExtra({ span: v }) })))
   const movesCard = tile({
-    title: 'Who comes and who goes', cls: 'span-2',
+    title: 'Who comes and who goes', cls: 'span-2 topic-place',
     queries: () => [S.longQuery('moves', span === '5yr' ? 'came_from_5yr' : 'came_from_latest', id, known, 'to_fips'), S.longQuery('moves', span === '5yr' ? 'went_to_5yr' : 'went_to_latest', id, known, 'from_fips')],
     explain: ['Where people who moved here came from, biggest first (IRS tax returns).', 'Where people who left went.'],
     draw: ([inRows, outRows], body) => {
@@ -979,7 +979,7 @@ function entity() {
         if (!rows.length) return box.append(h('p', { class: 'state', text: 'Too few movers to report.' }))
         const c = h('div', { class: 'chart' })
         box.append(c)
-        return C.bars(c, rows.slice(0, 7).map((r) => ({ label: short(r[labelKey]), value: r.people_moved, id: r[key] })), { horizontal: true, direct: true, format: (v) => C.fmt(R(v)), color: key === 'from_fips' ? '--c2' : '--c3', onPick: (l) => { const r = rows.find((x) => short(x[labelKey]) === l); if (r) openEntity(r[key]) }, label: title })
+        return C.bars(c, rows.slice(0, 7).map((r) => ({ label: short(r[labelKey]), value: r.people_moved, id: r[key] })), { horizontal: true, direct: true, format: (v) => C.fmt(R(v)), color: key === 'from_fips' ? '--topic-place' : '--topic-place-2', onPick: (l) => { const r = rows.find((x) => short(x[labelKey]) === l); if (r) openEntity(r[key]) }, label: title })
       }
       col('Came from', inRows, 'from_fips', 'from_label')
       col('Went to', outRows, 'to_fips', 'to_label')
@@ -997,10 +997,10 @@ function entity() {
     empty: 'Too few people moved in or out to report.',
   })
   const tiesCard = tile({
-    title: 'Where its friendships reach',
+    title: 'Where its friendships reach', cls: 'topic-place',
     queries: () => [S.longQuery('friend_ties', 'surprising_ties', id, known)],
     explain: ['Counties more than 100 miles away with the strongest friendship ties for their distance (Meta).'],
-    draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 8).map((r) => ({ label: short(r.friend_label), value: r.strength_for_distance, id: r.friend_fips, miles: r.dist_mi })), { horizontal: true, direct: true, format: (v) => `${v.toFixed(1)}×`, color: '--c4', onPick: (l) => { const r = rows.find((x) => short(x.friend_label) === l); if (r) openEntity(r.friend_fips) }, label: 'Friendship ties, times the usual for their distance' }),
+    draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 8).map((r) => ({ label: short(r.friend_label), value: r.strength_for_distance, id: r.friend_fips, miles: r.dist_mi })), { horizontal: true, direct: true, format: (v) => `${v.toFixed(1)}×`, color: '--topic-place', onPick: (l) => { const r = rows.find((x) => short(x.friend_label) === l); if (r) openEntity(r.friend_fips) }, label: 'Friendship ties, times the usual for their distance' }),
     read: ([rows]) => { const r = rows[Math.min(2, rows.length - 1)]; return ['A longer bar is a tie stronger than distance explains. ', { b: short(r.friend_label) }, `, ${R(r.dist_mi)} miles away, has about `, { b: `${r.strength_for_distance.toFixed(1)} times` }, ' the usual.'] },
     finding: ([rows]) => ['Its most surprising friends live in ', { b: short(rows[0].friend_label) }, `, ${R(rows[0].dist_mi)} miles away.`],
     say: (lines, d) => (d?.label ? `${d.label}, ${R(d.miles)} miles away: about ${d.value.toFixed(1)} times as many friendships as its distance would predict. Click to open it.` : null),
@@ -1058,7 +1058,8 @@ function compare() {
     h('button', { type: 'button', class: 'btn btn--primary', text: 'Compare your top three', onclick: () => goCompare(rows.slice(0, 3).map((r) => r.fips)) })))
   const head = viewHead('Compare', 'Up to four counties side by side, on everything you asked for. Add one with the + on a list, or from its page.')
   if (!ids.length) return h('div', { class: 'view wrap' }, ...head, h('div', { 'data-redraw': 'picks' }, h('p', { class: 'lede', text: 'Nothing picked yet.' }), suggest))
-  const colours = ['--c1', '--c2', '--c3', '--c4']
+  // The counties' lines are on the climate card, so they wear Climate's two steps, the third and fourth dashed.
+  const colours = [['--topic-climate'], ['--topic-climate-2'], ['--topic-climate', true], ['--topic-climate-2', true]]
   return h('div', { class: 'view wrap' }, ...head,
     h('div', { 'data-redraw': 'picks' }, chips),
     h('div', { class: 'grid-2' },
@@ -1091,13 +1092,13 @@ function compare() {
         method: 'Rent comes from the Census survey of 2020 to 2024. The typical home is Zillow’s latest month.',
       }),
       tile({
-        title: 'Their years side by side', cls: 'span-2',
+        title: 'Their years side by side', cls: 'span-2 topic-climate',
         queries: () => [S.compareClimateQuery(ids, known)],
         explain: ['Normal high for each month, 1991 to 2020, for each county.'],
         draw: ([rows], body) => {
           const months = [...new Set(rows.map((r) => r.month_name))]
           const fipsOrder = ids.filter((id) => rows.some((r) => r.fips === id))
-          return C.lines(chartBox(body), months, fipsOrder.map((id, i) => ({ name: short(name(id)), values: rows.filter((r) => r.fips === id).map((r) => r.high_f), color: colours[i] })), { format: (v) => `${R(v)}°F`, beginAtZero: false, label: 'Normal daily high by month' })
+          return C.lines(chartBox(body), months, fipsOrder.map((id, i) => ({ name: short(name(id)), values: rows.filter((r) => r.fips === id).map((r) => r.high_f), color: colours[i][0], dashed: colours[i][1] })), { format: (v) => `${R(v)}°F`, beginAtZero: false, label: 'Normal daily high by month' })
         },
         read: ([rows]) => { const r = rows.find((x) => x.month_number === 10) || rows[0]; return ['Each line is a county’s normal daily high. In October, ', { b: short(name(r.fips)) }, ' reaches ', { b: deg(r.high_f) }, '.'] },
         say: (lines) => `${lines[0]}: ${lines.slice(1).map((l) => l.replace(': ', ' reaches ')).join(', ')} on a normal day.`,
@@ -1109,25 +1110,25 @@ function compare() {
 const byPick = (rows) => route.compare.map((id) => rows.find((r) => r.fips === id)).filter(Boolean)
 function compareTable(rows) {
   const lines = [
-    ['Kind of place', (r) => r.place_type],
-    ['People', (r) => people(r.population)],
-    ['July high', (r) => deg(r.july_high_f)],
-    ['January low', (r) => deg(r.jan_low_f)],
-    ['Snow a year', (r) => `${R(r.annual_snow_in)} in`],
-    ['More days over 95°F by mid-century', (r) => (r.hot_days_95f_added == null ? 'no data' : `+${R(r.hot_days_95f_added)}`)],
-    ['Typical home (Zillow)', (r) => (r.zillow_value_usd ? usdShort(r.zillow_value_usd) : 'no data')],
-    ['Rent a month', (r) => dollars(r.median_gross_rent_usd)],
-    ['Property tax on a $100,000 home', (r) => `$${C.fmt(R(r.property_tax_rate * 100000))} a year`],
-    ['Half the people are older than', (r) => String(R(r.median_age))],
-    ['Disaster losses for its size, out of 100', (r) => String(R(r.loss_rate_percentile))],
-    ['Homes online', (r) => C.outOf(r.share_broadband)],
-    ['Commute', (r) => `${R(r.mean_commute_min)} min`],
-    ['Big airport', (r) => `${R(r.dist_airport_mi)} miles`],
-    ['National Park', (r) => `${R(r.dist_national_park_mi)} miles`],
+    ['Kind of place', (r) => r.place_type, 'topic-place'],
+    ['People', (r) => people(r.population), 'topic-place'],
+    ['July high', (r) => deg(r.july_high_f), 'topic-climate'],
+    ['January low', (r) => deg(r.jan_low_f), 'topic-climate'],
+    ['Snow a year', (r) => `${R(r.annual_snow_in)} in`, 'topic-climate'],
+    ['More days over 95°F by mid-century', (r) => (r.hot_days_95f_added == null ? 'no data' : `+${R(r.hot_days_95f_added)}`), 'topic-climate'],
+    ['Typical home (Zillow)', (r) => (r.zillow_value_usd ? usdShort(r.zillow_value_usd) : 'no data'), 'topic-cost'],
+    ['Rent a month', (r) => dollars(r.median_gross_rent_usd), 'topic-cost'],
+    ['Property tax on a $100,000 home', (r) => `$${C.fmt(R(r.property_tax_rate * 100000))} a year`, 'topic-cost'],
+    ['Half the people are older than', (r) => String(R(r.median_age)), 'topic-place'],
+    ['Disaster losses for its size, out of 100', (r) => String(R(r.loss_rate_percentile)), 'topic-safety'],
+    ['Homes online', (r) => C.outOf(r.share_broadband), 'topic-daily'],
+    ['Commute', (r) => `${R(r.mean_commute_min)} min`, 'topic-daily'],
+    ['Big airport', (r) => `${R(r.dist_airport_mi)} miles`, 'topic-daily'],
+    ['National Park', (r) => `${R(r.dist_national_park_mi)} miles`, 'topic-daily'],
   ]
   return h('div', { class: 'table-wrap' }, h('table', { class: 'compare-table' },
     h('thead', {}, h('tr', {}, h('th', { text: '' }), ...rows.map((r) => h('th', {}, h('a', { href: linkTo('county', r.fips), text: short(r.county_label) }))))),
-    h('tbody', {}, ...lines.map(([label, f]) => h('tr', {}, h('th', { scope: 'row', text: label }), ...rows.map((r) => h('td', { text: f(r) })))))))
+    h('tbody', {}, ...lines.map(([label, f, topic]) => h('tr', {}, h('th', { scope: 'row', class: topic, text: label }), ...rows.map((r) => h('td', { text: f(r) })))))))
 }
 
 // ---- Mid-century ----
@@ -1139,7 +1140,7 @@ function future() {
   return h('div', { class: 'view wrap' }, ...viewHead('Will it still fit in 2050?', null), lede,
     h('div', { class: 'grid-2' },
       tile({
-        title: 'How many more hot days each county gets', cls: 'span-2',
+        title: 'How many more hot days each county gets', cls: 'span-2 topic-climate',
         queries: () => [S.layerQuery('hot_days_95f_added', S.DEFAULT_SCOPE, known)],
         explain: ['For every county, days a year over 95°F by mid-century minus the same models’ 1991-2020, on the middle emissions path.'],
         draw: ([rows], body) => topoReady().then((topo) => C.choropleth(chartBox(body, 'map'), topo, new Map(rows.filter((r) => r.value != null).map((r) => [r.fips, r.value])), {
@@ -1153,7 +1154,7 @@ function future() {
         source: 'NOAA Climate Resilience Information System, LOCA2 CMIP6 projections, CC BY 4.0',
       }),
       tile({
-        title: 'Your top matches, now and at mid-century', cls: 'span-2',
+        title: 'Your top matches, now and at mid-century', cls: 'span-2 topic-climate',
         queries: () => [qTop],
         explain: ['Your top matches (match -> top_matches), then each one’s days over 95°F a year by the models for 1991-2020 and 2040-2069 (heat_future).'],
         draw: ([rows], body) => {
@@ -1175,7 +1176,7 @@ function future() {
         source: 'NOAA Climate Resilience Information System, LOCA2 CMIP6 projections, CC BY 4.0',
       }),
       tile({
-        title: 'Big places heating up most', cls: 'span-2',
+        title: 'Big places heating up most', cls: 'span-2 topic-climate',
         queries: () => [S.heatGainersQuery()],
         explain: ['Counties of 100,000 people or more with the most added days over 95°F by mid-century.'],
         draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.fips, name: r.county_label, value: r.hot_days_95f_added })), { valueLabel: 'More hot days a year', format: (v) => `+${R(v)}`, limit: 10, onOpen: openEntity, href: (id) => linkTo('county', id), inCompare, onCompare: toggleCompare }),
@@ -1208,10 +1209,10 @@ function moves() {
   const qL = 'run: county -> biggest_losers'
   const chosenCards = !c ? [] : [
     tile({
-      title: 'Where newcomers came from',
+      title: 'Where newcomers came from', cls: 'topic-place',
       queries: () => [S.longQuery('moves', span === '5yr' ? 'came_from_5yr' : 'came_from_latest', c, known, 'to_fips')],
       explain: ['Where people who moved to the chosen county came from, biggest first (IRS).'],
-      draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 10).map((r) => ({ label: short(r.from_label), value: r.people_moved, id: r.from_fips })), { horizontal: true, direct: true, format: (v) => C.fmt(R(v)), color: '--c2', onPick: (l) => { const r = rows.find((x) => short(x.from_label) === l); if (r) openEntity(r.from_fips) }, label: 'People who moved in, by where they came from' }),
+      draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 10).map((r) => ({ label: short(r.from_label), value: r.people_moved, id: r.from_fips })), { horizontal: true, direct: true, format: (v) => C.fmt(R(v)), color: '--topic-place', onPick: (l) => { const r = rows.find((x) => short(x.from_label) === l); if (r) openEntity(r.from_fips) }, label: 'People who moved in, by where they came from' }),
       read: ([rows]) => { const r = rows[Math.min(3, rows.length - 1)]; return ['Longer bars are more people. ', { b: short(r.from_label) }, ' sent ', { b: C.fmt(r.people_moved) }, '.'] },
       finding: ([rows]) => ['Most came from ', { b: short(rows[0].from_label) }, '.'],
       say: (lines, d) => (d?.label ? `${C.fmt(R(d.value))} people moved from ${d.label} to ${short(chosen)}${span === '5yr' ? ' over five years' : ' in the latest year'}. Click to open ${d.label}.` : null),
@@ -1221,10 +1222,10 @@ function moves() {
       empty: 'Too few people moved here from any one county to report.',
     }),
     tile({
-      title: 'Where leavers went',
+      title: 'Where leavers went', cls: 'topic-place',
       queries: () => [S.longQuery('moves', span === '5yr' ? 'went_to_5yr' : 'went_to_latest', c, known, 'from_fips')],
       explain: ['Where people who left the chosen county went, biggest first (IRS).'],
-      draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 10).map((r) => ({ label: short(r.to_label), value: r.people_moved, id: r.to_fips })), { horizontal: true, direct: true, format: (v) => C.fmt(R(v)), color: '--c3', onPick: (l) => { const r = rows.find((x) => short(x.to_label) === l); if (r) openEntity(r.to_fips) }, label: 'People who moved out, by where they went' }),
+      draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 10).map((r) => ({ label: short(r.to_label), value: r.people_moved, id: r.to_fips })), { horizontal: true, direct: true, format: (v) => C.fmt(R(v)), color: '--topic-place-2', onPick: (l) => { const r = rows.find((x) => short(x.to_label) === l); if (r) openEntity(r.to_fips) }, label: 'People who moved out, by where they went' }),
       read: ([rows]) => { const r = rows[Math.min(3, rows.length - 1)]; return ['Here the bars are people leaving. ', { b: C.fmt(r.people_moved) }, ' went to ', { b: short(r.to_label) }, '.'] },
       finding: ([rows]) => ['The most went to ', { b: short(rows[0].to_label) }, '.'],
       say: (lines, d) => (d?.label ? `${C.fmt(R(d.value))} people moved from ${short(chosen)} to ${d.label}${span === '5yr' ? ' over five years' : ' in the latest year'}. Click to open ${d.label}.` : null),
@@ -1234,10 +1235,10 @@ function moves() {
       empty: 'Too few people left for any one county to report.',
     }),
     tile({
-      title: 'Moving in and out, year by year',
+      title: 'Moving in and out, year by year', cls: 'topic-place',
       queries: () => [S.longQuery('move_totals', 'moves_by_year', c, known)],
       explain: ['People who moved in from and out to other US counties, each year span (IRS).'],
-      draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.year_span.replace('-', ' to ')), [{ name: 'Moved in', values: rows.map((r) => r.moved_in), color: '--c2' }, { name: 'Moved out', values: rows.map((r) => r.moved_out), color: '--c3' }], { format: (v) => C.fmt(R(v)), beginAtZero: false, label: 'People moving in and out a year' }),
+      draw: ([rows], body) => C.lines(chartBox(body), rows.map((r) => r.year_span.replace('-', ' to ')), [{ name: 'Moved in', values: rows.map((r) => r.moved_in), color: '--topic-place' }, { name: 'Moved out', values: rows.map((r) => r.moved_out), color: '--topic-place-2' }], { format: (v) => C.fmt(R(v)), beginAtZero: false, label: 'People moving in and out a year' }),
       read: ([rows]) => { const r = rows[Math.floor(rows.length / 2)]; return ['The line marked Moved in counts arrivals. From ', { b: r.year_span.replace('-', ' to ') }, ', ', { b: C.fmt(r.moved_in) }, ' moved in.'] },
       finding: ([rows]) => { const r = rows.at(-1); return ['In the latest year, ', r.net_moved >= 0 ? 'arrivals beat departures by ' : 'departures beat arrivals by ', { b: C.fmt(Math.abs(r.net_moved)) }, '.'] },
       say: (lines) => `From ${lines[0]}: ${lines.slice(1).map((l) => l.replace(': ', ' ')).join(', ')} people.`.replace(/Moved in/, 'moved in').replace(/Moved out/, 'moved out'),
@@ -1247,10 +1248,10 @@ function moves() {
       empty: 'No yearly totals are reported for this county.',
     }),
     tile({
-      title: 'Where people from here have friends',
+      title: 'Where people from here have friends', cls: 'topic-place',
       queries: () => [S.longQuery('friend_ties', 'top_ties', c, known)],
       explain: ['The chosen county’s 15 strongest friendship ties to other counties (Meta).'],
-      draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 10).map((r) => ({ label: short(r.friend_label), value: r.scaled_sci, id: r.friend_fips, miles: r.dist_mi, rank: r.tie_rank })), { horizontal: true, direct: true, format: () => '', color: '--c4', onPick: (l) => { const r = rows.find((x) => short(x.friend_label) === l); if (r) openEntity(r.friend_fips) }, label: 'Friendship ties, by how likely two people are friends' }),
+      draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 10).map((r) => ({ label: short(r.friend_label), value: r.scaled_sci, id: r.friend_fips, miles: r.dist_mi, rank: r.tie_rank })), { horizontal: true, direct: true, format: () => '', color: '--topic-place', onPick: (l) => { const r = rows.find((x) => short(x.friend_label) === l); if (r) openEntity(r.friend_fips) }, label: 'Friendship ties, by how likely two people are friends' }),
       read: ([rows]) => { const r = rows[Math.min(4, rows.length - 1)]; return ['A longer bar means people are more likely to be friends. ', { b: short(r.friend_label) }, `, ${R(r.dist_mi)} miles away, is tie number `, { b: String(r.tie_rank) }, '.'] },
       finding: ([rows]) => ['The strongest friendships are with ', { b: short(rows[0].friend_label) }, `, ${R(rows[0].dist_mi)} miles away.`],
       say: (lines, d) => (d?.label ? `${d.label}, ${R(d.miles)} miles away, is tie number ${d.rank} for people from ${short(chosen)}. Click to open it.` : null),
@@ -1285,23 +1286,23 @@ function moves() {
 // ---- Explore ----
 
 const LAYERS = {
-  july_high_f: { name: 'July highs', fmt: deg },
-  jan_low_f: { name: 'January lows', fmt: deg },
-  july_dewpoint_f: { name: 'Summer stickiness (dew point)', fmt: deg, terms: ['Dew point'] },
-  annual_snow_in: { name: 'Snow a year', fmt: (v) => `${R(v)} in` },
-  hot_days_95f_added: { name: 'Hot days added by mid-century', fmt: (v) => `+${R(v)} days`, terms: ['Hot day', 'Mid-century'] },
-  median_home_value_usd: { name: 'Home values', fmt: usdShort },
-  median_gross_rent_usd: { name: 'Rent a month', fmt: dollars },
-  property_tax_rate: { name: 'Property tax on a $100,000 home', fmt: (v) => `$${C.fmt(R(v * 100000))}` },
-  median_age: { name: 'Age (half are older than)', fmt: (v) => String(R(v)) },
-  pop_density_per_sqmi: { name: 'People per square mile', fmt: (v) => C.fmt(R(v)) },
-  net_migration_per_1k_yearly: { name: 'Net moves a year, per 1,000 people', fmt: (v) => signed(v), terms: ['Net moves'] },
-  loss_rate_percentile: { name: 'Disaster losses for its size', fmt: (v) => `${R(v)} of 100`, terms: ['Disaster losses for its size'] },
-  doctors_per_100k_steadied: { name: 'Family doctors per 100,000 people', fmt: (v) => String(R(v)) },
-  share_broadband: { name: 'Homes with internet', fmt: (v) => C.outOf(v) },
-  mean_commute_min: { name: 'Commute, minutes', fmt: (v) => `${R(v)} min` },
-  dist_airport_mi: { name: 'Miles to a big airport', fmt: (v) => `${R(v)} mi` },
-  dist_national_park_mi: { name: 'Miles to a National Park', fmt: (v) => `${R(v)} mi` },
+  july_high_f: { name: 'July highs', fmt: deg, topic: 'topic-climate' },
+  jan_low_f: { name: 'January lows', fmt: deg, topic: 'topic-climate' },
+  july_dewpoint_f: { name: 'Summer stickiness (dew point)', fmt: deg, terms: ['Dew point'], topic: 'topic-climate' },
+  annual_snow_in: { name: 'Snow a year', fmt: (v) => `${R(v)} in`, topic: 'topic-climate' },
+  hot_days_95f_added: { name: 'Hot days added by mid-century', fmt: (v) => `+${R(v)} days`, terms: ['Hot day', 'Mid-century'], topic: 'topic-climate' },
+  median_home_value_usd: { name: 'Home values', fmt: usdShort, topic: 'topic-cost' },
+  median_gross_rent_usd: { name: 'Rent a month', fmt: dollars, topic: 'topic-cost' },
+  property_tax_rate: { name: 'Property tax on a $100,000 home', fmt: (v) => `$${C.fmt(R(v * 100000))}`, topic: 'topic-cost' },
+  median_age: { name: 'Age (half are older than)', fmt: (v) => String(R(v)), topic: 'topic-place' },
+  pop_density_per_sqmi: { name: 'People per square mile', fmt: (v) => C.fmt(R(v)), topic: 'topic-place' },
+  net_migration_per_1k_yearly: { name: 'Net moves a year, per 1,000 people', fmt: (v) => signed(v), terms: ['Net moves'], topic: 'topic-place' },
+  loss_rate_percentile: { name: 'Disaster losses for its size', fmt: (v) => `${R(v)} of 100`, terms: ['Disaster losses for its size'], topic: 'topic-safety' },
+  doctors_per_100k_steadied: { name: 'Family doctors per 100,000 people', fmt: (v) => String(R(v)), topic: 'topic-safety' },
+  share_broadband: { name: 'Homes with internet', fmt: (v) => C.outOf(v), topic: 'topic-daily' },
+  mean_commute_min: { name: 'Commute, minutes', fmt: (v) => `${R(v)} min`, topic: 'topic-daily' },
+  dist_airport_mi: { name: 'Miles to a big airport', fmt: (v) => `${R(v)} mi`, topic: 'topic-daily' },
+  dist_national_park_mi: { name: 'Miles to a National Park', fmt: (v) => `${R(v)} mi`, topic: 'topic-daily' },
 }
 const TRADE = [
   ['doctors', 'Family doctors per person', 'doctors_per_100k_steadied'],
@@ -1317,7 +1318,8 @@ function explore() {
   const L = LAYERS[layer]
   const picker = h('label', { class: 'layer-pick', 'data-redraw': 'layer' }, h('span', { text: 'Show' }),
     h('select', { 'aria-label': 'Factor to map', onchange: (e) => setExtra({ layer: e.target.value }) },
-      ...Object.entries(LAYERS).map(([k, l]) => h('option', { value: k, text: l.name, selected: k === layer ? true : null }))))
+      ...Object.entries(LAYERS).map(([k, l]) => h('option', { value: k, text: l.name, selected: k === layer ? true : null }))),
+    h('span', { class: `layer-topic ${L.topic}`, text: GROUPS.find(([, , t]) => t === L.topic)[0] }))
   const ttl = (s) => s
   return h('div', { class: 'view wrap' },
     ...viewHead('Explore the country', 'One factor at a time, every county. Narrow it to a state or a kind of place with the filters above.'),
@@ -1326,7 +1328,7 @@ function explore() {
       picker,
       h('div', { class: 'grid-2' },
         tile({
-          title: ttl('Where it is highest and lowest'), cls: 'span-2',
+          title: ttl('Where it is highest and lowest'), cls: `span-2 ${L.topic}`,
           queries: () => [S.layerQuery(layer, scope, known)],
           explain: [`${L.name} for every county in scope (county source).`],
           draw: ([rows], body) => topoReady().then((topo) => C.choropleth(chartBox(body, 'map'), topo, new Map(rows.filter((r) => r.value != null).map((r) => [r.fips, r.value])), {
@@ -1340,10 +1342,10 @@ function explore() {
           method: 'Colours split the counties shown into five equal groups. Each county counts once, whatever its size.',
         }),
         tile({
-          title: 'City or country',
+          title: 'City or country', cls: L.topic,
           queries: () => [S.layerByTypeQuery(layer, scope, known)],
           explain: [`The average of ${L.name.toLowerCase()} over the counties of each kind, in scope (ignores the kind-of-place filter).`],
-          draw: ([rows], body) => C.bars(chartBox(body), known.type.map((t) => rows.find((r) => r.place_type === t)).filter((r) => r && r.avg_value != null).map((r) => ({ label: r.place_type, value: r.avg_value })), { horizontal: true, direct: true, format: L.fmt, selected: scope.type, onPick: (t) => toggleScope('type', t), color: '--accent', label: `${L.name} by kind of place` }),
+          draw: ([rows], body) => C.bars(chartBox(body), known.type.map((t) => rows.find((r) => r.place_type === t)).filter((r) => r && r.avg_value != null).map((r) => ({ label: r.place_type, value: r.avg_value })), { horizontal: true, direct: true, format: L.fmt, selected: scope.type, onPick: (t) => toggleScope('type', t), color: `--${L.topic}`, label: `${L.name} by kind of place` }),
           read: ([rows]) => { const r = rows.find((x) => x.place_type === 'Small town') || rows[0]; return ['Each bar averages one kind of county. ', { b: 'Small towns' }, ' come to ', { b: L.fmt(r.avg_value) }, '.'] },
           finding: ([rows]) => { const v = rows.filter((r) => r.avg_value != null).sort((a, b) => b.avg_value - a.avg_value); return [{ b: v[0].place_type }, ' counties have the most, ', { b: L.fmt(v[0].avg_value) }, ' on average.'] },
           say: (lines, d, results) => { const r = (results?.[0] || []).find((x) => x.place_type === d?.label); return r ? `${r.place_type}: ${L.fmt(r.avg_value)} on average over ${C.fmt(r.counties)} counties. Click to show only these.` : null },
@@ -1353,7 +1355,7 @@ function explore() {
           sub: 'Click a bar to show only that kind of place.',
         }),
         tile({
-          title: 'State by state',
+          title: 'State by state', cls: L.topic,
           queries: () => [S.layerByStateQuery(layer, scope, known)],
           explain: [`The average of ${L.name.toLowerCase()} over each state’s counties, in scope (ignores the state filter).`],
           draw: ([rows], body) => C.rankTable(body, rows.filter((r) => r.avg_value != null).map((r) => ({ id: r.state_name, name: r.state_name, sub: `${C.fmt(r.counties)} counties`, value: r.avg_value })), { valueLabel: L.name, format: L.fmt, limit: 6, selected: scope.state, onOpen: (s) => toggleScope('state', s) }),
@@ -1364,7 +1366,7 @@ function explore() {
           sub: 'Click a state to narrow to it.',
         }),
         tile({
-          title: 'Counties at the top', cls: 'span-2',
+          title: 'Counties at the top', cls: `span-2 ${L.topic}`,
           queries: () => [S.layerTopQuery(layer, scope, known)],
           explain: [`The 15 counties of 10,000 people or more with the most ${L.name.toLowerCase()}, in scope.`],
           draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.fips, name: r.county_label, sub: `${people(r.population)} people`, value: r.value })), { valueLabel: L.name, format: L.fmt, limit: 8, onOpen: openEntity, href: (id) => linkTo('county', id), inCompare, onCompare: toggleCompare }),
@@ -1377,14 +1379,14 @@ function explore() {
       h('div', { class: 'section__head' }, h('h2', { text: 'What a cheaper home comes with' }), h('p', { text: 'Counties split into five groups by home value, from cheapest to priciest.' })),
       h('div', { class: 'grid-2' },
         tile({
-          title: 'Cheap homes, fewer doctors and less internet', cls: 'span-2',
+          title: 'Cheap homes, fewer doctors and less internet', cls: 'span-2 topic-cost',
           queries: () => [S.tradeoffQuery(scope, known)],
           explain: ['For the cheapest and the priciest fifth of counties by home value, where they sit among all counties on each number, averaged.'],
           draw: ([rows], body) => {
             const lo = rows[0]
             const hi = rows.at(-1)
             return C.dumbbell(chartBox(body), TRADE.map(([k, label, lay]) => ({ id: k, label, a: lo[k], b: hi[k], lay })), {
-              aName: 'Cheapest fifth', bName: 'Priciest fifth', aColor: '--c2', bColor: '--accent', format: (v) => String(R(v)), diff: () => '',
+              aName: 'Cheapest fifth', bName: 'Priciest fifth', aColor: '--topic-cost', bColor: '--topic-cost-2', format: (v) => String(R(v)), diff: () => '',
               selected: TRADE.find(([, , lay]) => lay === layer)?.[0] ?? null,
               onPick: (k) => { const lay = TRADE.find(([id]) => id === k)?.[2]; if (lay) setExtra({ layer: lay === layer ? null : lay }) }, label: 'Place among counties' })
           },
@@ -1396,7 +1398,7 @@ function explore() {
           method: 'These are averages over counties, so they hide many cheap counties that do well. The list below names some.',
         }),
         tile({
-          title: 'Cheap homes that still have doctors and internet', cls: 'span-2',
+          title: 'Cheap homes that still have doctors and internet', cls: 'span-2 topic-cost',
           queries: () => [S.exceptionsQuery(scope, known)],
           explain: ['Counties of 20,000+ people in the cheaper two fifths by home value that are in the top 30 in 100 for family doctors and the top 40 in 100 for home internet, largest first.'],
           draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.fips, name: r.county_label, sub: `${R(r.doctors_per_100k)} family doctors per 100,000 · ${C.outOf(r.share_broadband)} homes online`, value: r.median_home_value_usd })), { valueLabel: 'Home value', format: usdShort, limit: 10, onOpen: openEntity, href: (id) => linkTo('county', id), inCompare, onCompare: toggleCompare }),

@@ -2,7 +2,8 @@
 // low to its normal high; two dashed lines carry the same for the average of all counties, so a reader sees at a
 // glance whether summers run hotter and winters milder than the country's. The chart module has no form for a
 // floating range by month, so it is drawn here, to the module's bar: marks labelled directly, a tooltip on hover and
-// keyboard focus that the card's `say` turns into a sentence, and a check at phone width.
+// keyboard focus that the card's `say` turns into a sentence, and a check at phone width. fitBars, below, is drawn here
+// for the same reason: the module's bars take one colour, and the fit on each factor reads by topic.
 import * as C from './charts.js'
 
 let tip = null
@@ -35,13 +36,13 @@ const hideTip = () => tip && (tip.style.display = 'none')
 
 /**
  * climateBand(el, months, opts): months = [{ month, low, high, refLow, refHigh }] January first, in °F.
- * opts: name (the county's short name), refName (what the dashed lines are), height.
+ * opts: name (the county's short name), refName (what the dashed lines are), color (the bars' token), height.
  */
 export function climateBand(el, monthsIn, optsIn = {}) {
   el.__args = { months: monthsIn, opts: optsIn }
   const draw = () => {
     const { months, opts } = el.__args
-    const { name = 'This county', refName = 'All counties', height } = opts
+    const { name = 'This county', refName = 'All counties', color = '--accent', height } = opts
     const w = Math.max(280, el.clientWidth || 600)
     const narrow = w < 520
     const ht = height || (narrow ? 250 : 290)
@@ -72,7 +73,7 @@ export function climateBand(el, monthsIn, optsIn = {}) {
       .attr('aria-label', (d) => `${d.month}: ${Math.round(d.low)} to ${Math.round(d.high)} degrees`)
     g.append('rect').attr('x', (d) => cx(d) - bw / 2).attr('width', bw).attr('rx', bw / 2)
       .attr('y', (d) => y(d.high)).attr('height', (d) => Math.max(2, y(d.low) - y(d.high)))
-      .attr('fill', C.token('--accent'))
+      .attr('fill', C.token(color))
     // Every month's high above its bar and low below it on a wide screen; on a phone, the hottest and coldest only.
     const hot = d3.greatest(months, (d) => d.high)
     const cold = d3.least(months, (d) => d.low)
@@ -86,9 +87,63 @@ export function climateBand(el, monthsIn, optsIn = {}) {
       .on('mouseleave', hideTip).on('focus', function (ev, d) { showTip(null, this, lines(d), d) }).on('blur', hideTip)
     // The key for the two marks that carry no name of their own.
     const key = d3.create('div').attr('class', 'legend climate-key')
-    key.append('span').html(`<i style="background:${C.token('--accent')};border-radius:6px"></i>`).append('span').text(`${name}, normal low to high`)
+    key.append('span').html(`<i style="background:${C.token(color)};border-radius:6px"></i>`).append('span').text(`${name}, normal low to high`)
     key.append('span').html(`<i style="height:0;border-top:2px dashed ${C.token('--text-muted')};background:none"></i>`).append('span').text(`${refName}`)
     el.replaceChildren(svg.node(), key.node())
+  }
+  draw()
+  if (!el.__ro) {
+    let last = el.clientWidth
+    el.__ro = new ResizeObserver(() => {
+      if (Math.abs(el.clientWidth - last) < 4) return
+      last = el.clientWidth
+      draw()
+    })
+    el.__ro.observe(el)
+  }
+  el.__redraw = draw
+}
+
+/**
+ * fitBars(el, groups, opts): the fit on each factor, out of 100, one block per topic under its name, every bar on one
+ * scale. groups = [{ name, topic (a class: 'topic-climate'), rows: [{ label, value, key }] }]; a group with no rows is
+ * left out. opts: format, label.
+ */
+export function fitBars(el, groupsIn, optsIn = {}) {
+  el.__args = { groups: groupsIn, opts: optsIn }
+  const draw = () => {
+    const { groups: all, opts } = el.__args
+    const { format = (v) => String(Math.round(v)), label = 'Fit on each factor, out of 100' } = opts
+    const groups = all.filter((g) => g.rows.length)
+    const w = Math.max(280, el.clientWidth || 600)
+    const row = 24
+    const head = 26
+    const bh = 12
+    const measure = d3.create('svg').attr('class', 'fx').style('position', 'absolute').style('visibility', 'hidden')
+    document.body.append(measure.node())
+    const widths = groups.flatMap((g) => g.rows).map((r) => measure.append('text').attr('class', 'fx-lab').text(r.label).node().getComputedTextLength())
+    measure.remove()
+    const m = { l: Math.min(Math.max(...widths, 60) + 10, w * 0.4), r: 34 }
+    const x = d3.scaleLinear().domain([0, 100]).range([m.l, w - m.r])
+    let y = 0
+    const placed = groups.map((g) => { const top = y; y += head + row * g.rows.length + 8; return { g, top } })
+    const ht = y
+    const svg = d3.create('svg').attr('class', 'fx').attr('viewBox', `0 0 ${w} ${ht}`).attr('width', w).attr('height', ht).attr('role', 'img').attr('aria-label', label)
+    const lines = (d) => [d.label, `${format(d.value)} out of 100`]
+    for (const { g, top } of placed) {
+      const block = svg.append('g').attr('class', g.topic).attr('transform', `translate(0,${top})`)
+      block.append('text').attr('class', 'fit-group__name').attr('x', 0).attr('y', 16).text(g.name)
+      const rows = block.selectAll('g.fit-row').data(g.rows).join('g').attr('class', 'fit-row').attr('tabindex', 0)
+        .attr('transform', (d, i) => `translate(0,${head + i * row})`)
+        .attr('aria-label', (d) => `${d.label}: ${format(d.value)} out of 100`)
+      rows.append('rect').attr('class', 'fit-track').attr('x', x(0)).attr('y', (row - bh) / 2).attr('width', x(100) - x(0)).attr('height', bh).attr('rx', 1)
+      rows.append('rect').attr('class', 'fit-bar').attr('x', x(0)).attr('y', (row - bh) / 2).attr('width', (d) => Math.max(1, x(d.value) - x(0))).attr('height', bh).attr('rx', 1)
+      rows.append('text').attr('class', 'fx-lab').attr('x', m.l - 8).attr('y', row / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text((d) => d.label)
+      rows.append('text').attr('class', 'fx-num').attr('x', (d) => x(d.value) + 6).attr('y', row / 2).attr('dy', '0.35em').text((d) => format(d.value))
+      rows.on('mouseenter', function (ev, d) { showTip(ev, this, lines(d), d) }).on('mousemove', function (ev, d) { showTip(ev, this, lines(d), d) })
+        .on('mouseleave', hideTip).on('focus', function (ev, d) { showTip(null, this, lines(d), d) }).on('blur', hideTip)
+    }
+    el.replaceChildren(svg.node())
   }
   draw()
   if (!el.__ro) {
