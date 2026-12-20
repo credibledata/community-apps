@@ -69,11 +69,36 @@ function pump() {
     })
   }
 }
+// Whole views of `match` asked for in the same moment with the same reader settings go as one request that nests
+// them: scoring every county is the cost, and one nested query scores them once where three apart score them three
+// times. Each card still shows and caches its own query; its rows are the same.
+const batches = new Map()
+function batched(view, givens, resolve, reject) {
+  const key = JSON.stringify(givens)
+  if (!batches.has(key)) {
+    batches.set(key, new Map())
+    queueMicrotask(() => {
+      const asks = batches.get(key)
+      batches.delete(key)
+      const views = [...asks.keys()]
+      const opts = givens ? { givens } : undefined
+      queue.push(() => views.length === 1
+        ? Publisher.query(S.MODEL, `run: match -> ${views[0]}`, opts).then(asks.get(views[0]).resolve, asks.get(views[0]).reject)
+        : Publisher.query(S.MODEL, `run: match -> { nest: ${views.join(', ')} }`, opts).then(
+          ([row]) => { for (const [v, a] of asks) a.resolve([row[v]].flat().filter(Boolean)) },
+          (e) => { for (const a of asks.values()) a.reject(e) }))
+      pump()
+    })
+  }
+  batches.get(key).set(view, { resolve, reject })
+}
 export function query(q) {
   if (!cache.has(q)) {
     const p = new Promise((resolve, reject) => {
       // A match query carries the reader's settings on its last line (scope.js, withGivens): they go as Malloy givens.
       const { text, givens } = S.splitGivens(q)
+      const whole = /^run: match -> (\w+)$/.exec(text)
+      if (whole) return batched(whole[1], givens, resolve, reject)
       queue.push(() => Publisher.query(S.MODEL, text, givens ? { givens } : undefined).then(resolve, reject))
       pump()
     })
@@ -560,6 +585,8 @@ function askButton(text, prompt, items = []) {
 
 async function boot() {
   wireSearch()
+  // The county shapes download beside the first queries, not after them: Find, 2050 and Explore all open on a map.
+  topoReady().catch(() => {})
   try {
     const [counties, facts] = await Promise.all([
       query('run: county -> { select: fips, county_label, state_name, place_type; order_by: fips; limit: 5000 }'),
@@ -599,6 +626,8 @@ function overview() {
   const qTop = S.matchQuery('top_matches')
   const qMap = S.matchQuery('map_scores')
   const qK = S.matchQuery('kpis')
+  // Asked together, before the cards mount, so the three go as one request (query's batch).
+  query(qMap).catch(() => {})
   const headline = h('h1', { class: 'headline', 'data-query': qTop })
   const was = $('#main .headline')
   if (was) headline.replaceChildren(...[...was.childNodes].map((n) => n.cloneNode(true)))

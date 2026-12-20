@@ -521,10 +521,8 @@ source: match is match_fits -> {
       airport_fit, dist_airport_mi, nearest_airport, w_airport is $W_AIRPORT, places_fit, places_chosen, w_places is $W_PLACES
   }
 
-  #(doc) The app's headline numbers for the reader: counties scored, how many and what share had data for everything the reader weighted, the average coverage, the best and average score, and the latest Zillow month. Two stages: one row per county, then the totals
+  #(doc) The app's headline numbers for the reader: counties scored, how many and what share had data for everything the reader weighted, the average coverage, the best and average score, and the latest Zillow month. One stage, since match has one row per county, so it can be nested beside the other views
   view: kpis is {
-    select: fips, match_score, coverage, zillow_month is zillow_latest_month
-  } -> {
     aggregate:
       county_count is count()
       counties_scored is count() { where: match_score is not null }
@@ -533,6 +531,6 @@ source: match is match_fits -> {
       avg_coverage is avg(coverage)
       best_match_score is max(match_score)
       avg_match_score is avg(match_score)
-      zillow_latest_month is max(zillow_month)
+      zillow_latest_month is max(zillow_latest_month)
   }
 }
