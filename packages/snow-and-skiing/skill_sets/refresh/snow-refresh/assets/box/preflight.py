@@ -5,8 +5,8 @@ a failure: the job tries its fetch anyway and holds that source alone if it fail
 
   python3 -I preflight.py --work /workspace/jobs/<id>/work [--skip-network]
 
-Reads SNOWLINE_PUBLISHER and SNOWLINE_ENVIRONMENT as the job does (defaults: the agent computer's own Publisher,
-http://127.0.0.1:4000, environment box). Standard library only: it runs before anything is installed.
+Reads SNOWLINE_PUBLISHER, SNOWLINE_ENVIRONMENT and $CREDIBLE_TOKEN as the job does (defaults: Credible's API at
+$CREDIBLE_DATA_URL, environment community-apps). Standard library only: it runs before anything is installed.
 """
 from __future__ import annotations
 
@@ -89,12 +89,17 @@ def run(cmd: list[str]) -> str | None:
 def publisher_answers() -> tuple[bool, str]:
     """The read-back Publisher serves the package and answers a daily_* query with rows. The model compiles only when
     every table tables.malloy names exists, so an answer also means a person has made each table the job loads."""
-    base = os.environ.get("SNOWLINE_PUBLISHER", "http://127.0.0.1:4000").rstrip("/")
-    env = os.environ.get("SNOWLINE_ENVIRONMENT", "box")
+    base = (os.environ.get("SNOWLINE_PUBLISHER") or os.environ.get("CREDIBLE_DATA_URL") or "").rstrip("/")
+    env = os.environ.get("SNOWLINE_ENVIRONMENT", "community-apps")
+    if not base:
+        return False, "no Publisher to read back from: $CREDIBLE_DATA_URL is not set here, and SNOWLINE_PUBLISHER names none"
     url = f"{base}/api/v0/environments/{env}/packages/{PACKAGE}/models/index.malloy/query"
     body = json.dumps({"queryName": "daily_credits", "givens": {}}).encode()
     try:
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        headers = {"Content-Type": "application/json"}
+        if os.environ.get("CREDIBLE_TOKEN"):
+            headers["Authorization"] = f"Bearer {os.environ['CREDIBLE_TOKEN']}"
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=120) as r:
             rows = json.loads(json.loads(r.read())["result"])["data"]["array_value"]
     except urllib.error.HTTPError as e:
