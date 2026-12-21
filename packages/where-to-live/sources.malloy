@@ -1,0 +1,1026 @@
+##! experimental.access_modifiers
+// One source per table, at the table's own grain, with every column documented and codes decoded.
+// The county-grain sources are joined into `county` (county.malloy); the long ones stay at their grain here and join
+// `counties` for names. Meanings, units and vintages come from pipeline/*/TABLES.md, which say how each table was built.
+
+import "tables.malloy"
+
+#|(doc)
+  The master list of US counties: the 3,144 counties and county equivalents in the 50 states and DC from the Census
+  2024 Gazetteer. Connecticut is its 9 planning regions (09110 to 09190), Alaska has the 2019 split into Chugach
+  (02063) and Copper River (02066); Puerto Rico is left out. Every other table holds only these fips.
+|#
+source: counties is counties_t include {
+  public:
+    #(doc) County FIPS code, 5 characters with leading zeros (state 2 + county 3), for example 48453 for Travis County, TX
+    fips
+    #(index)
+    #(doc) Two-letter postal code of the county's state, for example TX
+    state_abbr
+    #(doc) Two-digit state FIPS code, for example 48 for Texas
+    state_fips
+    #(index)
+    #(doc) County name as the Census writes it, with its kind: "Travis County", "Orleans Parish", "Anchorage Municipality", "Capitol Planning Region", "Lexington city"
+    county_name
+    #(doc) Land area in square miles, from the Census 2024 Gazetteer (water left out)
+    land_sqmi
+    #(doc) Latitude of the county's Census internal point (a point inside the county, not where people live; see county_centers for that), degrees
+    lat
+    #(doc) Longitude of the county's Census internal point, degrees
+    lon
+} extend {
+  primary_key: fips
+
+  dimension:
+    #(index)
+    #(doc) County and state as a reader writes it, for example "Travis County, TX" or "Capitol Planning Region, CT"
+    county_label is concat(county_name, ', ', state_abbr)
+
+    #(index)
+    #(doc) Full name of the county's state, for example Texas; "District of Columbia" for DC
+    state_name is state_abbr ?
+      pick 'Alabama' when 'AL' pick 'Alaska' when 'AK' pick 'Arizona' when 'AZ' pick 'Arkansas' when 'AR'
+      pick 'California' when 'CA' pick 'Colorado' when 'CO' pick 'Connecticut' when 'CT' pick 'Delaware' when 'DE'
+      pick 'District of Columbia' when 'DC' pick 'Florida' when 'FL' pick 'Georgia' when 'GA' pick 'Hawaii' when 'HI'
+      pick 'Idaho' when 'ID' pick 'Illinois' when 'IL' pick 'Indiana' when 'IN' pick 'Iowa' when 'IA'
+      pick 'Kansas' when 'KS' pick 'Kentucky' when 'KY' pick 'Louisiana' when 'LA' pick 'Maine' when 'ME'
+      pick 'Maryland' when 'MD' pick 'Massachusetts' when 'MA' pick 'Michigan' when 'MI' pick 'Minnesota' when 'MN'
+      pick 'Mississippi' when 'MS' pick 'Missouri' when 'MO' pick 'Montana' when 'MT' pick 'Nebraska' when 'NE'
+      pick 'Nevada' when 'NV' pick 'New Hampshire' when 'NH' pick 'New Jersey' when 'NJ' pick 'New Mexico' when 'NM'
+      pick 'New York' when 'NY' pick 'North Carolina' when 'NC' pick 'North Dakota' when 'ND' pick 'Ohio' when 'OH'
+      pick 'Oklahoma' when 'OK' pick 'Oregon' when 'OR' pick 'Pennsylvania' when 'PA' pick 'Rhode Island' when 'RI'
+      pick 'South Carolina' when 'SC' pick 'South Dakota' when 'SD' pick 'Tennessee' when 'TN' pick 'Texas' when 'TX'
+      pick 'Utah' when 'UT' pick 'Vermont' when 'VT' pick 'Virginia' when 'VA' pick 'Washington' when 'WA'
+      pick 'West Virginia' when 'WV' pick 'Wisconsin' when 'WI' pick 'Wyoming' when 'WY'
+      else null
+
+    #(doc) True for Connecticut's 9 planning regions, which replaced its 8 old counties in 2022. Sources still on the old counties give a region either nothing (Zillow, older IRS years, AHA hospitals) or the value of the old county it overlaps most or a land-weighted mix (climate, air); each field says which
+    is_ct_planning_region is state_abbr = 'CT'
+
+  measure:
+    #(doc) Number of counties
+    county_count is count()
+}
+
+#|(doc)
+  Who lives in each county and what housing costs there: U.S. Census Bureau, American Community Survey 2020-2024
+  5-year estimates (released 29 Jan 2026). One row per county, all 3,144. Dollars are 2024 dollars. Estimates come
+  from a sample, so in the smallest counties some are rough; each field says which.
+|#
+source: people is people_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) Total population, people (ACS 2020-2024, table B01003)
+    population
+    #(doc) People per square mile of land: ACS population over the Census 2024 Gazetteer land area
+    pop_density_per_sqmi
+    #(doc) Median age of residents, years (ACS B01002)
+    median_age
+    #(doc) Share of residents under 18, 0 to 1 (ACS B01001)
+    share_under_18
+    #(doc) Share of residents 65 and over, 0 to 1 (ACS B01001)
+    share_65_plus
+    #(doc) Median household income, 2024 dollars a year (ACS B19013). Null for De Baca County, NM (not computable)
+    median_household_income_usd
+    #(doc) Median gross rent (rent plus utilities) of renter homes paying cash rent, dollars a month (ACS B25064). Covers every county except 7 tiny ones; rough (sampling error over 30%) in 33 counties, nearly all under 5,000 people. Lags today's asking rents: it is what renters paid over 2020-2024
+    median_gross_rent_usd
+    #(doc) Median value of owner-occupied homes as their owners estimate it, dollars (ACS B25077). Covers every county except 5 tiny ones, Connecticut included. Lags today's market: it is 2020-2024 owners' estimates
+    median_home_value_usd
+    #(doc) Median real estate taxes paid by homeowners, dollars a year (ACS B25103). The Census tops this out at $10,000 and bottoms it at $200: see real_estate_tax_open_ended
+    median_real_estate_tax_usd
+    #(doc) "at_least" when the Census reports the median tax as $10,000 or more (17 counties, stored as 10000, so their tax and tax rate are floors); "less_than" when under $200 (7 counties, ceilings); otherwise null
+    real_estate_tax_open_ended
+    #(doc) Approximate effective property tax rate, 0 to 1 a year: median tax paid over median home value. Ranks counties well (median 0.81%) but is not a county's legal rate; do not quote it as one
+    effective_property_tax_rate
+    #(doc) Mean one-way commute in minutes for workers 16+ who travel to work (those working from home are left out), ACS B08013 / B08303
+    mean_commute_min
+    #(doc) Share of workers 16+ who worked from home, 0 to 1 (ACS B08301). Rough (sampling error over 30%) in most counties under 20,000 people
+    share_work_from_home
+    #(doc) Share of households with a broadband subscription of any kind (cable, fiber, DSL, cellular data plan or satellite), 0 to 1 (ACS B28002). A subscription share, not a measure of speed
+    share_broadband
+    #(doc) Share of people 1 and over who lived in a different US county a year earlier, 0 to 1 (ACS B07003). Rough in most counties under 20,000 people
+    share_moved_from_other_county_last_year
+    #(doc) Share of occupied homes lived in by their owners, 0 to 1 (ACS B25003)
+    share_owner_occupied
+    #(doc) Share of adults 25 and over with a bachelor's degree or higher, 0 to 1 (ACS B15003)
+    share_bachelors_plus
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  How metropolitan or rural each county is: USDA Economic Research Service, Rural-Urban Continuum Codes 2023. One row
+  per county, all 3,144. Codes 1-3 are metro counties by metro size, 4-9 nonmetro counties by town size and whether
+  they border a metro.
+|#
+source: rural_urban is rural_urban_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) Rural-Urban Continuum Code 2023, 1 (metro of 1 million or more) to 9 (nonmetro, urban population under 5,000, not next to a metro)
+    rucc_2023
+    #(doc) USDA's own wording for the code, for example "Metro - Counties in metro areas of 1 million population or more"
+    rucc_2023_description
+    #(index)
+    #(doc) Short reader label for the code: Big metro, Mid-size metro, Small metro, Small city next to a metro, Small city far from a metro, Small town next to a metro, Small town far from a metro, Rural next to a metro, Rural far from a metro
+    rucc_label
+    #(doc) True when the county is in a metro area (codes 1 to 3)
+    metro
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  Climate normals per county, 1991-2020. Temperatures and precipitation are NOAA nClimDiv county averages (an area
+  average over the whole county, not one station); July dew point is PRISM's 4 km normal averaged over the county
+  (lower 48 and DC only); snow is an estimate from NOAA weather stations. Connecticut's planning regions are a
+  land-weighted mix of the old counties they overlap. Lexington city, VA has no nClimDiv values.
+|#
+source: climate is climate_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) Average daily high in July, 1991-2020, °F (NOAA nClimDiv county average)
+    july_high_f
+    #(doc) Average daily low in January, 1991-2020, °F (NOAA nClimDiv county average)
+    jan_low_f
+    #(doc) Average temperature over the year, 1991-2020, °F (mean of the 12 monthly averages)
+    annual_avg_temp_f
+    #(doc) Average precipitation a year, rain and melted snow, 1991-2020, inches
+    annual_precip_in
+    #(doc) Cooling degree days a year (base 65 °F), 1991-2020: how much cooling a year needs. Null in Alaska, Hawaii and Lexington VA, where NOAA does not compute them
+    cooling_degree_days
+    #(doc) Heating degree days a year (base 65 °F), 1991-2020: how much heating a year needs. Null in Alaska, Hawaii and Lexington VA
+    heating_degree_days
+    #(doc) Month with the highest average high, 1 to 12
+    hottest_month
+    #(doc) Average high in the hottest month, °F. Differs from the July high where summer peaks late, as on the Pacific coast
+    hottest_month_high_f
+    #(doc) Month with the lowest average low, 1 to 12
+    coldest_month
+    #(doc) Average low in the coldest month, °F
+    coldest_month_low_f
+    #(doc) Mean of the June, July and August average highs, °F
+    summer_high_f
+    #(doc) Mean of the December, January and February average lows, °F
+    winter_low_f
+    #(doc) Month with the most precipitation, 1 to 12
+    wettest_month
+    #(doc) Precipitation in the wettest month, inches
+    wettest_month_precip_in
+    #(doc) Precipitation in the driest month, inches
+    driest_month_precip_in
+    #(doc) Where the temperature and rain values come from: "county", or "old CT counties, land-area weighted" for Connecticut's planning regions; null where NOAA has none
+    climate_from
+    #(doc) Mean July dew point over the county, 1991-2020, °F (PRISM). How muggy summer feels: about 55 °F is comfortable, 65 °F sticky, 70 °F and up oppressive. Null in Alaska and Hawaii
+    july_dewpoint_f
+    #(doc) Average snowfall a year, 1991-2020, inches. An estimate from NOAA weather stations: the mean of the stations in the county, or the nearest station within 50 km when none is inside (see snow_from). Stations sit in towns and valleys, so mountain counties read low for the slopes. Null for 21 counties with no station near
+    annual_snow_in
+    #(doc) Average days a year with an inch or more of new snow, from the same stations as annual_snow_in
+    snow_days_1in
+    #(doc) "county stations" (mean of the stations inside the county) or "nearest station" (none inside; the nearest within 50 km of the county's internal point)
+    snow_from
+    #(doc) Number of weather stations averaged for snow: the count inside the county, or 1 for the nearest station
+    snow_station_count
+    #(doc) Distance to the station used, km, for "nearest station" counties only
+    snow_station_km
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  Climate by month for each county, 1991-2020 normals from NOAA nClimDiv: 12 rows per county. Use it for a county's
+  climate chart (filter to one fips). Lexington city, VA has nulls.
+|#
+source: climate_monthly is climate_monthly_t
+  extend { rename: month_number is `month` }
+  include {
+    public:
+      #(doc) County FIPS code
+      fips
+      #(doc) Calendar month, 1 (January) to 12 (December)
+      month_number
+      #(doc) Average daily high in the month, 1991-2020, °F
+      avg_high_f
+      #(doc) Average daily low in the month, 1991-2020, °F
+      avg_low_f
+      #(doc) Average temperature in the month, 1991-2020, °F
+      avg_temp_f
+      #(doc) Average precipitation in the month, 1991-2020, inches
+      precip_in
+  }
+  extend {
+    join_one: place is counties on fips = place.fips
+
+    dimension:
+      #(doc) Three-letter month name, Jan to Dec
+      month_name is month_number ?
+        pick 'Jan' when 1 pick 'Feb' when 2 pick 'Mar' when 3 pick 'Apr' when 4 pick 'May' when 5 pick 'Jun' when 6
+        pick 'Jul' when 7 pick 'Aug' when 8 pick 'Sep' when 9 pick 'Oct' when 10 pick 'Nov' when 11 pick 'Dec' when 12
+        else null
+
+    measure:
+      #(doc) Average of the monthly highs over the rows in view, °F (for one county and month, the month's normal high)
+      high_f is avg(avg_high_f)
+      #(doc) Average of the monthly lows over the rows in view, °F
+      low_f is avg(avg_low_f)
+      #(doc) Average monthly precipitation over the rows in view, inches
+      precip_month_in is avg(precip_in)
+
+    #(doc) One county's climate by month: normal high, low and precipitation for each month, January first. Filter to one fips
+    view: by_month is {
+      group_by: month_number, month_name
+      aggregate: high_f, low_f, precip_month_in
+      order_by: month_number
+    }
+  }
+
+#|(doc)
+  FEMA National Risk Index, December 2025 release (v1.20), one row per county: the overall risk from 18 natural
+  hazards, as national percentiles. "This product uses the Federal Emergency Management Agency's National Risk Index
+  dataset API or downloadable datasets but is not endorsed by FEMA." Meant for broad national comparison, not a
+  local risk assessment.
+|#
+source: risk is risk_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) FEMA National Risk Index score, all 18 hazards together: a national percentile, 0 to 100, higher is riskier. Combines expected yearly losses in dollars, social vulnerability and community resilience, so it grows with what a county has to lose: every county of 1 million+ people scores 91.7 or more. For display; loss_rate_percentile says how hazardous a place is
+    risk_score
+    #(doc) Where the county ranks among all counties on FEMA's expected annual loss rate, 0 to 100, higher loses a larger share: the share of its exposed buildings, people and crops the 18 hazards are expected to take in a year (FEMA ALR_NPCTL, "Expected Annual Loss Rate - National Percentile - Composite"). A share, not a dollar total, so a big county is not penalised for being big. The disaster risk fit uses it
+    loss_rate_percentile
+    #(index)
+    #(doc) FEMA's rating of the risk score: Very Low, Relatively Low, Relatively Moderate, Relatively High, Very High
+    risk_rating
+    #(doc) Expected yearly loss from all 18 hazards, dollars a year: buildings, FEMA's dollar value of lives and injuries, and farm losses
+    expected_annual_loss_usd
+    #(doc) Expected yearly loss score, a national percentile 0 to 100
+    expected_annual_loss_score
+    #(doc) FEMA's rating of the expected yearly loss score
+    expected_annual_loss_rating
+    #(doc) FEMA social vulnerability score, 0 to 100, higher is more vulnerable
+    social_vulnerability_score
+    #(doc) FEMA's rating of the social vulnerability score
+    social_vulnerability_rating
+    #(doc) FEMA community resilience score, 0 to 100, higher is more resilient
+    community_resilience_score
+    #(doc) FEMA's rating of the community resilience score
+    community_resilience_rating
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  The 18 natural hazards of FEMA's National Risk Index (December 2025, v1.20), one row per county and hazard. Use it
+  to rank a county's hazards. A hazard FEMA does not score in a county (no coast for coastal flooding) keeps FEMA's
+  rating text "Not Applicable" or "Insufficient Data" with a null score. Not endorsed by FEMA.
+|#
+source: hazards is hazards_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(index)
+    #(doc) Hazard as a reader names it: Avalanche, Coastal flooding, Cold wave, Drought, Earthquake, Hail, Heat wave, Hurricane, Ice storm, Inland flooding, Landslide, Lightning, Strong wind, Tornado, Tsunami, Volcanic activity, Wildfire, Winter weather
+    hazard
+    #(doc) FEMA's four-letter hazard code, for example HRCN for hurricane
+    hazard_code
+    #(doc) The hazard's risk score in this county, a national percentile 0 to 100 among counties FEMA scores for it; null when FEMA does not score it here. Grows with what the county has to lose (a dollar measure)
+    risk_score
+    #(doc) The hazard's size-free rank: where the county falls among counties on the share of its exposed buildings, people and crops this hazard is expected to take in a year, 0 to 100 (FEMA <code>_ALR_NPCTL). Null where FEMA does not score the hazard here
+    loss_rate_percentile
+    #(index)
+    #(doc) FEMA's rating of the hazard here: Very Low to Very High, or "No Rating", "Not Applicable", "Insufficient Data"
+    risk_rating
+    #(doc) Expected yearly loss from this hazard, dollars a year
+    expected_annual_loss_usd
+    #(doc) FEMA's rating of that expected yearly loss
+    expected_annual_loss_rating
+    #(doc) Expected events (or event-days for some hazards) a year
+    annualized_frequency
+} extend {
+  join_one: place is counties on fips = place.fips
+
+  dimension:
+    #(doc) True when FEMA scores this hazard in this county
+    is_scored is risk_score is not null
+
+  measure:
+    #(doc) Highest hazard risk score among the rows in view, national percentile 0 to 100
+    top_risk_score is max(risk_score)
+    #(doc) Expected yearly loss from the hazards in view, dollars a year
+    loss_usd is expected_annual_loss_usd.sum()
+
+  #(doc) One county's hazards ranked by expected yearly loss in dollars, the hazard that costs the county most first, with how the county compares with others for each (loss_rate_percentile, size-free; risk_score), FEMA's rating and how often it strikes. Within one county the dollar loss is the fair order; a per-hazard percentile says how unusual the hazard is here, not how big (Lee FL's cold wave is at the 99.5th percentile but costs $1.8 million a year against $300 million for hurricanes). Filter to one fips; unscored hazards come last
+  view: ranked_for_county is {
+    group_by: hazard, expected_annual_loss_usd, loss_rate_percentile, risk_score, risk_rating, annualized_frequency
+    order_by: expected_annual_loss_usd desc
+  }
+}
+
+#|(doc)
+  Air quality from EPA AirData, annual AQI by county, 2023 to 2025. Only the 1,000 counties with an air monitor are in
+  the table: a county that is missing has no monitor, which says nothing about its air. A county's daily AQI is the
+  worst reading at any monitor in it that day. Connecticut's planning regions take the values of the old county that
+  holds most of their people.
+|#
+source: air is air_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) How many of 2023, 2024 and 2025 the county has monitor data for, 1 to 3
+    years_with_data
+    #(doc) Days with an AQI reading over the years with data, 2023-2025
+    days_with_aqi_2023_2025
+    #(doc) Mean of the yearly median AQI, 2023-2025 (0-50 is good, 51-100 moderate)
+    median_aqi_mean_2023_2025
+    #(doc) Days a year with AQI over 100 (unhealthy for sensitive groups or worse), per 365 monitored days, 2023-2025
+    bad_days_per_365_2023_2025
+    #(doc) Share of monitored days when ozone set the day's AQI, 0 to 1, 2023-2025
+    share_days_ozone_main_2023_2025
+    #(doc) Share of monitored days when fine particles (PM2.5, smoke and soot) set the day's AQI, 0 to 1, 2023-2025
+    share_days_pm25_main_2023_2025
+  internal:
+    days_with_aqi_2023, median_aqi_2023, days_unhealthy_sensitive_or_worse_2023, days_ozone_main_2023, days_pm25_main_2023
+    days_with_aqi_2024, median_aqi_2024, days_unhealthy_sensitive_or_worse_2024, days_ozone_main_2024, days_pm25_main_2024
+    days_with_aqi_2025, median_aqi_2025, days_unhealthy_sensitive_or_worse_2025, days_ozone_main_2025, days_pm25_main_2025
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  Doctors and hospitals per county: HRSA Area Health Resources File, 2025-2026 release (CY2024 counts). Physician
+  counts are AMA data and hospital counts AHA data, reproduced through HRSA. Primary care means family medicine,
+  general internal medicine, pediatrics and geriatrics; obstetrics and gynecology are not counted.
+|#
+source: health_access is health_access_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) Active primary care physicians (MDs and DOs, residents excluded), 31 Dec 2024, people. 0 is a real count in 221 small counties
+    primary_care_physicians
+    #(doc) Census county population estimate for 2024 that HRSA uses for the rate, people
+    population
+    #(doc) Primary care physicians per 100,000 people, 2024 (HRSA's own population). Swings widely in small counties, where one doctor moves the rate a lot
+    primary_care_per_100k
+    #(doc) Hospitals in the county, 2024 (AHA). Null for Connecticut's planning regions (AHA reports the old counties)
+    hospitals
+    #(doc) Hospital beds in the county, 2024 (AHA). Null for Connecticut's planning regions
+    hospital_beds
+    #(doc) Federal primary care shortage designation (HRSA, May 2024): "whole county", "part of county" or "none"; null for Connecticut's planning regions
+    primary_care_shortage_area
+  internal:
+    primary_care_physicians_year, population_year
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  Where each county's people live: the Census 2020 population-weighted center, built from block-group centers. Distances
+  to parks and airports are measured from this point.
+|#
+source: county_centers is county_centers_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) Latitude of the county's 2020 population-weighted center, degrees
+    pop_lat
+    #(doc) Longitude of the county's 2020 population-weighted center, degrees
+    pop_lon
+    #(doc) How the center was found: population-weighted 2020 block group centers (every county)
+    method
+    #(doc) 2020 census population behind the center, people
+    population_2020
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  Distance from each county's population center to the nearest National Park and the nearest National Park Service
+  unit of any kind, from NPS boundaries (item modified 2026-10-21). Straight-line miles to the nearest edge of the
+  park, not driving miles.
+|#
+source: outdoors is outdoors_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(index)
+    #(doc) Name of the nearest National Park (one of the 63 with that designation), for example "Grand Teton"
+    nearest_national_park
+    #(doc) Straight-line miles from the county's population center to the nearest edge of that National Park; 0 when inside it
+    dist_national_park_mi
+    #(index)
+    #(doc) Name of the nearest unit of the National Park Service of any kind: monuments, seashores, recreation areas, historic sites, trails, parkways
+    nearest_nps_unit
+    #(doc) That unit's type as NPS types it, for example "National Monument"
+    nearest_nps_unit_type
+    #(doc) Straight-line miles to the nearest edge of that NPS unit; 0 when inside it
+    dist_nps_unit_mi
+    #(doc) Number of NPS units whose boundary comes within 100 miles of the county's population center
+    nps_units_within_100mi
+} extend {
+  primary_key: fips
+}
+
+#|(doc)
+  Distance from each county's population center to airports with real passenger service: the nearest with 1 million or
+  more boardings in 2025 and the nearest with 10 million or more (FAA CY2025 enplanements; locations from
+  OurAirports). Straight-line miles, not driving time; for Alaska and Hawaii the nearest big hub is across water.
+|#
+source: travel is travel_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) FAA code of the nearest airport with at least 1 million boardings in 2025, for example AUS
+    nearest_airport_code
+    #(index)
+    #(doc) That airport's code and FAA name
+    nearest_airport
+    #(doc) Its boardings in 2025, passengers
+    nearest_airport_boardings_2025
+    #(doc) Straight-line miles from the county's population center to that airport
+    dist_airport_mi
+    #(doc) FAA code of the nearest airport with at least 10 million boardings in 2025 (30 airports), for example DFW
+    nearest_big_hub_code
+    #(index)
+    #(doc) That big hub's code and FAA name
+    nearest_big_hub
+    #(doc) Its boardings in 2025, passengers
+    nearest_big_hub_boardings_2025
+    #(doc) Straight-line miles to that big hub
+    dist_big_hub_mi
+} extend {
+  primary_key: fips
+}
+
+// Future heat: scenario and period are kept as dimensions; the default reading is SSP2-4.5, 2040-2069.
+#|(doc)
+  Hot days and warm nights now and later, per county, scenario and 30-year period: the mean of 16 LOCA2-downscaled
+  CMIP6 climate models, from NOAA's Climate Resilience Information System (CRIS), the data behind the 5th National
+  Climate Assessment. Lower 48 and DC only (Alaska and Hawaii rows are null). The models' own 1991-2020 runs about 8
+  days a year hotter than NOAA's observed record, so compare a future period with the models' 1991-2020 (the
+  *_added fields), never with an observed count. Credit: "U.S. Federal Government, 2024: Climate Resilience
+  Information System. https://cris.climate.gov. Accessed 18 Dec 2026." (CC BY 4.0)
+|#
+source: heat_future is heat_future_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(index)
+    #(doc) Emissions path: ssp245 (middle path, the app's default) or ssp585 (very high emissions)
+    scenario
+    #(index)
+    #(doc) 30-year period averaged: 1991-2020 (the models' own baseline), 2040-2069 (mid-century, the default) or 2070-2099
+    period
+    #(doc) Days a year with a high of 90 °F or more, 16-model mean
+    days_over_90f
+    #(doc) Days a year with a high of 95 °F or more, 16-model mean
+    days_over_95f
+    #(doc) Days a year with a high of 100 °F or more, 16-model mean
+    days_over_100f
+    #(doc) Nights a year with a low of 70 °F or more, 16-model mean
+    nights_over_70f
+    #(doc) Nights a year with a low of 75 °F or more, 16-model mean
+    nights_over_75f
+    #(doc) Lowest of the 16 models' own 30-year means for days of 95 °F or more: how far the models disagree
+    days_over_95f_model_min
+    #(doc) Highest of the 16 models' own 30-year means for days of 95 °F or more
+    days_over_95f_model_max
+    #(doc) Number of models averaged, 16 wherever there is data
+    n_models
+  internal:
+    days_over_90f_model_min, days_over_90f_model_max, days_over_100f_model_min, days_over_100f_model_max
+    nights_over_70f_model_min, nights_over_70f_model_max, nights_over_75f_model_min, nights_over_75f_model_max
+} extend {
+  join_one: place is counties on fips = place.fips
+
+  dimension:
+    #(doc) Scenario as a reader says it: "middle path (SSP2-4.5)" or "very high emissions (SSP5-8.5)"
+    scenario_label is scenario ? pick 'middle path (SSP2-4.5)' when 'ssp245' pick 'very high emissions (SSP5-8.5)' when 'ssp585' else scenario
+
+  measure:
+    #(doc) Days a year at or over 95 °F, 16-model mean (average over the rows in view; for one county, scenario and period, the value)
+    hot_days_95f is avg(days_over_95f)
+    #(doc) Days a year at or over 90 °F, 16-model mean
+    hot_days_90f is avg(days_over_90f)
+    #(doc) Nights a year at or over 70 °F, 16-model mean
+    warm_nights_70f is avg(nights_over_70f)
+
+  #(doc) One county's hot days and warm nights in each scenario and period, by the models' own counts. Compare a future period with the same scenario's 1991-2020 row, not with an observed count. Filter to one fips
+  view: hot_days_by_period is {
+    group_by: scenario, scenario_label, period
+    aggregate: hot_days_90f, hot_days_95f, warm_nights_70f
+    order_by: scenario, period
+  }
+
+  #(doc) One county's added hot days and warm nights in each scenario and period against the same models' 1991-2020 ("about N more days over 95 °F than now"), the comparison to show. Filter to one fips
+  view: added_vs_now is {
+    group_by: scenario, scenario_label, period
+    aggregate: hot_days_90f, hot_days_95f, warm_nights_70f
+    calculate:
+      days_90f_added is hot_days_90f - first_value(hot_days_90f) { partition_by: scenario; order_by: period }
+      days_95f_added is hot_days_95f - first_value(hot_days_95f) { partition_by: scenario; order_by: period }
+      nights_70f_added is warm_nights_70f - first_value(warm_nights_70f) { partition_by: scenario; order_by: period }
+    order_by: scenario, period
+  }
+}
+
+#|(doc)
+  Places listed in Overture Maps (release 2026-12-16), one row per county and everyday category: the count, the count
+  per 10,000 residents, and how the county compares with all counties. Counts are listings, not a business census:
+  for food, drink and fitness they run 2 to 4 times official counts. Compare counties with each other, never quote a
+  count as a fact. Live music and theaters is the noisiest category (about 12 in 20 listings checked were venues), and
+  Hiking and biking trails is thin (1,467 counties list none, which is thin coverage, not proof of no trails).
+|#
+source: amenities is (amenities_t extend {
+  join_one: p is people_t on fips = p.fips
+  join_one: nat is (amenities_t extend { join_one: p is people_t on fips = p.fips } -> {
+    group_by: category
+    aggregate: national_per_10k is places.sum() * 10000.0 / p.population.sum()
+  }) on category = nat.category
+} -> {
+  group_by:
+    fips, category, places
+    population is p.population
+    national_per_10k is nat.national_per_10k
+    places_per_10k is places * 10000.0 / nullif(p.population, 0)
+    steadied_per_10k is places * 10000.0 / (p.population + 10000)
+  aggregate: counties_in_category is all(count(), category)
+  calculate:
+    rank_up is rank() { partition_by: category; order_by: steadied_per_10k asc }
+    rank_down is rank() { partition_by: category; order_by: steadied_per_10k desc }
+}) include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(index)
+    #(doc) Everyday category: Grocery stores, Coffee shops and cafes, Restaurants, Bars and breweries, Gyms and fitness studios, Parks, Hiking and biking trails, Libraries, Bookstores, Pharmacies, Hospitals and urgent care, Farmers markets, Live music and theaters, Dog parks
+    category
+    #(doc) Places listed in Overture Maps in this county and category that are open, named and at least 50% likely to exist. 0 is a real value: nothing listed passed. A count of listings, not of businesses
+    places
+    #(doc) ACS 2020-2024 population of the county, people (the denominator of places_per_10k)
+    population
+    #(doc) Places listed per 10,000 residents across all counties in this category: total listings over total population
+    national_per_10k
+    #(doc) Places listed per 10,000 residents: places over ACS population, times 10,000. In tiny counties one listing moves this a lot (Loving County, TX: 1 coffee shop for 33 people)
+    places_per_10k
+    #(doc) Places per 10,000 residents, steadied: places over population plus 10,000, x 10,000. Near places_per_10k for big counties; a tiny county needs many listings to rank high, so one café in a hamlet does not top the list, and a county with none stays at the bottom. This model's choice; the percentile and the fit use it
+    steadied_per_10k
+  internal:
+    counties_in_category, rank_up, rank_down
+} extend {
+  primary_key: fips_category
+  join_one: place is counties on fips = place.fips
+  #(doc) Example place names for the county and category (amenity_examples)
+  join_many: ex is amenity_examples_t on fips = ex.fips and category = ex.category
+
+  dimension:
+    #(doc) Key of fips and category, unique per row
+    fips_category is concat(fips, '|', category)
+
+    #(index)
+    #(doc) Short key for the category, as the reader's choice of everyday places names it: grocery, coffee, restaurants, bars, gyms, parks, trails, libraries, bookstores, pharmacies, hospitals, farmers_markets, live_music, dog_parks
+    category_key is category ?
+      pick 'grocery' when 'Grocery stores' pick 'coffee' when 'Coffee shops and cafes'
+      pick 'restaurants' when 'Restaurants' pick 'bars' when 'Bars and breweries'
+      pick 'gyms' when 'Gyms and fitness studios' pick 'parks' when 'Parks'
+      pick 'trails' when 'Hiking and biking trails' pick 'libraries' when 'Libraries'
+      pick 'bookstores' when 'Bookstores' pick 'pharmacies' when 'Pharmacies'
+      pick 'hospitals' when 'Hospitals and urgent care' pick 'farmers_markets' when 'Farmers markets'
+      pick 'live_music' when 'Live music and theaters' pick 'dog_parks' when 'Dog parks'
+      else null
+
+    #(doc) True for the categories a reader can choose in the everyday-places fit; Live music and theaters is left out because its listings are too noisy
+    is_reader_choice is category != 'Live music and theaters'
+
+    #(doc) Share of all counties with fewer places per 10,000 people (steadied) in this category, 0 to 100, ties counted half: 80 means "more coffee shops per person than 80% of counties"
+    places_pct is 50 + 50 * (rank_up - rank_down) / nullif(counties_in_category - 1, 0)
+
+  measure:
+    #(doc) Places listed in Overture Maps across the rows in view
+    places_listed is places.sum()
+
+  #(doc) Everyday places in one county, every category with its listings, per 10,000 people, the national rate and its percentile among counties, with up to 5 example names each. Filter to one fips
+  view: places_in_county is {
+    group_by: category, category_key, places, places_per_10k, national_per_10k, places_pct, is_reader_choice
+    nest: examples is {
+      group_by: example_rank is ex.example_rank, place_name is ex.place_name
+      order_by: example_rank
+    }
+    order_by: places_pct desc
+  }
+}
+
+#|(doc)
+  Example places for each county and category from Overture Maps: up to 5 names, most confident listing first. Business
+  and venue names; chains repeat across counties. Only county and category pairs with at least one listing have rows.
+|#
+source: amenity_examples is amenity_examples_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) Everyday category, as in amenities
+    category
+    #(doc) 1 to 5: highest Overture confidence first, ties by name
+    example_rank
+    #(doc) Name of the place as Overture lists it
+    place_name
+} extend {
+  join_one: place is counties on fips = place.fips
+}
+
+#(doc) The latest month in Zillow's home value file (one row), so "latest" and "a year ago" are read from the data, not typed in
+source: home_values_latest is home_values_t -> { aggregate: latest_month is max(`month`) }
+
+#|(doc)
+  Zillow Home Value Index by county and month, March 2000 to November 2026: the typical value of homes in the middle
+  third of the market (33rd to 67th percentile), all homes, smoothed and seasonally adjusted. 3,099 counties; none
+  for Connecticut (Zillow still uses the old counties), 14 Alaska areas and 22 small counties. A missing month is
+  missing, not zero. Credit: "Home values and rents: Zillow Home Value Index and Zillow Observed Rent Index, Zillow
+  Economic Research."
+|#
+source: home_values is home_values_t
+  extend { rename: value_month is `month` }
+  include {
+    public:
+      #(doc) County FIPS code
+      fips
+      #(doc) Month of the value, as its first day
+      value_month
+      #(doc) Zillow Home Value Index: typical value of homes in the middle third of the market, all homes, smoothed and seasonally adjusted, dollars
+      zhvi_usd
+  }
+  extend {
+    join_one: place is counties on fips = place.fips
+    join_cross: latest is home_values_latest
+
+    dimension:
+      #(doc) Whole months between this row's month and the latest month in the file (0 = latest, 12 = a year earlier)
+      months_before_latest is months(value_month to latest.latest_month)
+
+    measure:
+      #(doc) Average Zillow home value over the rows in view, dollars (for one county and month, the value itself)
+      home_value_usd is avg(zhvi_usd)
+
+    #(doc) One county's typical home value (Zillow) by month, oldest first. Filter to one fips
+    view: value_by_month is {
+      group_by: value_month
+      aggregate: home_value_usd
+      order_by: value_month
+    }
+  }
+
+#(doc) The latest month in Zillow's rent file (one row)
+source: rents_latest is rents_t -> { aggregate: latest_month is max(`month`) }
+
+#|(doc)
+  Zillow Observed Rent Index by county and month, January 2015 to November 2026: the typical asking rent on the market,
+  all homes plus apartments, smoothed. Only 1,303 counties, mostly metro; a missing county is missing, not cheap.
+  None for Connecticut. Credit: "Home values and rents: Zillow Home Value Index and Zillow Observed Rent Index,
+  Zillow Economic Research."
+|#
+source: rents is rents_t
+  extend { rename: rent_month is `month` }
+  include {
+    public:
+      #(doc) County FIPS code
+      fips
+      #(doc) Month of the rent, as its first day
+      rent_month
+      #(doc) Zillow Observed Rent Index: typical market asking rent, all homes plus multifamily, smoothed, dollars a month
+      zori_usd
+  }
+  extend {
+    join_one: place is counties on fips = place.fips
+    join_cross: latest is rents_latest
+
+    dimension:
+      #(doc) Whole months between this row's month and the latest month in the file (0 = latest)
+      months_before_latest is months(rent_month to latest.latest_month)
+
+    measure:
+      #(doc) Average Zillow asking rent over the rows in view, dollars a month (for one county and month, the value itself)
+      asking_rent_usd is avg(zori_usd)
+
+    #(doc) One county's typical asking rent (Zillow) by month, oldest first. Filter to one fips
+    view: rent_by_month is {
+      group_by: rent_month
+      aggregate: asking_rent_usd
+      order_by: rent_month
+    }
+  }
+
+#(doc) The latest month in the building permits file (one row)
+source: permits_latest is permits_t -> { aggregate: latest_month is max(`month`) }
+
+#|(doc)
+  New homes authorized by building permits, by county and month, January 2023 to October 2026 (U.S. Census Bureau,
+  Building Permits Survey, estimates with imputation, as first published). A county with no row has no
+  permit-issuing office in the survey: its permits are unknown, not zero. A row of zeros is a real zero.
+  Credit: "Building permits: U.S. Census Bureau, Building Permits Survey."
+|#
+source: permits is permits_t
+  extend { rename: permit_month is `month` }
+  include {
+    public:
+      #(doc) County FIPS code
+      fips
+      #(doc) Survey month, as its first day
+      permit_month
+      #(doc) New privately owned homes authorized, units (all building sizes)
+      units_total
+      #(doc) Units in single-family (1-unit) buildings
+      units_single_family
+      #(doc) Units in buildings of 5 or more units (apartments)
+      units_5_plus
+      #(doc) Buildings authorized
+      buildings_total
+  }
+  extend {
+    join_one: place is counties on fips = place.fips
+    join_cross: latest is permits_latest
+
+    dimension:
+      #(doc) Whole months between this row's month and the latest survey month (0 = latest)
+      months_before_latest is months(permit_month to latest.latest_month)
+      #(doc) True for the 12 survey months ending with the latest one
+      in_last_12_months is months(permit_month to latest.latest_month) < 12
+
+    measure:
+      #(doc) New homes authorized, units, over the rows in view
+      homes_permitted is units_total.sum()
+      #(doc) New homes authorized in single-family buildings, units
+      single_family_permitted is units_single_family.sum()
+      #(doc) New homes authorized in buildings of 5+ units, units
+      apartments_permitted is units_5_plus.sum()
+      #(doc) Survey months with a row, over the rows in view
+      months_reported is count()
+
+    #(doc) One county's new homes authorized each month, single-family and apartments, oldest first. Filter to one fips
+    view: permits_by_month is {
+      group_by: permit_month
+      aggregate: homes_permitted, single_family_permitted, apartments_permitted
+      order_by: permit_month
+    }
+  }
+
+#|(doc)
+  New homes authorized by building permits, by county and year, 2015 to 2025, from the Census Bureau's annual files
+  (which include late reports). Connecticut's earlier years are rebuilt from town files onto the planning regions.
+|#
+source: permits_annual is permits_annual_t
+  extend { rename: permit_year is `year` }
+  include {
+    public:
+      #(doc) County FIPS code
+      fips
+      #(doc) Calendar year, 2015 to 2025
+      permit_year
+      #(doc) New privately owned homes authorized in the year, units
+      units_total
+      #(doc) Units in single-family buildings
+      units_single_family
+      #(doc) Units in buildings of 5 or more units
+      units_5_plus
+      #(doc) Buildings authorized
+      buildings_total
+  }
+  extend {
+    join_one: place is counties on fips = place.fips
+
+    measure:
+      #(doc) New homes authorized, units, over the rows in view
+      homes_permitted is units_total.sum()
+      #(doc) New homes authorized in single-family buildings, units
+      single_family_permitted is units_single_family.sum()
+      #(doc) New homes authorized in buildings of 5+ units, units
+      apartments_permitted is units_5_plus.sum()
+
+    #(doc) One county's new homes authorized each year, 2015 to 2025. Filter to one fips
+    view: permits_by_year is {
+      group_by:
+        # number=id
+        permit_year
+      aggregate: homes_permitted, single_family_permitted, apartments_permitted
+      order_by: permit_year
+    }
+  }
+
+#(doc) The latest IRS year span in the migration files (one row), for example 2023-2024
+source: moves_latest is move_totals_t -> { aggregate: latest_span is max(year_span) }
+
+#|(doc)
+  People who moved between counties, from IRS tax returns matched across two filing years (Statistics of Income,
+  county-to-county migration, 2019-2020 to 2023-2024). One row per year span, origin and destination, only for flows of
+  20 or more returns: a missing pair means fewer than 20 or suppressed, never zero. The pairs hold about 73% of
+  movers. Filter to_fips for where a county's newcomers came from, from_fips for where its leavers went. Credit:
+  "Source: IRS Statistics of Income, county-to-county migration data, 2019-2020 to 2023-2024."
+|#
+source: moves is moves_t include {
+  public:
+    #(doc) The two filing years compared, "2019-2020" to "2023-2024": the year-1 address is the origin, the year-2 address the destination
+    year_span
+    #(doc) Origin county FIPS
+    from_fips
+    #(doc) Destination county FIPS
+    to_fips
+    #(doc) Tax returns that moved, close to households
+    returns
+    #(doc) People on those returns, filers and dependents
+    people
+    #(doc) Adjusted gross income on those returns, from the year-2 return, dollars
+    agi_usd
+} extend {
+  join_one: origin is counties on from_fips = origin.fips
+  join_one: destination is counties on to_fips = destination.fips
+  join_cross: latest is moves_latest
+
+  dimension:
+    #(doc) True for the latest year span (2023-2024 in this release)
+    is_latest_span is year_span = latest.latest_span
+
+  measure:
+    #(doc) People who moved, over the rows in view (pairs of 20+ returns only)
+    people_moved is people.sum()
+    #(doc) Tax returns that moved, over the rows in view
+    returns_moved is returns.sum()
+    #(doc) Average adjusted gross income per moving return, dollars
+    agi_per_return_usd is agi_usd.sum() / nullif(returns.sum(), 0)
+
+  #(doc) Where one county's newcomers came from in the latest year span, biggest first. Filter to_fips to the county
+  view: came_from_latest is {
+    where: is_latest_span
+    group_by: from_fips, from_label is origin.county_label, from_state is origin.state_abbr
+    aggregate: people_moved, returns_moved
+    order_by: people_moved desc
+    limit: 25
+  }
+
+  #(doc) Where one county's newcomers came from over all five year spans (2019-2020 to 2023-2024) added up, biggest first. A pair counts only in the years it had 20+ returns. Filter to_fips to the county
+  view: came_from_5yr is {
+    group_by: from_fips, from_label is origin.county_label, from_state is origin.state_abbr
+    aggregate: people_moved, returns_moved, years_listed is count()
+    order_by: people_moved desc
+    limit: 25
+  }
+
+  #(doc) Where one county's leavers went in the latest year span, biggest first. Filter from_fips to the county
+  view: went_to_latest is {
+    where: is_latest_span
+    group_by: to_fips, to_label is destination.county_label, to_state is destination.state_abbr
+    aggregate: people_moved, returns_moved
+    order_by: people_moved desc
+    limit: 25
+  }
+
+  #(doc) Where one county's leavers went over all five year spans added up, biggest first. Filter from_fips to the county
+  view: went_to_5yr is {
+    group_by: to_fips, to_label is destination.county_label, to_state is destination.state_abbr
+    aggregate: people_moved, returns_moved, years_listed is count()
+    order_by: people_moved desc
+    limit: 25
+  }
+}
+
+#|(doc)
+  Each county's IRS migration totals per year span: everyone who moved in from or out to another US county, including
+  the small flows that moves leaves out. Moves to and from abroad are not counted. Connecticut has no rows for
+  2019-2020 and 2020-2021 (old county codes). From 2022-2023 the IRS matched returns differently (about 5% more), so
+  the last two spans are not strictly comparable with earlier ones.
+|#
+source: move_totals is move_totals_t include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) The two filing years compared, "2019-2020" to "2023-2024"
+    year_span
+    #(doc) People who moved in from another US county
+    people_in
+    #(doc) People who moved out to another US county
+    people_out
+    #(doc) People in minus people out; null if either is suppressed
+    net_people
+    #(doc) Returns that moved in from another US county
+    returns_in
+    #(doc) Returns that moved out to another US county
+    returns_out
+    #(doc) Adjusted gross income of the returns that moved in, dollars
+    agi_in_usd
+    #(doc) Adjusted gross income of the returns that moved out, dollars
+    agi_out_usd
+    #(doc) People who moved in from a different state
+    people_in_from_other_states
+    #(doc) People on returns filed in the county both years (moving within the county counts as staying)
+    non_mover_people
+    #(doc) Returns filed in the county both years
+    non_mover_returns
+} extend {
+  join_one: place is counties on fips = place.fips
+  join_cross: latest is moves_latest
+
+  dimension:
+    #(doc) True for the latest year span
+    is_latest_span is year_span = latest.latest_span
+
+  measure:
+    #(doc) People who moved in from other US counties, over the rows in view
+    moved_in is people_in.sum()
+    #(doc) People who moved out to other US counties, over the rows in view
+    moved_out is people_out.sum()
+    #(doc) Net people gained by moves (in minus out), over the rows in view
+    net_moved is net_people.sum()
+
+  #(doc) One county's movers in, out and net for each year span, oldest first. Filter to one fips
+  view: moves_by_year is {
+    group_by: year_span
+    aggregate: moved_in, moved_out, net_moved
+    order_by: year_span
+  }
+}
+
+#|(doc)
+  Where a county's friends are: Meta's Social Connectedness Index (Facebook friendships, January 2026 snapshot), each
+  county's 50 strongest ties to other counties. scaled_sci is a relative probability of friendship, comparable across
+  pairs, not a count of friends. Credit: "Friendship ties: Meta Social Connectedness Index (January 2026), via the
+  Humanitarian Data Exchange."
+|#
+source: friend_ties is friend_ties_t
+  extend { rename: tie_rank is `rank` }
+  include {
+    public:
+      #(doc) The county
+      fips
+      #(doc) The other county in the tie
+      friend_fips
+      #(doc) Social Connectedness Index: how likely a Facebook user here and one there are friends, scaled by Meta. Same both ways; compare pairs, not a count
+      scaled_sci
+      #(doc) 1 = this county's strongest tie to any other county, up to 50
+      tie_rank
+      #(doc) Straight-line miles between the two counties' internal points
+      dist_mi
+    internal:
+      relative_to_distance
+  }
+  extend {
+    join_one: friend is counties on friend_fips = friend.fips
+    #(doc) ACS 2020-2024 figures for the county itself, for its population
+    join_one: own_people is people_t on fips = own_people.fips
+    #(doc) ACS 2020-2024 figures for the other county in the tie, for its population
+    join_one: friend_people is people_t on friend_fips = friend_people.fips
+
+    dimension:
+      #(doc) True when both counties have at least 10,000 people (ACS 2020-2024). Between small counties the index rests on few users and the strength-for-distance ratio can be extreme; 10,000 is this model's cut, chosen so the ratio's outliers (Foard TX to Sweet Grass MT, 3,904) drop out
+      both_populous is own_people.population >= 10000 and friend_people.population >= 10000
+
+      #(doc) How many times stronger this tie is than the county's typical tie at this distance (1 = typical, 10 = ten times). Read within one county's list: the highest values are ties far stronger than distance explains. Only given when both counties have 10,000+ people (both_populous) and neither is in Alaska or Hawaii; null otherwise
+      strength_for_distance is pick relative_to_distance when own_people.population >= 10000 and friend_people.population >= 10000 else null
+
+    measure:
+      #(doc) Ties in view
+      tie_count is count()
+
+    #(doc) One county's 15 strongest friendship ties, strongest first, with miles and how strong the tie is for its distance (where both counties have 10,000+ people). Filter to one fips
+    view: top_ties is {
+      group_by: tie_rank, friend_fips, friend_label is friend.county_label, dist_mi, scaled_sci, strength_for_distance
+      where: tie_rank <= 15
+      order_by: tie_rank
+    }
+
+    #(doc) One county's ties that are strongest for their distance (more than 100 miles away, both counties 10,000+ people), the surprising connections first. Filter to one fips
+    view: surprising_ties is {
+      group_by: friend_fips, friend_label is friend.county_label, dist_mi, strength_for_distance, tie_rank
+      where: strength_for_distance is not null and dist_mi > 100
+      order_by: strength_for_distance desc
+      limit: 10
+    }
+  }
+
+#|(doc)
+  Counties like this one: for each county, the 10 most similar counties on ten features (July high, January low, July
+  dew point, snow, population density, median age, home value, household income, FEMA's expected loss rate and
+  broadband), each standardized across counties. Built by pipeline/model/build_similar.py; see pipeline/model/TABLES.md.
+|#
+source: similar_counties is similar_counties_t
+  extend { rename: similarity_rank is `rank` }
+  include {
+    public:
+      #(doc) The county
+      fips
+      #(doc) A similar county
+      similar_fips
+      #(doc) 1 = most similar, to 10
+      similarity_rank
+      #(doc) How different the two counties are: the root mean square of their differences in standard deviations over the features both have. 0 is identical; the median closest match is 0.25
+      distance
+      #(doc) Features both counties have, 7 to 10 (Alaska and Hawaii lack dew point; a few counties lack snow)
+      features_compared
+  }
+  extend {
+    join_one: similar is counties on similar_fips = similar.fips
+
+    #(doc) The 10 counties most like one county, closest first. Filter to one fips
+    view: most_similar is {
+      group_by: similarity_rank, similar_fips, similar_label is similar.county_label, distance, features_compared
+      order_by: similarity_rank
+    }
+  }

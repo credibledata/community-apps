@@ -43,9 +43,9 @@ Read it once. Everything above `// ---- Views` is the frame; keep it as it is:
 - **Compare**: `picked`, `inCompare()`, `toggleCompare()`, `goCompare()`. The header's Compare link carries the
   picks and counts them, "Compare · 2", so the + on a ranked list shows where it went.
 - **`tile()`**, from `card.js` (the line `const { tile, shareView, askCredible, inCredible } = cards({ … })` hands
-  it the app's `query`, `linkTo`, state and paint counter; never write a `tile()` in `app.js`): a card that loads as it nears the screen, with loading, empty and error states, a plain explanation under its chart (`read`), a finding, a method note and an info mark (ⓘ) in its corner that turns it over
+  it the app's `query`, `linkTo`, state and paint counter; never write a `tile()` in `app.js`): a card that loads as it nears the screen, with loading, empty and error states, a plain explanation under its chart where the form needs one (`read`), a finding, a caveat only where it changes what the reader should conclude (`method`) and an info mark (ⓘ) in its corner that turns it over
   to the card explained for its reader: how to read it, what its words mean (`terms`, by name from `TERMS` in
-  `scope.js`), why it matters (`matters`), what it cannot tell them (`method`), where the numbers come from (`SOURCES`
+  `scope.js`), why it matters (`matters`), what it cannot tell them (`method`, and `limits` for what only the back shows), where the numbers come from (`SOURCES`
   in `scope.js`); then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside
   Credible, "Ask Credible about this". Its `say` turns each mark's tooltip into a sentence, and its `empty` says, in
   the reader's words, why a card has no rows. `reference/reader.md` says what to write in each. When the scope changes on the same

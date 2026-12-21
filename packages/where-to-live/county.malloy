@@ -1,0 +1,723 @@
+##! experimental.access_modifiers
+// `county`: one row per county (the 3,144 in counties), every one-row-per-county table joined on fips, the long
+// tables summed to the county, flat headline fields, each headline field's national percentile (`pct.<field>`) and
+// national median (`national.<field>`), and the views the app's county page and overview read.
+
+import "sources.malloy"
+
+// ---- Long tables summed to one row per county ----
+
+#(doc) Zillow home value per county: latest month, a year earlier and five years earlier
+source: home_value_facts is home_values -> {
+  group_by: fips
+  aggregate:
+    zillow_value_usd is zhvi_usd.max() { where: months_before_latest = 0 }
+    zillow_value_1y_ago_usd is zhvi_usd.max() { where: months_before_latest = 12 }
+    zillow_value_5y_ago_usd is zhvi_usd.max() { where: months_before_latest = 60 }
+    zillow_value_month is latest.latest_month.max()
+} extend { primary_key: fips }
+
+#(doc) Zillow asking rent per county: latest month and a year earlier
+source: rent_facts is rents -> {
+  group_by: fips
+  aggregate:
+    zillow_rent_usd is zori_usd.max() { where: months_before_latest = 0 }
+    zillow_rent_1y_ago_usd is zori_usd.max() { where: months_before_latest = 12 }
+} extend { primary_key: fips }
+
+#(doc) IRS migration per county: the latest year span and all five added up
+source: migration_facts is move_totals -> {
+  group_by: fips
+  aggregate:
+    net_people_latest is net_people.sum() { where: is_latest_span }
+    people_in_latest is people_in.sum() { where: is_latest_span }
+    people_out_latest is people_out.sum() { where: is_latest_span }
+    net_people_all_spans is net_people.sum()
+    spans_with_net is count() { where: net_people is not null }
+} extend { primary_key: fips }
+
+#(doc) Building permits per county over the 12 latest survey months
+source: permit_facts is permits -> {
+  group_by: fips
+  aggregate:
+    homes_permitted_12m is units_total.sum() { where: in_last_12_months }
+    months_reported_12m is count() { where: in_last_12_months }
+} extend { primary_key: fips }
+
+#(doc) Future heat per county from the climate models: days over 95 °F in the models' 1991-2020 and later, both scenarios
+source: heat_facts is heat_future -> {
+  group_by: fips
+  aggregate:
+    days_95f_now_ssp245 is days_over_95f.max() { where: scenario = 'ssp245' and period = '1991-2020' }
+    days_95f_mid_ssp245 is days_over_95f.max() { where: scenario = 'ssp245' and period = '2040-2069' }
+    days_95f_late_ssp245 is days_over_95f.max() { where: scenario = 'ssp245' and period = '2070-2099' }
+    days_95f_now_ssp585 is days_over_95f.max() { where: scenario = 'ssp585' and period = '1991-2020' }
+    days_95f_mid_ssp585 is days_over_95f.max() { where: scenario = 'ssp585' and period = '2040-2069' }
+    days_95f_late_ssp585 is days_over_95f.max() { where: scenario = 'ssp585' and period = '2070-2099' }
+    nights_70f_now_ssp245 is nights_over_70f.max() { where: scenario = 'ssp245' and period = '1991-2020' }
+    nights_70f_mid_ssp245 is nights_over_70f.max() { where: scenario = 'ssp245' and period = '2040-2069' }
+} extend { primary_key: fips }
+
+#(doc) Everyday places per county, one column set per category: listings, per 10,000 residents and percentile
+source: places_wide is amenities -> {
+  group_by: fips
+  aggregate:
+    grocery_places is places.max() { where: category = 'Grocery stores' }
+    grocery_per_10k is places_per_10k.max() { where: category = 'Grocery stores' }
+    grocery_pct is places_pct.max() { where: category = 'Grocery stores' }
+    coffee_places is places.max() { where: category = 'Coffee shops and cafes' }
+    coffee_per_10k is places_per_10k.max() { where: category = 'Coffee shops and cafes' }
+    coffee_pct is places_pct.max() { where: category = 'Coffee shops and cafes' }
+    restaurants_places is places.max() { where: category = 'Restaurants' }
+    restaurants_per_10k is places_per_10k.max() { where: category = 'Restaurants' }
+    restaurants_pct is places_pct.max() { where: category = 'Restaurants' }
+    bars_places is places.max() { where: category = 'Bars and breweries' }
+    bars_per_10k is places_per_10k.max() { where: category = 'Bars and breweries' }
+    bars_pct is places_pct.max() { where: category = 'Bars and breweries' }
+    gyms_places is places.max() { where: category = 'Gyms and fitness studios' }
+    gyms_per_10k is places_per_10k.max() { where: category = 'Gyms and fitness studios' }
+    gyms_pct is places_pct.max() { where: category = 'Gyms and fitness studios' }
+    parks_places is places.max() { where: category = 'Parks' }
+    parks_per_10k is places_per_10k.max() { where: category = 'Parks' }
+    parks_pct is places_pct.max() { where: category = 'Parks' }
+    trails_places is places.max() { where: category = 'Hiking and biking trails' }
+    trails_per_10k is places_per_10k.max() { where: category = 'Hiking and biking trails' }
+    trails_pct is places_pct.max() { where: category = 'Hiking and biking trails' }
+    libraries_places is places.max() { where: category = 'Libraries' }
+    libraries_per_10k is places_per_10k.max() { where: category = 'Libraries' }
+    libraries_pct is places_pct.max() { where: category = 'Libraries' }
+    bookstores_places is places.max() { where: category = 'Bookstores' }
+    bookstores_per_10k is places_per_10k.max() { where: category = 'Bookstores' }
+    bookstores_pct is places_pct.max() { where: category = 'Bookstores' }
+    pharmacies_places is places.max() { where: category = 'Pharmacies' }
+    pharmacies_per_10k is places_per_10k.max() { where: category = 'Pharmacies' }
+    pharmacies_pct is places_pct.max() { where: category = 'Pharmacies' }
+    hospitals_places is places.max() { where: category = 'Hospitals and urgent care' }
+    hospitals_per_10k is places_per_10k.max() { where: category = 'Hospitals and urgent care' }
+    hospitals_pct is places_pct.max() { where: category = 'Hospitals and urgent care' }
+    farmers_markets_places is places.max() { where: category = 'Farmers markets' }
+    farmers_markets_per_10k is places_per_10k.max() { where: category = 'Farmers markets' }
+    farmers_markets_pct is places_pct.max() { where: category = 'Farmers markets' }
+    live_music_places is places.max() { where: category = 'Live music and theaters' }
+    live_music_per_10k is places_per_10k.max() { where: category = 'Live music and theaters' }
+    live_music_pct is places_pct.max() { where: category = 'Live music and theaters' }
+    dog_parks_places is places.max() { where: category = 'Dog parks' }
+    dog_parks_per_10k is places_per_10k.max() { where: category = 'Dog parks' }
+    dog_parks_pct is places_pct.max() { where: category = 'Dog parks' }
+} include {
+  public:
+    #(doc) County FIPS code
+    fips
+    #(doc) Grocery stores: places listed in Overture Maps in the county (listings, not a business census)
+    grocery_places
+    #(doc) Grocery stores listed per 10,000 residents
+    grocery_per_10k
+    #(doc) Grocery stores: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    grocery_pct
+    #(doc) Coffee shops and cafes: places listed in Overture Maps in the county (listings, not a business census)
+    coffee_places
+    #(doc) Coffee shops and cafes listed per 10,000 residents
+    coffee_per_10k
+    #(doc) Coffee shops and cafes: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    coffee_pct
+    #(doc) Restaurants: places listed in Overture Maps in the county (listings, not a business census)
+    restaurants_places
+    #(doc) Restaurants listed per 10,000 residents
+    restaurants_per_10k
+    #(doc) Restaurants: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    restaurants_pct
+    #(doc) Bars and breweries: places listed in Overture Maps in the county (listings, not a business census)
+    bars_places
+    #(doc) Bars and breweries listed per 10,000 residents
+    bars_per_10k
+    #(doc) Bars and breweries: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    bars_pct
+    #(doc) Gyms and fitness studios: places listed in Overture Maps in the county (listings, not a business census)
+    gyms_places
+    #(doc) Gyms and fitness studios listed per 10,000 residents
+    gyms_per_10k
+    #(doc) Gyms and fitness studios: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    gyms_pct
+    #(doc) Parks: places listed in Overture Maps in the county (listings, not a business census)
+    parks_places
+    #(doc) Parks listed per 10,000 residents
+    parks_per_10k
+    #(doc) Parks: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    parks_pct
+    #(doc) Hiking and biking trails: places listed in Overture Maps in the county (listings, not a business census)
+    trails_places
+    #(doc) Hiking and biking trails listed per 10,000 residents
+    trails_per_10k
+    #(doc) Hiking and biking trails: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    trails_pct
+    #(doc) Libraries: places listed in Overture Maps in the county (listings, not a business census)
+    libraries_places
+    #(doc) Libraries listed per 10,000 residents
+    libraries_per_10k
+    #(doc) Libraries: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    libraries_pct
+    #(doc) Bookstores: places listed in Overture Maps in the county (listings, not a business census)
+    bookstores_places
+    #(doc) Bookstores listed per 10,000 residents
+    bookstores_per_10k
+    #(doc) Bookstores: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    bookstores_pct
+    #(doc) Pharmacies: places listed in Overture Maps in the county (listings, not a business census)
+    pharmacies_places
+    #(doc) Pharmacies listed per 10,000 residents
+    pharmacies_per_10k
+    #(doc) Pharmacies: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    pharmacies_pct
+    #(doc) Hospitals and urgent care: places listed in Overture Maps in the county (listings, not a business census)
+    hospitals_places
+    #(doc) Hospitals and urgent care listed per 10,000 residents
+    hospitals_per_10k
+    #(doc) Hospitals and urgent care: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    hospitals_pct
+    #(doc) Farmers markets: places listed in Overture Maps in the county (listings, not a business census)
+    farmers_markets_places
+    #(doc) Farmers markets listed per 10,000 residents
+    farmers_markets_per_10k
+    #(doc) Farmers markets: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    farmers_markets_pct
+    #(doc) Live music and theaters: places listed in Overture Maps in the county (listings, not a business census)
+    live_music_places
+    #(doc) Live music and theaters listed per 10,000 residents
+    live_music_per_10k
+    #(doc) Live music and theaters: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    live_music_pct
+    #(doc) Dog parks: places listed in Overture Maps in the county (listings, not a business census)
+    dog_parks_places
+    #(doc) Dog parks listed per 10,000 residents
+    dog_parks_per_10k
+    #(doc) Dog parks: share of counties with fewer per 10,000 people (steadied rate), 0 to 100, ties counted half
+    dog_parks_pct
+} extend { primary_key: fips }
+
+// ---- The county, every one-row table joined ----
+
+#|(doc)
+  One row per US county with everything joined: who lives there, climate, cost, risk, air, doctors, distances,
+  migration, permits, Zillow and everyday places. The flat fields are the headline numbers. Scaffolding for `county`;
+  query `county`, which adds percentiles, national medians and views.
+|#
+source: county_base is counties extend {
+  join_one: acs is people on fips = acs.fips
+  join_one: rucc is rural_urban on fips = rucc.fips
+  join_one: clim is climate on fips = clim.fips
+  join_one: nri is risk on fips = nri.fips
+  join_one: aqi is air on fips = aqi.fips
+  join_one: health is health_access on fips = health.fips
+  join_one: center is county_centers on fips = center.fips
+  join_one: park is outdoors on fips = park.fips
+  join_one: fly is travel on fips = fly.fips
+  join_one: zhvi is home_value_facts on fips = zhvi.fips
+  join_one: zori is rent_facts on fips = zori.fips
+  join_one: migration is migration_facts on fips = migration.fips
+  join_one: building is permit_facts on fips = building.fips
+  join_one: heat is heat_facts on fips = heat.fips
+  join_one: places is places_wide on fips = places.fips
+
+  dimension:
+    // Climate
+    #(doc) Average daily high in July, 1991-2020, °F (NOAA nClimDiv county average). Null only for Lexington city, VA
+    july_high_f is clim.july_high_f
+    #(doc) Average daily low in January, 1991-2020, °F (NOAA nClimDiv county average). Null only for Lexington city, VA
+    jan_low_f is clim.jan_low_f
+    #(doc) Mean July dew point, 1991-2020, °F (PRISM): about 55 comfortable, 65 sticky, 70 and up oppressive. Null in Alaska and Hawaii
+    july_dewpoint_f is clim.july_dewpoint_f
+    #(doc) Average snowfall a year, 1991-2020, inches: an estimate from the NOAA weather stations in or near the county; mountain counties read low for the slopes. Null for 21 counties with no station within 50 km
+    annual_snow_in is clim.annual_snow_in
+    #(doc) Average precipitation a year, 1991-2020, inches
+    annual_precip_in is clim.annual_precip_in
+    #(doc) Extra days a year with a high of 95 °F or more by mid-century (2040-2069) on a middle emissions path (SSP2-4.5), against the same 16 climate models' 1991-2020: "about N more days over 95 °F than now". Lower 48 and DC only; null in Alaska and Hawaii. NOAA CRIS, LOCA2 CMIP6
+    hot_days_95f_added is heat.days_95f_mid_ssp245 - heat.days_95f_now_ssp245
+    #(doc) Days a year over 95 °F in the models' own 1991-2020 (SSP2-4.5 leg), the baseline hot_days_95f_added is measured from. Runs a few days hotter than NOAA's observed record; do not set it beside an observed count
+    hot_days_95f_models_now is heat.days_95f_now_ssp245
+    #(doc) Extra days over 95 °F by 2070-2099 on the middle path (SSP2-4.5), against the models' 1991-2020
+    hot_days_95f_added_late is heat.days_95f_late_ssp245 - heat.days_95f_now_ssp245
+    #(doc) Extra days over 95 °F by 2040-2069 on a very high emissions path (SSP5-8.5), against the models' 1991-2020
+    hot_days_95f_added_high is heat.days_95f_mid_ssp585 - heat.days_95f_now_ssp585
+    #(doc) Extra days over 95 °F by 2070-2099 on a very high emissions path (SSP5-8.5), against the models' 1991-2020
+    hot_days_95f_added_high_late is heat.days_95f_late_ssp585 - heat.days_95f_now_ssp585
+    #(doc) Extra nights a year with a low of 70 °F or more by 2040-2069 on the middle path (SSP2-4.5), against the models' 1991-2020
+    warm_nights_70f_added is heat.nights_70f_mid_ssp245 - heat.nights_70f_now_ssp245
+
+    // Cost
+    #(doc) Median gross rent (rent plus utilities), dollars a month, ACS 2020-2024. Covers every county but 7 tiny ones, Connecticut included; rough in about 30 of the smallest. What renters paid over 2020-2024, so below today's asking rents. The housing fit for renters uses it
+    median_gross_rent_usd is acs.median_gross_rent_usd
+    #(doc) Median value of owner-occupied homes (owners' estimate), dollars, ACS 2020-2024. Covers every county but 5 tiny ones, Connecticut included. Lags today's market. The housing fit for buyers uses it
+    median_home_value_usd is acs.median_home_value_usd
+    #(doc) Approximate effective property tax rate, 0 to 1 a year: median tax paid over median home value (ACS 2020-2024). Good for ranking, not a legal rate; a floor in 17 counties where the Census tops the median tax at $10,000
+    property_tax_rate is acs.effective_property_tax_rate
+    #(doc) Median household income, 2024 dollars a year (ACS 2020-2024)
+    median_household_income_usd is acs.median_household_income_usd
+    #(doc) Zillow Home Value Index in the latest month (November 2026): typical value of a middle-third home, dollars. Null for Connecticut (Zillow uses the old counties), 14 Alaska areas and 22 small counties. For display and trend; the fit uses the ACS median, which covers every county
+    zillow_value_usd is zhvi.zillow_value_usd
+    #(doc) Change in the Zillow home value over the 12 months to the latest month, as a share (0.05 = up 5%)
+    zillow_value_change_1y is zhvi.zillow_value_usd / nullif(zhvi.zillow_value_1y_ago_usd, 0) - 1
+    #(doc) Change in the Zillow home value over the 5 years (60 months) to the latest month, as a share (0.30 = up 30%)
+    zillow_value_change_5y is zhvi.zillow_value_usd / nullif(zhvi.zillow_value_5y_ago_usd, 0) - 1
+    #(doc) Zillow Observed Rent Index in the latest month: typical asking rent, dollars a month. Only 1,303 mostly metro counties; null elsewhere, which is missing, not cheap
+    zillow_rent_usd is zori.zillow_rent_usd
+    #(doc) Change in the Zillow asking rent over the 12 months to the latest month, as a share
+    zillow_rent_change_1y is zori.zillow_rent_usd / nullif(zori.zillow_rent_1y_ago_usd, 0) - 1
+
+    // Place
+    #(doc) Population, people (ACS 2020-2024)
+    population is acs.population
+    #(doc) People per square mile of land (ACS population over Census land area)
+    pop_density_per_sqmi is acs.pop_density_per_sqmi
+    #(doc) Median age of residents, years (ACS 2020-2024)
+    median_age is acs.median_age
+    #(doc) USDA Rural-Urban Continuum Code 2023, 1 to 9
+    rucc_code is rucc.rucc_2023
+    #(index)
+    #(doc) USDA rural-urban label, for example "Big metro" or "Rural, far from a metro"
+    rucc_label is rucc.rucc_label
+    #|(doc)
+      What kind of place the county mostly is, from USDA's 2023 rural-urban code and density, this model's rule: "Big
+      city" when in a metro of 250,000+ (codes 1-2) and either 100,000+ people at 1,000+ per square mile or 1 million+
+      people; "Suburb or small city" when in any metro (codes 1-3) with 150+ people per square mile or 100,000+
+      people; "Small town" for the rest of metro counties and nonmetro counties with a town of 5,000+ (codes 4-7);
+      "Rural" for nonmetro counties whose towns are all under 5,000 (codes 8-9). A county is a coarse unit: a big-city
+      county holds suburbs too
+    |#
+    place_type is
+      pick 'Big city' when rucc.rucc_2023 <= 2 and ((acs.pop_density_per_sqmi >= 1000 and acs.population >= 100000) or acs.population >= 1000000)
+      pick 'Suburb or small city' when rucc.rucc_2023 <= 3 and (acs.pop_density_per_sqmi >= 150 or acs.population >= 100000)
+      pick 'Small town' when rucc.rucc_2023 <= 7
+      else 'Rural'
+    #(doc) place_type as a number from city to country: 1 Big city, 2 Suburb or small city, 3 Small town, 4 Rural
+    place_type_order is
+      pick 1 when rucc.rucc_2023 <= 2 and ((acs.pop_density_per_sqmi >= 1000 and acs.population >= 100000) or acs.population >= 1000000)
+      pick 2 when rucc.rucc_2023 <= 3 and (acs.pop_density_per_sqmi >= 150 or acs.population >= 100000)
+      pick 3 when rucc.rucc_2023 <= 7
+      else 4
+    #(doc) Net people gained from moves between US counties in the latest IRS year span (2023-2024), per 1,000 residents (ACS population). Negative means more left than arrived
+    net_migration_per_1k is migration.net_people_latest * 1000.0 / nullif(acs.population, 0)
+    #(doc) Average yearly net people gained from moves between US counties per 1,000 residents, over the IRS year spans with data (2019-2020 to 2023-2024; Connecticut has only the last three). Null with fewer than 3 spans. The growing-or-steady fit uses it
+    net_migration_per_1k_yearly is pick migration.net_people_all_spans * 1000.0 / migration.spans_with_net / nullif(acs.population, 0) when migration.spans_with_net >= 3 else null
+    #(doc) Net people gained from moves over all five IRS year spans (2019-2020 to 2023-2024) added up. Null unless all five have a value (Connecticut lacks two)
+    net_migration_5yr is pick migration.net_people_all_spans when migration.spans_with_net = 5 else null
+    #(doc) Net people gained from moves in the latest IRS year span (2023-2024)
+    net_migration_latest is migration.net_people_latest
+    #(doc) New homes authorized by building permits in the 12 latest survey months (November 2025 to October 2026), per 1,000 residents. Null when the county has no permit office in the survey or misses a month
+    permits_per_1k_12m is pick building.homes_permitted_12m * 1000.0 / nullif(acs.population, 0) when building.months_reported_12m = 12 else null
+    #(doc) New homes authorized by building permits in the 12 latest survey months, units. Null as for permits_per_1k_12m
+    homes_permitted_12m is pick building.homes_permitted_12m when building.months_reported_12m = 12 else null
+
+    // Safety and health
+    #(doc) FEMA National Risk Index score for all 18 natural hazards, a national percentile 0 to 100 (higher is riskier). December 2025 release. Not endorsed by FEMA. It grows with what a county has to lose (every county of 1 million+ people scores 91.7 or more), so it is shown, not scored; the disaster risk fit uses loss_rate_percentile
+    risk_score is nri.risk_score
+    #(doc) FEMA expected annual loss rate, national percentile, 0 to 100, higher loses a larger share: where the county ranks on the share of its exposed buildings, people and crops the 18 hazards are expected to take in a year (ALR_NPCTL). Size-free, so a big county is not penalised for being big. December 2025 release. Not endorsed by FEMA. The disaster risk fit is 100 minus this
+    loss_rate_percentile is nri.loss_rate_percentile
+    #(doc) FEMA's rating of that score: Very Low to Very High
+    risk_rating is nri.risk_rating
+    #(doc) Days a year with AQI over 100 (unhealthy for sensitive groups or worse), per 365 monitored days, EPA 2023-2025. Null where the county has no air monitor (2,144 counties) or fewer than 300 monitored days over the three years (this model's floor, so a few weeks of readings do not stand for a year). A county's AQI is its worst monitor's
+    air_bad_days_per_year is pick aqi.bad_days_per_365_2023_2025 when aqi.days_with_aqi_2023_2025 >= 300 else null
+    #(doc) Primary care physicians per 100,000 people, 2024 (HRSA AHRF, AMA counts). Swings widely in small counties
+    doctors_per_100k is health.primary_care_per_100k
+    #(doc) Primary care physicians per 100,000 people, steadied: doctors over population plus 10,000, x 100,000. Near the plain rate for big counties; keeps one doctor in a tiny county from topping the list. This model's choice; the doctors fit uses its percentile
+    doctors_per_100k_steadied is health.primary_care_physicians * 100000.0 / (health.population + 10000)
+
+    // Daily life
+    #(doc) Share of households with a broadband subscription of any kind (cable, fiber, DSL, cellular plan or satellite), 0 to 1, ACS 2020-2024. A subscription share, not speed
+    share_broadband is acs.share_broadband
+    #(doc) Mean one-way commute for workers who travel to work, minutes, ACS 2020-2024
+    mean_commute_min is acs.mean_commute_min
+    #(doc) Share of workers who work from home, 0 to 1, ACS 2020-2024; rough in counties under 20,000 people
+    share_work_from_home is acs.share_work_from_home
+    #(doc) Straight-line miles from the county's population center to the nearest edge of a National Park; 0 when inside one
+    dist_national_park_mi is park.dist_national_park_mi
+    #(index)
+    #(doc) Name of the nearest National Park
+    nearest_national_park is park.nearest_national_park
+    #(doc) Straight-line miles from the county's population center to the nearest airport with 1 million or more boardings in 2025
+    dist_airport_mi is fly.dist_airport_mi
+    #(index)
+    #(doc) The nearest airport with 1 million or more boardings in 2025, code and name
+    nearest_airport is fly.nearest_airport
+
+  measure:
+    #(doc) Total population of the counties in view, people (ACS 2020-2024)
+    total_population is acs.population.sum()
+    #(doc) Population-weighted average July high over the counties in view, °F: what the typical resident gets
+    july_high_f_for_residents is source.sum(acs.population * clim.july_high_f) / nullif(source.sum(pick acs.population when clim.july_high_f is not null else 0), 0)
+    #(doc) Population-weighted average January low over the counties in view, °F
+    jan_low_f_for_residents is source.sum(acs.population * clim.jan_low_f) / nullif(source.sum(pick acs.population when clim.jan_low_f is not null else 0), 0)
+    #(doc) Population-weighted average of the county median home values (ACS) in view, dollars. An average of medians, not a median of homes
+    home_value_for_residents_usd is source.sum(acs.population * acs.median_home_value_usd) / nullif(source.sum(pick acs.population when acs.median_home_value_usd is not null else 0), 0)
+    #(doc) Population-weighted average of the county median rents (ACS) in view, dollars a month. An average of medians
+    rent_for_residents_usd is source.sum(acs.population * acs.median_gross_rent_usd) / nullif(source.sum(pick acs.population when acs.median_gross_rent_usd is not null else 0), 0)
+    #(doc) Net people gained from moves between counties in the latest IRS year span, summed over the counties in view. Within a state this includes moves between its own counties, which cancel out
+    net_migration_latest_total is migration.net_people_latest.sum()
+}
+
+// ---- Percentiles and medians ----
+
+#|(doc)
+  Each headline field's percentile among all counties with a value (ties counted half), one row per county. Joined
+  into `county` as `pct`: `pct.july_high_f` is the share of counties with a lower July high, 0 to 100.
+|#
+source: county_ranks is county_base -> {
+  group_by:
+    fips
+    v_july_high_f is july_high_f
+    h_july_high_f is july_high_f is not null
+    v_jan_low_f is jan_low_f
+    h_jan_low_f is jan_low_f is not null
+    v_july_dewpoint_f is july_dewpoint_f
+    h_july_dewpoint_f is july_dewpoint_f is not null
+    v_annual_snow_in is annual_snow_in
+    h_annual_snow_in is annual_snow_in is not null
+    v_hot_days_95f_added is hot_days_95f_added
+    h_hot_days_95f_added is hot_days_95f_added is not null
+    v_median_gross_rent_usd is median_gross_rent_usd
+    h_median_gross_rent_usd is median_gross_rent_usd is not null
+    v_median_home_value_usd is median_home_value_usd
+    h_median_home_value_usd is median_home_value_usd is not null
+    v_property_tax_rate is property_tax_rate
+    h_property_tax_rate is property_tax_rate is not null
+    v_median_household_income_usd is median_household_income_usd
+    h_median_household_income_usd is median_household_income_usd is not null
+    v_zillow_value_change_1y is zillow_value_change_1y
+    h_zillow_value_change_1y is zillow_value_change_1y is not null
+    v_population is population
+    h_population is population is not null
+    v_pop_density_per_sqmi is pop_density_per_sqmi
+    h_pop_density_per_sqmi is pop_density_per_sqmi is not null
+    v_median_age is median_age
+    h_median_age is median_age is not null
+    v_net_migration_per_1k_yearly is net_migration_per_1k_yearly
+    h_net_migration_per_1k_yearly is net_migration_per_1k_yearly is not null
+    v_permits_per_1k_12m is permits_per_1k_12m
+    h_permits_per_1k_12m is permits_per_1k_12m is not null
+    v_risk_score is risk_score
+    h_risk_score is risk_score is not null
+    v_air_bad_days_per_year is air_bad_days_per_year
+    h_air_bad_days_per_year is air_bad_days_per_year is not null
+    v_doctors_per_100k_steadied is doctors_per_100k_steadied
+    h_doctors_per_100k_steadied is doctors_per_100k_steadied is not null
+    v_share_broadband is share_broadband
+    h_share_broadband is share_broadband is not null
+    v_mean_commute_min is mean_commute_min
+    h_mean_commute_min is mean_commute_min is not null
+    v_dist_national_park_mi is dist_national_park_mi
+    h_dist_national_park_mi is dist_national_park_mi is not null
+    v_dist_airport_mi is dist_airport_mi
+    h_dist_airport_mi is dist_airport_mi is not null
+  aggregate:
+    n_july_high_f is all(count() { where: july_high_f is not null })
+    n_jan_low_f is all(count() { where: jan_low_f is not null })
+    n_july_dewpoint_f is all(count() { where: july_dewpoint_f is not null })
+    n_annual_snow_in is all(count() { where: annual_snow_in is not null })
+    n_hot_days_95f_added is all(count() { where: hot_days_95f_added is not null })
+    n_median_gross_rent_usd is all(count() { where: median_gross_rent_usd is not null })
+    n_median_home_value_usd is all(count() { where: median_home_value_usd is not null })
+    n_property_tax_rate is all(count() { where: property_tax_rate is not null })
+    n_median_household_income_usd is all(count() { where: median_household_income_usd is not null })
+    n_zillow_value_change_1y is all(count() { where: zillow_value_change_1y is not null })
+    n_population is all(count() { where: population is not null })
+    n_pop_density_per_sqmi is all(count() { where: pop_density_per_sqmi is not null })
+    n_median_age is all(count() { where: median_age is not null })
+    n_net_migration_per_1k_yearly is all(count() { where: net_migration_per_1k_yearly is not null })
+    n_permits_per_1k_12m is all(count() { where: permits_per_1k_12m is not null })
+    n_risk_score is all(count() { where: risk_score is not null })
+    n_air_bad_days_per_year is all(count() { where: air_bad_days_per_year is not null })
+    n_doctors_per_100k_steadied is all(count() { where: doctors_per_100k_steadied is not null })
+    n_share_broadband is all(count() { where: share_broadband is not null })
+    n_mean_commute_min is all(count() { where: mean_commute_min is not null })
+    n_dist_national_park_mi is all(count() { where: dist_national_park_mi is not null })
+    n_dist_airport_mi is all(count() { where: dist_airport_mi is not null })
+  calculate:
+    up_july_high_f is rank() { partition_by: h_july_high_f; order_by: v_july_high_f asc }
+    down_july_high_f is rank() { partition_by: h_july_high_f; order_by: v_july_high_f desc }
+    up_jan_low_f is rank() { partition_by: h_jan_low_f; order_by: v_jan_low_f asc }
+    down_jan_low_f is rank() { partition_by: h_jan_low_f; order_by: v_jan_low_f desc }
+    up_july_dewpoint_f is rank() { partition_by: h_july_dewpoint_f; order_by: v_july_dewpoint_f asc }
+    down_july_dewpoint_f is rank() { partition_by: h_july_dewpoint_f; order_by: v_july_dewpoint_f desc }
+    up_annual_snow_in is rank() { partition_by: h_annual_snow_in; order_by: v_annual_snow_in asc }
+    down_annual_snow_in is rank() { partition_by: h_annual_snow_in; order_by: v_annual_snow_in desc }
+    up_hot_days_95f_added is rank() { partition_by: h_hot_days_95f_added; order_by: v_hot_days_95f_added asc }
+    down_hot_days_95f_added is rank() { partition_by: h_hot_days_95f_added; order_by: v_hot_days_95f_added desc }
+    up_median_gross_rent_usd is rank() { partition_by: h_median_gross_rent_usd; order_by: v_median_gross_rent_usd asc }
+    down_median_gross_rent_usd is rank() { partition_by: h_median_gross_rent_usd; order_by: v_median_gross_rent_usd desc }
+    up_median_home_value_usd is rank() { partition_by: h_median_home_value_usd; order_by: v_median_home_value_usd asc }
+    down_median_home_value_usd is rank() { partition_by: h_median_home_value_usd; order_by: v_median_home_value_usd desc }
+    up_property_tax_rate is rank() { partition_by: h_property_tax_rate; order_by: v_property_tax_rate asc }
+    down_property_tax_rate is rank() { partition_by: h_property_tax_rate; order_by: v_property_tax_rate desc }
+    up_median_household_income_usd is rank() { partition_by: h_median_household_income_usd; order_by: v_median_household_income_usd asc }
+    down_median_household_income_usd is rank() { partition_by: h_median_household_income_usd; order_by: v_median_household_income_usd desc }
+    up_zillow_value_change_1y is rank() { partition_by: h_zillow_value_change_1y; order_by: v_zillow_value_change_1y asc }
+    down_zillow_value_change_1y is rank() { partition_by: h_zillow_value_change_1y; order_by: v_zillow_value_change_1y desc }
+    up_population is rank() { partition_by: h_population; order_by: v_population asc }
+    down_population is rank() { partition_by: h_population; order_by: v_population desc }
+    up_pop_density_per_sqmi is rank() { partition_by: h_pop_density_per_sqmi; order_by: v_pop_density_per_sqmi asc }
+    down_pop_density_per_sqmi is rank() { partition_by: h_pop_density_per_sqmi; order_by: v_pop_density_per_sqmi desc }
+    up_median_age is rank() { partition_by: h_median_age; order_by: v_median_age asc }
+    down_median_age is rank() { partition_by: h_median_age; order_by: v_median_age desc }
+    up_net_migration_per_1k_yearly is rank() { partition_by: h_net_migration_per_1k_yearly; order_by: v_net_migration_per_1k_yearly asc }
+    down_net_migration_per_1k_yearly is rank() { partition_by: h_net_migration_per_1k_yearly; order_by: v_net_migration_per_1k_yearly desc }
+    up_permits_per_1k_12m is rank() { partition_by: h_permits_per_1k_12m; order_by: v_permits_per_1k_12m asc }
+    down_permits_per_1k_12m is rank() { partition_by: h_permits_per_1k_12m; order_by: v_permits_per_1k_12m desc }
+    up_risk_score is rank() { partition_by: h_risk_score; order_by: v_risk_score asc }
+    down_risk_score is rank() { partition_by: h_risk_score; order_by: v_risk_score desc }
+    up_air_bad_days_per_year is rank() { partition_by: h_air_bad_days_per_year; order_by: v_air_bad_days_per_year asc }
+    down_air_bad_days_per_year is rank() { partition_by: h_air_bad_days_per_year; order_by: v_air_bad_days_per_year desc }
+    up_doctors_per_100k_steadied is rank() { partition_by: h_doctors_per_100k_steadied; order_by: v_doctors_per_100k_steadied asc }
+    down_doctors_per_100k_steadied is rank() { partition_by: h_doctors_per_100k_steadied; order_by: v_doctors_per_100k_steadied desc }
+    up_share_broadband is rank() { partition_by: h_share_broadband; order_by: v_share_broadband asc }
+    down_share_broadband is rank() { partition_by: h_share_broadband; order_by: v_share_broadband desc }
+    up_mean_commute_min is rank() { partition_by: h_mean_commute_min; order_by: v_mean_commute_min asc }
+    down_mean_commute_min is rank() { partition_by: h_mean_commute_min; order_by: v_mean_commute_min desc }
+    up_dist_national_park_mi is rank() { partition_by: h_dist_national_park_mi; order_by: v_dist_national_park_mi asc }
+    down_dist_national_park_mi is rank() { partition_by: h_dist_national_park_mi; order_by: v_dist_national_park_mi desc }
+    up_dist_airport_mi is rank() { partition_by: h_dist_airport_mi; order_by: v_dist_airport_mi asc }
+    down_dist_airport_mi is rank() { partition_by: h_dist_airport_mi; order_by: v_dist_airport_mi desc }
+} extend {
+  primary_key: fips
+
+  dimension:
+    #(doc) Percentile of the county's July high among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    july_high_f is pick 50 + 50 * (up_july_high_f - down_july_high_f) / nullif(n_july_high_f - 1, 0) when h_july_high_f else null
+
+    #(doc) Percentile of the county's January low among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    jan_low_f is pick 50 + 50 * (up_jan_low_f - down_jan_low_f) / nullif(n_jan_low_f - 1, 0) when h_jan_low_f else null
+
+    #(doc) Percentile of the county's July dew point among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    july_dewpoint_f is pick 50 + 50 * (up_july_dewpoint_f - down_july_dewpoint_f) / nullif(n_july_dewpoint_f - 1, 0) when h_july_dewpoint_f else null
+
+    #(doc) Percentile of the county's yearly snowfall among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    annual_snow_in is pick 50 + 50 * (up_annual_snow_in - down_annual_snow_in) / nullif(n_annual_snow_in - 1, 0) when h_annual_snow_in else null
+
+    #(doc) Percentile of the county's days over 95 °F added by mid-century among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    hot_days_95f_added is pick 50 + 50 * (up_hot_days_95f_added - down_hot_days_95f_added) / nullif(n_hot_days_95f_added - 1, 0) when h_hot_days_95f_added else null
+
+    #(doc) Percentile of the county's median rent (ACS) among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    median_gross_rent_usd is pick 50 + 50 * (up_median_gross_rent_usd - down_median_gross_rent_usd) / nullif(n_median_gross_rent_usd - 1, 0) when h_median_gross_rent_usd else null
+
+    #(doc) Percentile of the county's median home value (ACS) among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    median_home_value_usd is pick 50 + 50 * (up_median_home_value_usd - down_median_home_value_usd) / nullif(n_median_home_value_usd - 1, 0) when h_median_home_value_usd else null
+
+    #(doc) Percentile of the county's approximate property tax rate among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    property_tax_rate is pick 50 + 50 * (up_property_tax_rate - down_property_tax_rate) / nullif(n_property_tax_rate - 1, 0) when h_property_tax_rate else null
+
+    #(doc) Percentile of the county's median household income among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    median_household_income_usd is pick 50 + 50 * (up_median_household_income_usd - down_median_household_income_usd) / nullif(n_median_household_income_usd - 1, 0) when h_median_household_income_usd else null
+
+    #(doc) Percentile of the county's Zillow home value change over a year among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    zillow_value_change_1y is pick 50 + 50 * (up_zillow_value_change_1y - down_zillow_value_change_1y) / nullif(n_zillow_value_change_1y - 1, 0) when h_zillow_value_change_1y else null
+
+    #(doc) Percentile of the county's population among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    population is pick 50 + 50 * (up_population - down_population) / nullif(n_population - 1, 0) when h_population else null
+
+    #(doc) Percentile of the county's population density among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    pop_density_per_sqmi is pick 50 + 50 * (up_pop_density_per_sqmi - down_pop_density_per_sqmi) / nullif(n_pop_density_per_sqmi - 1, 0) when h_pop_density_per_sqmi else null
+
+    #(doc) Percentile of the county's median age among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    median_age is pick 50 + 50 * (up_median_age - down_median_age) / nullif(n_median_age - 1, 0) when h_median_age else null
+
+    #(doc) Percentile of the county's average yearly net migration per 1,000 people among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    net_migration_per_1k_yearly is pick 50 + 50 * (up_net_migration_per_1k_yearly - down_net_migration_per_1k_yearly) / nullif(n_net_migration_per_1k_yearly - 1, 0) when h_net_migration_per_1k_yearly else null
+
+    #(doc) Percentile of the county's new homes permitted per 1,000 people in the last 12 months among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    permits_per_1k_12m is pick 50 + 50 * (up_permits_per_1k_12m - down_permits_per_1k_12m) / nullif(n_permits_per_1k_12m - 1, 0) when h_permits_per_1k_12m else null
+
+    #(doc) Percentile of the county's FEMA risk score among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    risk_score is pick 50 + 50 * (up_risk_score - down_risk_score) / nullif(n_risk_score - 1, 0) when h_risk_score else null
+
+    #(doc) Percentile of the county's bad air days a year (counties with a monitor) among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    air_bad_days_per_year is pick 50 + 50 * (up_air_bad_days_per_year - down_air_bad_days_per_year) / nullif(n_air_bad_days_per_year - 1, 0) when h_air_bad_days_per_year else null
+
+    #(doc) Percentile of the county's primary care doctors per 100,000 people (steadied) among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    doctors_per_100k_steadied is pick 50 + 50 * (up_doctors_per_100k_steadied - down_doctors_per_100k_steadied) / nullif(n_doctors_per_100k_steadied - 1, 0) when h_doctors_per_100k_steadied else null
+
+    #(doc) Percentile of the county's broadband share among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    share_broadband is pick 50 + 50 * (up_share_broadband - down_share_broadband) / nullif(n_share_broadband - 1, 0) when h_share_broadband else null
+
+    #(doc) Percentile of the county's mean commute among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    mean_commute_min is pick 50 + 50 * (up_mean_commute_min - down_mean_commute_min) / nullif(n_mean_commute_min - 1, 0) when h_mean_commute_min else null
+
+    #(doc) Percentile of the county's miles to the nearest National Park among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    dist_national_park_mi is pick 50 + 50 * (up_dist_national_park_mi - down_dist_national_park_mi) / nullif(n_dist_national_park_mi - 1, 0) when h_dist_national_park_mi else null
+
+    #(doc) Percentile of the county's miles to the nearest 1M+ airport among counties with a value, 0 to 100, ties counted half: 80 means higher than 80% of counties. Null where the county has no value
+    dist_airport_mi is pick 50 + 50 * (up_dist_airport_mi - down_dist_airport_mi) / nullif(n_dist_airport_mi - 1, 0) when h_dist_airport_mi else null
+}
+
+#|(doc)
+  The national median of each headline field across counties (one row). Joined into `county` as `national`:
+  `national.july_high_f` is the median county's July high. A median of counties, not of people.
+|#
+source: national_medians is county_ranks -> {
+  aggregate:
+    #(doc) National median of July high across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    july_high_f is v_july_high_f.min() { where: july_high_f >= 50 }
+    #(doc) National median of January low across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    jan_low_f is v_jan_low_f.min() { where: jan_low_f >= 50 }
+    #(doc) National median of July dew point across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    july_dewpoint_f is v_july_dewpoint_f.min() { where: july_dewpoint_f >= 50 }
+    #(doc) National median of yearly snowfall across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    annual_snow_in is v_annual_snow_in.min() { where: annual_snow_in >= 50 }
+    #(doc) National median of days over 95 °F added by mid-century across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    hot_days_95f_added is v_hot_days_95f_added.min() { where: hot_days_95f_added >= 50 }
+    #(doc) National median of median rent (ACS) across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    median_gross_rent_usd is v_median_gross_rent_usd.min() { where: median_gross_rent_usd >= 50 }
+    #(doc) National median of median home value (ACS) across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    median_home_value_usd is v_median_home_value_usd.min() { where: median_home_value_usd >= 50 }
+    #(doc) National median of approximate property tax rate across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    property_tax_rate is v_property_tax_rate.min() { where: property_tax_rate >= 50 }
+    #(doc) National median of median household income across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    median_household_income_usd is v_median_household_income_usd.min() { where: median_household_income_usd >= 50 }
+    #(doc) National median of Zillow home value change over a year across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    zillow_value_change_1y is v_zillow_value_change_1y.min() { where: zillow_value_change_1y >= 50 }
+    #(doc) National median of population across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    population is v_population.min() { where: population >= 50 }
+    #(doc) National median of population density across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    pop_density_per_sqmi is v_pop_density_per_sqmi.min() { where: pop_density_per_sqmi >= 50 }
+    #(doc) National median of median age across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    median_age is v_median_age.min() { where: median_age >= 50 }
+    #(doc) National median of average yearly net migration per 1,000 people across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    net_migration_per_1k_yearly is v_net_migration_per_1k_yearly.min() { where: net_migration_per_1k_yearly >= 50 }
+    #(doc) National median of new homes permitted per 1,000 people in the last 12 months across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    permits_per_1k_12m is v_permits_per_1k_12m.min() { where: permits_per_1k_12m >= 50 }
+    #(doc) National median of FEMA risk score across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    risk_score is v_risk_score.min() { where: risk_score >= 50 }
+    #(doc) National median of bad air days a year (counties with a monitor) across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    air_bad_days_per_year is v_air_bad_days_per_year.min() { where: air_bad_days_per_year >= 50 }
+    #(doc) National median of primary care doctors per 100,000 people (steadied) across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    doctors_per_100k_steadied is v_doctors_per_100k_steadied.min() { where: doctors_per_100k_steadied >= 50 }
+    #(doc) National median of broadband share across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    share_broadband is v_share_broadband.min() { where: share_broadband >= 50 }
+    #(doc) National median of mean commute across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    mean_commute_min is v_mean_commute_min.min() { where: mean_commute_min >= 50 }
+    #(doc) National median of miles to the nearest National Park across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    dist_national_park_mi is v_dist_national_park_mi.min() { where: dist_national_park_mi >= 50 }
+    #(doc) National median of miles to the nearest 1M+ airport across counties with a value (nearest-rank median: the smallest county value at or above the 50th percentile)
+    dist_airport_mi is v_dist_airport_mi.min() { where: dist_airport_mi >= 50 }
+}
+
+#|(doc)
+  One row per US county (3,144: the 50 states and DC, Connecticut as its 9 planning regions) with every county table
+  joined, the long tables summed to the county, and each headline number's national percentile (`pct.<field>`, 0 to
+  100, share of counties with a lower value, ties counted half) and national median (`national.<field>`, the median
+  county). Use it for a county's page, national distributions, state summaries and migration leaders. The fit
+  scores live in `match`, which extends this source.
+|#
+source: county is county_base extend {
+  join_one: pct is county_ranks on fips = pct.fips
+  join_cross: national is national_medians
+
+  #(doc) One county's profile: every headline number beside its percentile among counties (0 to 100) and the national median county. Filter to one fips
+  view: profile is {
+    select:
+      fips, county_label, county_name, state_abbr, state_name, place_type, rucc_label, risk_rating,
+      nearest_national_park, nearest_airport, zillow_value_usd, zillow_value_change_5y, zillow_rent_usd,
+      zillow_rent_change_1y, net_migration_latest, net_migration_5yr, net_migration_per_1k, homes_permitted_12m,
+      doctors_per_100k, hot_days_95f_models_now, share_work_from_home, annual_precip_in,
+      july_high_f, july_high_f_pct is pct.july_high_f, july_high_f_median is national.july_high_f,
+      jan_low_f, jan_low_f_pct is pct.jan_low_f, jan_low_f_median is national.jan_low_f,
+      july_dewpoint_f, july_dewpoint_f_pct is pct.july_dewpoint_f, july_dewpoint_f_median is national.july_dewpoint_f,
+      annual_snow_in, annual_snow_in_pct is pct.annual_snow_in, annual_snow_in_median is national.annual_snow_in,
+      hot_days_95f_added, hot_days_95f_added_pct is pct.hot_days_95f_added, hot_days_95f_added_median is national.hot_days_95f_added,
+      median_gross_rent_usd, median_gross_rent_usd_pct is pct.median_gross_rent_usd, median_gross_rent_usd_median is national.median_gross_rent_usd,
+      median_home_value_usd, median_home_value_usd_pct is pct.median_home_value_usd, median_home_value_usd_median is national.median_home_value_usd,
+      property_tax_rate, property_tax_rate_pct is pct.property_tax_rate, property_tax_rate_median is national.property_tax_rate,
+      median_household_income_usd, median_household_income_usd_pct is pct.median_household_income_usd, median_household_income_usd_median is national.median_household_income_usd,
+      zillow_value_change_1y, zillow_value_change_1y_pct is pct.zillow_value_change_1y, zillow_value_change_1y_median is national.zillow_value_change_1y,
+      population, population_pct is pct.population, population_median is national.population,
+      pop_density_per_sqmi, pop_density_per_sqmi_pct is pct.pop_density_per_sqmi, pop_density_per_sqmi_median is national.pop_density_per_sqmi,
+      median_age, median_age_pct is pct.median_age, median_age_median is national.median_age,
+      net_migration_per_1k_yearly, net_migration_per_1k_yearly_pct is pct.net_migration_per_1k_yearly, net_migration_per_1k_yearly_median is national.net_migration_per_1k_yearly,
+      permits_per_1k_12m, permits_per_1k_12m_pct is pct.permits_per_1k_12m, permits_per_1k_12m_median is national.permits_per_1k_12m,
+      risk_score, risk_score_pct is pct.risk_score, risk_score_median is national.risk_score, loss_rate_percentile,
+      air_bad_days_per_year, air_bad_days_per_year_pct is pct.air_bad_days_per_year, air_bad_days_per_year_median is national.air_bad_days_per_year,
+      doctors_per_100k_steadied, doctors_per_100k_steadied_pct is pct.doctors_per_100k_steadied, doctors_per_100k_steadied_median is national.doctors_per_100k_steadied,
+      share_broadband, share_broadband_pct is pct.share_broadband, share_broadband_median is national.share_broadband,
+      mean_commute_min, mean_commute_min_pct is pct.mean_commute_min, mean_commute_min_median is national.mean_commute_min,
+      dist_national_park_mi, dist_national_park_mi_pct is pct.dist_national_park_mi, dist_national_park_mi_median is national.dist_national_park_mi,
+      dist_airport_mi, dist_airport_mi_pct is pct.dist_airport_mi, dist_airport_mi_median is national.dist_airport_mi
+  }
+
+  #(doc) One row per county with every headline number, for a national distribution (a beeswarm or histogram of any one column) or a map. Values are raw; percentiles are in profile
+  view: distribution is {
+    select: fips, county_label, state_abbr, place_type, july_high_f, jan_low_f, july_dewpoint_f, annual_snow_in, hot_days_95f_added, median_gross_rent_usd, median_home_value_usd, property_tax_rate, median_household_income_usd, zillow_value_change_1y, population, pop_density_per_sqmi, median_age, net_migration_per_1k_yearly, permits_per_1k_12m, risk_score, air_bad_days_per_year, doctors_per_100k_steadied, share_broadband, mean_commute_min, dist_national_park_mi, dist_airport_mi, loss_rate_percentile
+    order_by: fips
+    limit: 5000
+  }
+
+  #(doc) Each state's counties, people and typical climate and housing costs (population-weighted averages of county values), and net migration in the latest IRS year span. Largest states first
+  view: state_summary is {
+    group_by: state_abbr, state_name
+    aggregate:
+      county_count, total_population, july_high_f_for_residents, jan_low_f_for_residents,
+      home_value_for_residents_usd, rent_for_residents_usd, net_migration_latest_total
+    order_by: total_population desc
+  }
+
+  #(doc) Counties gaining the most people from moves between US counties in the latest IRS year span (2023-2024), per 1,000 residents, among counties of 20,000+ people (this model's floor: smaller counties swing on a few dozen households)
+  view: biggest_gainers is {
+    where: population >= 20000 and net_migration_per_1k is not null
+    group_by: fips, county_label, population, net_migration_latest, net_migration_per_1k, net_migration_5yr
+    order_by: net_migration_per_1k desc
+    limit: 20
+  }
+
+  #(doc) Counties losing the most people to moves between US counties in the latest IRS year span (2023-2024), per 1,000 residents, among counties of 20,000+ people
+  view: biggest_losers is {
+    where: population >= 20000 and net_migration_per_1k is not null
+    group_by: fips, county_label, population, net_migration_latest, net_migration_per_1k, net_migration_5yr
+    order_by: net_migration_per_1k asc
+    limit: 20
+  }
+
+  #(doc) How many counties have each headline number (of the county count), for the About page
+  view: data_coverage is {
+    aggregate:
+      county_count
+      july_high_f_counties is count() { where: july_high_f is not null }
+      jan_low_f_counties is count() { where: jan_low_f is not null }
+      july_dewpoint_f_counties is count() { where: july_dewpoint_f is not null }
+      annual_snow_in_counties is count() { where: annual_snow_in is not null }
+      hot_days_95f_added_counties is count() { where: hot_days_95f_added is not null }
+      median_gross_rent_usd_counties is count() { where: median_gross_rent_usd is not null }
+      median_home_value_usd_counties is count() { where: median_home_value_usd is not null }
+      property_tax_rate_counties is count() { where: property_tax_rate is not null }
+      median_household_income_usd_counties is count() { where: median_household_income_usd is not null }
+      zillow_value_change_1y_counties is count() { where: zillow_value_change_1y is not null }
+      population_counties is count() { where: population is not null }
+      pop_density_per_sqmi_counties is count() { where: pop_density_per_sqmi is not null }
+      median_age_counties is count() { where: median_age is not null }
+      net_migration_per_1k_yearly_counties is count() { where: net_migration_per_1k_yearly is not null }
+      permits_per_1k_12m_counties is count() { where: permits_per_1k_12m is not null }
+      risk_score_counties is count() { where: risk_score is not null }
+      loss_rate_percentile_counties is count() { where: loss_rate_percentile is not null }
+      air_bad_days_per_year_counties is count() { where: air_bad_days_per_year is not null }
+      doctors_per_100k_steadied_counties is count() { where: doctors_per_100k_steadied is not null }
+      share_broadband_counties is count() { where: share_broadband is not null }
+      mean_commute_min_counties is count() { where: mean_commute_min is not null }
+      dist_national_park_mi_counties is count() { where: dist_national_park_mi is not null }
+      dist_airport_mi_counties is count() { where: dist_airport_mi is not null }
+  }
+
+  #(doc) Facts about the data for the About page: counties covered, people, the latest Zillow month, and how many counties have Zillow values and an air monitor
+  view: data_facts is {
+    aggregate:
+      county_count, total_population
+      zillow_latest_month is zhvi.zillow_value_month.max()
+      counties_with_zillow_value is count() { where: zillow_value_usd is not null }
+      counties_with_air_monitor is count() { where: air_bad_days_per_year is not null }
+  }
+
+  #(doc) Every county with the fields a reader would check, largest first
+  view: records is {
+    select:
+      fips, county_label, state_name, population, place_type, rucc_label, median_age, median_household_income_usd,
+      median_home_value_usd, median_gross_rent_usd, property_tax_rate, july_high_f, jan_low_f, july_dewpoint_f,
+      annual_snow_in, risk_score, loss_rate_percentile, air_bad_days_per_year, doctors_per_100k, share_broadband, mean_commute_min,
+      dist_national_park_mi, dist_airport_mi, net_migration_per_1k_yearly, zillow_value_usd
+    order_by: population desc
+    limit: 5000
+  }
+}
