@@ -1,0 +1,537 @@
+##! experimental.givens
+##! experimental.access_modifiers
+// `match`: every county scored against what a reader wants. The reader's targets and weights are givens, bound by
+// Publisher per query (Publisher.query(model, query, { givens: {...} })), each with a default: the "balanced reader".
+// Every fit is 0 to 100; the match score is the weighted mean of the fits that have data for the county.
+
+import "county.malloy"
+
+// ---- The reader: targets ----
+#|(doc)
+  The reader's settings. Targets: SUMMER_HIGH_F (°F, the July high they want), WINTER_LOW_F (°F, the January low they
+  can live with), SNOW ('none', 'some', 'lots'), HOUSING ('rent' or 'buy'), RENT_BUDGET_USD (dollars a month),
+  HOME_BUDGET_USD (dollars), PLACE_TYPE ('big_city', 'suburb', 'small_town', 'rural'), CROWD_AGE ('younger',
+  'mixed', 'older'), GROWTH ('growing' or 'steady'), PLACES (comma-separated category keys from: grocery, coffee,
+  restaurants, bars, gyms, parks, trails, libraries, bookstores, pharmacies, hospitals, farmers_markets, dog_parks).
+  Weights W_*: how much each factor counts, any number 0 or more; 0 leaves the factor out, and only their ratios
+  matter. The defaults are the "balanced reader": an 85 °F July, a 25 °F January, some snow, buying at $350,000, a
+  suburb or small city, a mixed crowd, a growing place, and groceries, coffee and parks nearby.
+|#
+given:
+  SUMMER_HIGH_F :: number is 85
+  WINTER_LOW_F :: number is 25
+  SNOW :: string is 'some'
+  HOUSING :: string is 'buy'
+  RENT_BUDGET_USD :: number is 1600
+  HOME_BUDGET_USD :: number is 350000
+  PLACE_TYPE :: string is 'suburb'
+  CROWD_AGE :: string is 'mixed'
+  GROWTH :: string is 'growing'
+  PLACES :: string is 'grocery,coffee,parks'
+  W_SUMMER :: number is 1
+  W_WINTER :: number is 1
+  W_SNOW :: number is 0.5
+  W_MUGGY :: number is 0.5
+  W_FUTURE_HEAT :: number is 0.5
+  W_HOUSING :: number is 1
+  W_PROPERTY_TAX :: number is 0.5
+  W_PLACE :: number is 1
+  W_CROWD :: number is 0.5
+  W_GROWTH :: number is 0.5
+  W_RISK :: number is 1
+  W_AIR :: number is 0.5
+  W_DOCTORS :: number is 0.5
+  W_BROADBAND :: number is 0.5
+  W_COMMUTE :: number is 0.5
+  W_PARK :: number is 0.5
+  W_AIRPORT :: number is 0.5
+  W_PLACES :: number is 0.5
+
+#|(doc)
+  Scaffolding for `match`: `county` with each factor's fit as a field, read once per county by `match`'s first
+  stage (defining the score straight on these fields makes the SQL grow with every field that reuses another).
+|#
+source: match_fits is county extend {
+  dimension:
+    // ---- Climate ----
+    #(doc) Summer heat fit, 0-100: 100 when the county's July high is within 2 °F of the reader's target (SUMMER_HIGH_F), falling 8 points for each degree beyond, so 0 at 14.5 °F away. Raw value: july_high_f
+    summer_fit is greatest(0, least(100, 100 - 8 * greatest(0, abs(july_high_f - $SUMMER_HIGH_F) - 2)))
+
+    #(doc) Winter cold fit, 0-100: 100 when the county's January low is within 3 °F of the reader's target (WINTER_LOW_F), falling 5 points for each degree beyond, so 0 at 23 °F away. Raw value: jan_low_f
+    winter_fit is greatest(0, least(100, 100 - 5 * greatest(0, abs(jan_low_f - $WINTER_LOW_F) - 3)))
+
+    #|(doc)
+      Snow fit, 0-100, by the reader's SNOW choice. "none": 100 at 2 inches a year or less, falling 3 points per inch
+      above (0 at 35 in). "some": 100 from 10 to 40 inches, falling 8 points per inch below 10 (20 with none at all)
+      and 2 points per inch above 40 (0 at 90 in). "lots": 100 at 60 inches or more, falling 2 points per inch below
+      (0 at 10 in). Raw value: annual_snow_in, a station estimate that reads low for mountain slopes
+    |#
+    snow_fit is greatest(0, least(100,
+      pick 100 - 3 * greatest(0, annual_snow_in - 2) when $SNOW = 'none'
+      pick 100 - 8 * greatest(0, 10 - annual_snow_in) - 2 * greatest(0, annual_snow_in - 40) when $SNOW = 'some'
+      pick 100 - 2 * greatest(0, 60 - annual_snow_in) when $SNOW = 'lots'
+      else null
+    ))
+
+    #(doc) Muggy summers fit, 0-100, lower dew point is better: 100 at a July dew point of 55 °F or below (comfortable), falling 5 points per degree above, so 50 at 65 °F (sticky), 25 at 70 °F (oppressive), 0 at 75 °F. Null in Alaska and Hawaii (no dew point data). Raw value: july_dewpoint_f
+    muggy_fit is greatest(0, least(100, 100 - 5 * greatest(0, july_dewpoint_f - 55)))
+
+    #(doc) Heat in the future fit, 0-100, fewer added hot days is better: 100 when the climate models add 5 or fewer days a year over 95 °F by mid-century (2040-2069, middle emissions path SSP2-4.5) against their own 1991-2020, falling 2 points per extra day, so 0 at 55 more. Present-day heat is the summer heat fit's job. Null in Alaska and Hawaii. Raw value: hot_days_95f_added
+    future_heat_fit is greatest(0, least(100, 100 - 2 * greatest(0, hot_days_95f_added - 5)))
+
+    // ---- Cost ----
+    #(doc) The housing cost the reader's HOUSING choice compares with their budget: ACS median gross rent (dollars a month) for 'rent', ACS median home value (dollars) for 'buy'. ACS covers every county but a few tiny ones, Connecticut included; it lags today's prices
+    housing_cost_usd is pick median_gross_rent_usd when $HOUSING = 'rent' pick median_home_value_usd when $HOUSING = 'buy' else null
+
+    #(doc) The reader's budget for the HOUSING choice: RENT_BUDGET_USD a month for 'rent', HOME_BUDGET_USD for 'buy'
+    housing_budget_usd is pick $RENT_BUDGET_USD when $HOUSING = 'rent' pick $HOME_BUDGET_USD when $HOUSING = 'buy' else null
+
+    #(doc) Housing cost fit, 0-100: 100 when the county's ACS median rent (renters) or median home value (buyers) is at or under the reader's budget, falling 2 points for each 1% over it, so 0 at 50% over. Cheaper than the budget scores no higher than at the budget. Raw value: housing_cost_usd
+    housing_fit is greatest(0, least(100, 100 - 2 * greatest(0, (housing_cost_usd / nullif(housing_budget_usd, 0) - 1) * 100)))
+
+    #(doc) Property tax fit, 0-100, lower is better: the share of counties with a higher approximate property tax rate, ties counted half ("lower property tax than 70% of counties" is 70). Raw value: property_tax_rate
+    property_tax_fit is 100 - pct.property_tax_rate
+
+    // ---- Place ----
+    #(doc) The reader's PLACE_TYPE as a step from city to country: 1 big_city, 2 suburb, 3 small_town, 4 rural
+    place_target_order is $PLACE_TYPE ? pick 1 when 'big_city' pick 2 when 'suburb' pick 3 when 'small_town' pick 4 when 'rural' else null
+
+    #(doc) City or country fit, 0-100: 100 when the county's place_type is the reader's PLACE_TYPE, 50 one step away on the line big city, suburb or small city, small town, rural; 10 two steps away; 0 three. Raw value: place_type
+    place_fit is abs(place_type_order - place_target_order) ? pick 100 when 0 pick 50 when 1 pick 10 when 2 pick 0 when 3 else null
+
+    #(doc) Crowd age fit, 0-100, by the reader's CROWD_AGE. "younger": 100 at a median age of 37 or under, falling 8 points per year above (0 at 49.5). "mixed": 100 from 39 to 44, falling 8 points per year outside. "older": 100 at 46 or over, falling 8 points per year below (0 at 33.5). The US county median is 41.6. Raw value: median_age
+    crowd_fit is greatest(0, least(100,
+      pick 100 - 8 * greatest(0, median_age - 37) when $CROWD_AGE = 'younger'
+      pick 100 - 8 * (greatest(0, 39 - median_age) + greatest(0, median_age - 44)) when $CROWD_AGE = 'mixed'
+      pick 100 - 8 * greatest(0, 46 - median_age) when $CROWD_AGE = 'older'
+      else null
+    ))
+
+    #(doc) Growing or steady fit, 0-100, from average yearly net migration per 1,000 residents (IRS, 2019-2020 to 2023-2024). "growing": the share of counties gaining fewer people from moves, ties counted half. "steady": 100 when within 3 per 1,000 a year of zero either way, falling 5 points per 1 beyond (0 at 23). Raw value: net_migration_per_1k_yearly
+    growth_fit is
+      pick pct.net_migration_per_1k_yearly when $GROWTH = 'growing'
+      pick greatest(0, least(100, 100 - 5 * greatest(0, abs(net_migration_per_1k_yearly) - 3))) when $GROWTH = 'steady'
+      else null
+
+    // ---- Safety and health ----
+    #(doc) Disaster risk fit, 0-100, lower is better: 100 minus FEMA's expected annual loss rate percentile, the share of a county's exposed buildings, people and crops that natural hazards are expected to take in a year, ranked across counties. 70 means "a smaller expected yearly loss, for what is there, than about 70% of counties". Size-free: FEMA's overall risk score (risk_score, shown for reference) grows with what a county has to lose and would put every big city near 0. Raw value: loss_rate_percentile
+    risk_fit is 100 - loss_rate_percentile
+
+    #(doc) Clean air fit, 0-100: the share of monitored counties with more bad air days a year (AQI over 100, EPA 2023-2025), ties counted half ("cleaner air than 82% of monitored counties" is 82). Null where there is no monitor or under 300 monitored days, which is no data, not clean air. Raw value: air_bad_days_per_year
+    air_fit is 100 - pct.air_bad_days_per_year
+
+    #(doc) Doctors fit, 0-100: the share of counties with fewer primary care doctors per 100,000 people (steadied for small counties), ties counted half. Raw value: doctors_per_100k (and doctors_per_100k_steadied)
+    doctors_fit is pct.doctors_per_100k_steadied
+
+    // ---- Daily life ----
+    #(doc) Internet fit, 0-100: the share of counties where fewer households have a broadband subscription, ties counted half. Measures subscriptions of any kind (cellular and satellite included), not speed. Raw value: share_broadband
+    broadband_fit is pct.share_broadband
+
+    #(doc) Short commute fit, 0-100: the share of counties with a longer mean commute, ties counted half. Raw value: mean_commute_min
+    commute_fit is 100 - pct.mean_commute_min
+
+    #(doc) Near a National Park fit, 0-100: 100 within 30 straight-line miles of a National Park's edge, falling 1 point every 2 miles beyond, so 0 at 230 miles. Raw value: dist_national_park_mi, with nearest_national_park
+    park_fit is greatest(0, least(100, 100 - 0.5 * greatest(0, dist_national_park_mi - 30)))
+
+    #(doc) Near a big airport fit, 0-100: 100 within 30 straight-line miles of an airport with 1 million+ boardings a year, falling 1 point per mile beyond, so 0 at 130 miles. Raw value: dist_airport_mi, with nearest_airport
+    airport_fit is greatest(0, least(100, 100 - greatest(0, dist_airport_mi - 30)))
+
+    #(doc) Number of everyday-place categories the reader picked in PLACES that this model knows (Live music and theaters is not offered: its listings are too noisy)
+    places_chosen is
+      (pick 1 when $PLACES ~ r'(^|,)grocery(,|$)' else 0) + (pick 1 when $PLACES ~ r'(^|,)coffee(,|$)' else 0)
+      + (pick 1 when $PLACES ~ r'(^|,)restaurants(,|$)' else 0) + (pick 1 when $PLACES ~ r'(^|,)bars(,|$)' else 0)
+      + (pick 1 when $PLACES ~ r'(^|,)gyms(,|$)' else 0) + (pick 1 when $PLACES ~ r'(^|,)parks(,|$)' else 0)
+      + (pick 1 when $PLACES ~ r'(^|,)trails(,|$)' else 0) + (pick 1 when $PLACES ~ r'(^|,)libraries(,|$)' else 0)
+      + (pick 1 when $PLACES ~ r'(^|,)bookstores(,|$)' else 0) + (pick 1 when $PLACES ~ r'(^|,)pharmacies(,|$)' else 0)
+      + (pick 1 when $PLACES ~ r'(^|,)hospitals(,|$)' else 0) + (pick 1 when $PLACES ~ r'(^|,)farmers_markets(,|$)' else 0)
+      + (pick 1 when $PLACES ~ r'(^|,)dog_parks(,|$)' else 0)
+
+    #|(doc)
+      Everyday places fit, 0-100: the average, over the categories the reader picked (PLACES), of the share of counties
+      with fewer such places per person (Overture Maps listings per 10,000 residents, steadied for small counties, ties
+      counted half). 80 means "more of what you picked, per person, than about 80% of counties". Hiking and biking
+      trails is thin in Overture (1,467 counties list none), so weigh it beside the National Park factor. Null when no
+      category is picked
+    |#
+    places_fit is (
+      (pick places.grocery_pct when $PLACES ~ r'(^|,)grocery(,|$)' else 0) + (pick places.coffee_pct when $PLACES ~ r'(^|,)coffee(,|$)' else 0)
+      + (pick places.restaurants_pct when $PLACES ~ r'(^|,)restaurants(,|$)' else 0) + (pick places.bars_pct when $PLACES ~ r'(^|,)bars(,|$)' else 0)
+      + (pick places.gyms_pct when $PLACES ~ r'(^|,)gyms(,|$)' else 0) + (pick places.parks_pct when $PLACES ~ r'(^|,)parks(,|$)' else 0)
+      + (pick places.trails_pct when $PLACES ~ r'(^|,)trails(,|$)' else 0) + (pick places.libraries_pct when $PLACES ~ r'(^|,)libraries(,|$)' else 0)
+      + (pick places.bookstores_pct when $PLACES ~ r'(^|,)bookstores(,|$)' else 0) + (pick places.pharmacies_pct when $PLACES ~ r'(^|,)pharmacies(,|$)' else 0)
+      + (pick places.hospitals_pct when $PLACES ~ r'(^|,)hospitals(,|$)' else 0) + (pick places.farmers_markets_pct when $PLACES ~ r'(^|,)farmers_markets(,|$)' else 0)
+      + (pick places.dog_parks_pct when $PLACES ~ r'(^|,)dog_parks(,|$)' else 0)
+    ) / nullif(places_chosen, 0)
+}
+
+#|(doc)
+  Every US county scored against what a reader wants from a place to live. Each factor turns the county's value into
+  a fit from 0 to 100 by the rule in its doc; the match score is the weighted mean of the fits the reader weighted
+  that have data for the county (a factor with no data is left out, never counted as 0 or 100), and coverage is the
+  share of the reader's weight that had data. The reader's targets and weights are givens with defaults (a balanced
+  reader); pass your own to score for someone else. One row per county, carrying each fit beside its raw value
+  (documented on `county`); county pages and distributions read `county`.
+|#
+source: match is match_fits -> {
+  select:
+    fips, county_label, county_name, state_abbr, state_name, place_type, rucc_label, population
+    july_high_f, jan_low_f, annual_snow_in, july_dewpoint_f, hot_days_95f_added
+    median_gross_rent_usd, median_home_value_usd, zillow_value_usd, zillow_rent_usd, property_tax_rate
+    median_age, net_migration_per_1k_yearly, risk_score, risk_rating, loss_rate_percentile, air_bad_days_per_year
+    doctors_per_100k
+    share_broadband, mean_commute_min, dist_national_park_mi, nearest_national_park, dist_airport_mi, nearest_airport
+    #(doc) The latest month in Zillow's home value file
+    zillow_latest_month is zhvi.zillow_value_month
+    housing_cost_usd, housing_budget_usd, place_target_order, places_chosen
+    summer_fit, winter_fit, snow_fit, muggy_fit, future_heat_fit, housing_fit, property_tax_fit, place_fit
+    crowd_fit, growth_fit, risk_fit, air_fit, doctors_fit, broadband_fit, commute_fit, park_fit, airport_fit, places_fit
+} -> {
+  select:
+    *
+    #(doc) Sum of the reader's weights over the factors that have data for this county (the denominator of match_score)
+    weight_with_data is
+      (pick $W_SUMMER when summer_fit is not null else 0) + (pick $W_WINTER when winter_fit is not null else 0)
+      + (pick $W_SNOW when snow_fit is not null else 0) + (pick $W_MUGGY when muggy_fit is not null else 0)
+      + (pick $W_FUTURE_HEAT when future_heat_fit is not null else 0) + (pick $W_HOUSING when housing_fit is not null else 0)
+      + (pick $W_PROPERTY_TAX when property_tax_fit is not null else 0) + (pick $W_PLACE when place_fit is not null else 0)
+      + (pick $W_CROWD when crowd_fit is not null else 0) + (pick $W_GROWTH when growth_fit is not null else 0)
+      + (pick $W_RISK when risk_fit is not null else 0) + (pick $W_AIR when air_fit is not null else 0)
+      + (pick $W_DOCTORS when doctors_fit is not null else 0) + (pick $W_BROADBAND when broadband_fit is not null else 0)
+      + (pick $W_COMMUTE when commute_fit is not null else 0) + (pick $W_PARK when park_fit is not null else 0)
+      + (pick $W_AIRPORT when airport_fit is not null else 0) + (pick $W_PLACES when places_fit is not null else 0)
+    #(doc) Sum of all the reader's weights (the everyday-places weight counts only when PLACES names at least one category)
+    weight_total is
+      $W_SUMMER + $W_WINTER + $W_SNOW + $W_MUGGY + $W_FUTURE_HEAT + $W_HOUSING + $W_PROPERTY_TAX + $W_PLACE + $W_CROWD
+      + $W_GROWTH + $W_RISK + $W_AIR + $W_DOCTORS + $W_BROADBAND + $W_COMMUTE + $W_PARK + $W_AIRPORT
+      + (pick $W_PLACES when places_chosen > 0 else 0)
+} -> {
+  select:
+    *
+    #(doc) Share of the reader's total weight that had data for this county, 0 to 1. 1 means every factor the reader cares about was scored; 0.8 means a fifth of what they asked for could not be checked here (the app marks those factors "no data")
+    coverage is weight_with_data / nullif(weight_total, 0)
+    #(doc) How well the county matches the reader, 0 to 100: the weighted mean of the factor fits that have data for the county, each fit weighted by the reader's W_* weight. Factors with no data are left out, so read it with coverage
+    match_score is (
+      coalesce($W_SUMMER * summer_fit, 0) + coalesce($W_WINTER * winter_fit, 0) + coalesce($W_SNOW * snow_fit, 0)
+      + coalesce($W_MUGGY * muggy_fit, 0) + coalesce($W_FUTURE_HEAT * future_heat_fit, 0)
+      + coalesce($W_HOUSING * housing_fit, 0) + coalesce($W_PROPERTY_TAX * property_tax_fit, 0)
+      + coalesce($W_PLACE * place_fit, 0) + coalesce($W_CROWD * crowd_fit, 0) + coalesce($W_GROWTH * growth_fit, 0)
+      + coalesce($W_RISK * risk_fit, 0) + coalesce($W_AIR * air_fit, 0) + coalesce($W_DOCTORS * doctors_fit, 0)
+      + coalesce($W_BROADBAND * broadband_fit, 0) + coalesce($W_COMMUTE * commute_fit, 0)
+      + coalesce($W_PARK * park_fit, 0) + coalesce($W_AIRPORT * airport_fit, 0) + coalesce($W_PLACES * places_fit, 0)
+    ) / nullif(weight_with_data, 0)
+} include {
+  public:
+    #(doc) County FIPS code, 5 characters with leading zeros (state 2 + county 3), for example 48453 for Travis County, TX
+    fips
+    #(doc) County and state as a reader writes it, for example "Travis County, TX" or "Capitol Planning Region, CT"
+    county_label
+    #|(doc)
+      County name as the Census writes it, with its kind: "Travis County", "Orleans Parish", "Anchorage
+      Municipality", "Capitol Planning Region", "Lexington city"
+    |#
+    county_name
+    #(doc) Two-letter postal code of the county's state, for example TX
+    state_abbr
+    #(doc) Full name of the county's state, for example Texas; "District of Columbia" for DC
+    state_name
+    #|(doc)
+      What kind of place the county mostly is, from USDA's 2023 rural-urban code and density, this model's rule: "Big
+      city" when in a metro of 250,000+ (codes 1-2) and either 100,000+ people at 1,000+ per square mile or 1 million+
+      people; "Suburb or small city" when in any metro (codes 1-3) with 150+ people per square mile or 100,000+
+      people; "Small town" for the rest of metro counties and nonmetro counties with a town of 5,000+ (codes 4-7);
+      "Rural" for nonmetro counties whose towns are all under 5,000 (codes 8-9). A county is a coarse unit: a big-city
+      county holds suburbs too
+    |#
+    place_type
+    #(doc) USDA rural-urban label, for example "Big metro" or "Rural, far from a metro"
+    rucc_label
+    #(doc) Population, people (ACS 2020-2024)
+    population
+    #(doc) Average daily high in July, 1991-2020, °F (NOAA nClimDiv county average). Null only for Lexington city, VA
+    july_high_f
+    #(doc) Average daily low in January, 1991-2020, °F (NOAA nClimDiv county average). Null only for Lexington city, VA
+    jan_low_f
+    #|(doc)
+      Average snowfall a year, 1991-2020, inches: an estimate from the NOAA weather stations in or near the county;
+      mountain counties read low for the slopes. Null for 21 counties with no station within 50 km
+    |#
+    annual_snow_in
+    #(doc) Mean July dew point, 1991-2020, °F (PRISM): about 55 comfortable, 65 sticky, 70 and up oppressive. Null in Alaska and Hawaii
+    july_dewpoint_f
+    #|(doc)
+      Extra days a year with a high of 95 °F or more by mid-century (2040-2069) on a middle emissions path
+      (SSP2-4.5), against the same 16 climate models' 1991-2020: "about N more days over 95 °F than now". Lower 48
+      and DC only; null in Alaska and Hawaii. NOAA CRIS, LOCA2 CMIP6
+    |#
+    hot_days_95f_added
+    #|(doc)
+      Median gross rent (rent plus utilities), dollars a month, ACS 2020-2024. Covers every county but 7 tiny ones,
+      Connecticut included; rough in about 30 of the smallest. What renters paid over 2020-2024, so below today's
+      asking rents. The housing fit for renters uses it
+    |#
+    median_gross_rent_usd
+    #|(doc)
+      Median value of owner-occupied homes (owners' estimate), dollars, ACS 2020-2024. Covers every county but 5
+      tiny ones, Connecticut included. Lags today's market. The housing fit for buyers uses it
+    |#
+    median_home_value_usd
+    #|(doc)
+      Zillow Home Value Index in the latest month (November 2026): typical value of a middle-third home, dollars.
+      Null for Connecticut (Zillow uses the old counties), 14 Alaska areas and 22 small counties. For display and
+      trend; the fit uses the ACS median, which covers every county
+    |#
+    zillow_value_usd
+    #|(doc)
+      Zillow Observed Rent Index in the latest month: typical asking rent, dollars a month. Only 1,303 mostly metro
+      counties; null elsewhere, which is missing, not cheap
+    |#
+    zillow_rent_usd
+    #|(doc)
+      Approximate effective property tax rate, 0 to 1 a year: median tax paid over median home value (ACS
+      2020-2024). Good for ranking, not a legal rate; a floor in 17 counties where the Census tops the median tax at
+      $10,000
+    |#
+    property_tax_rate
+    #(doc) Median age of residents, years (ACS 2020-2024)
+    median_age
+    #|(doc)
+      Average yearly net people gained from moves between US counties per 1,000 residents, over the IRS year spans
+      with data (2019-2020 to 2023-2024; Connecticut has only the last three). Null with fewer than 3 spans. The
+      growing-or-steady fit uses it
+    |#
+    net_migration_per_1k_yearly
+    #|(doc)
+      FEMA National Risk Index score for all 18 natural hazards, a national percentile 0 to 100 (higher is riskier).
+      December 2025 release. Not endorsed by FEMA. Grows with what a county has to lose, so it is shown, not scored
+    |#
+    risk_score
+    #(doc) FEMA's rating of that score: Very Low to Very High
+    risk_rating
+    #|(doc)
+      FEMA expected annual loss rate, national percentile, 0 to 100, higher loses a larger share: where the county
+      ranks on the share of its exposed buildings, people and crops the 18 hazards are expected to take in a year
+      (ALR_NPCTL). Size-free. The disaster risk fit is 100 minus this
+    |#
+    loss_rate_percentile
+    #|(doc)
+      Days a year with AQI over 100 (unhealthy for sensitive groups or worse), per 365 monitored days, EPA
+      2023-2025. Null where the county has no air monitor (2,144 counties) or fewer than 300 monitored days over the
+      three years (this model's floor, so a few weeks of readings do not stand for a year). A county's AQI is its
+      worst monitor's
+    |#
+    air_bad_days_per_year
+    #(doc) Primary care physicians per 100,000 people, 2024 (HRSA AHRF, AMA counts). Swings widely in small counties
+    doctors_per_100k
+    #|(doc)
+      Share of households with a broadband subscription of any kind (cable, fiber, DSL, cellular plan or satellite),
+      0 to 1, ACS 2020-2024. A subscription share, not speed
+    |#
+    share_broadband
+    #(doc) Mean one-way commute for workers who travel to work, minutes, ACS 2020-2024
+    mean_commute_min
+    #(doc) Straight-line miles from the county's population center to the nearest edge of a National Park; 0 when inside one
+    dist_national_park_mi
+    #(doc) Name of the nearest National Park
+    nearest_national_park
+    #(doc) Straight-line miles from the county's population center to the nearest airport with 1 million or more boardings in 2025
+    dist_airport_mi
+    #(doc) The nearest airport with 1 million or more boardings in 2025, code and name
+    nearest_airport
+    #(doc) The latest month in Zillow's home value file (November 2026 in this build)
+    zillow_latest_month
+    #|(doc)
+      The housing cost the reader's HOUSING choice compares with their budget: ACS median gross rent (dollars a
+      month) for 'rent', ACS median home value (dollars) for 'buy'. ACS covers every county but a few tiny ones,
+      Connecticut included; it lags today's prices
+    |#
+    housing_cost_usd
+    #(doc) The reader's budget for the HOUSING choice: RENT_BUDGET_USD a month for 'rent', HOME_BUDGET_USD for 'buy'
+    housing_budget_usd
+    #(doc) The reader's PLACE_TYPE as a step from city to country: 1 big_city, 2 suburb, 3 small_town, 4 rural
+    place_target_order
+    #|(doc)
+      Number of everyday-place categories the reader picked in PLACES that this model knows (Live music and theaters
+      is not offered: its listings are too noisy)
+    |#
+    places_chosen
+    #|(doc)
+      Summer heat fit, 0-100: 100 when the county's July high is within 2 °F of the reader's target (SUMMER_HIGH_F),
+      falling 8 points for each degree beyond, so 0 at 14.5 °F away. Raw value: july_high_f
+    |#
+    summer_fit
+    #|(doc)
+      Winter cold fit, 0-100: 100 when the county's January low is within 3 °F of the reader's target
+      (WINTER_LOW_F), falling 5 points for each degree beyond, so 0 at 23 °F away. Raw value: jan_low_f
+    |#
+    winter_fit
+    #|(doc)
+      Snow fit, 0-100, by the reader's SNOW choice. "none": 100 at 2 inches a year or less, falling 3 points per
+      inch above (0 at 35 in). "some": 100 from 10 to 40 inches, falling 8 points per inch below 10 (20 with none at
+      all) and 2 points per inch above 40 (0 at 90 in). "lots": 100 at 60 inches or more, falling 2 points per inch
+      below (0 at 10 in). Raw value: annual_snow_in, a station estimate that reads low for mountain slopes
+    |#
+    snow_fit
+    #|(doc)
+      Muggy summers fit, 0-100, lower dew point is better: 100 at a July dew point of 55 °F or below (comfortable),
+      falling 5 points per degree above, so 50 at 65 °F (sticky), 25 at 70 °F (oppressive), 0 at 75 °F. Null in
+      Alaska and Hawaii (no dew point data). Raw value: july_dewpoint_f
+    |#
+    muggy_fit
+    #|(doc)
+      Heat in the future fit, 0-100, fewer added hot days is better: 100 when the climate models add 5 or fewer days
+      a year over 95 °F by mid-century (2040-2069, middle emissions path SSP2-4.5) against their own 1991-2020,
+      falling 2 points per extra day, so 0 at 55 more. Present-day heat is the summer heat fit's job. Null in Alaska
+      and Hawaii. Raw value: hot_days_95f_added
+    |#
+    future_heat_fit
+    #|(doc)
+      Housing cost fit, 0-100: 100 when the county's ACS median rent (renters) or median home value (buyers) is at
+      or under the reader's budget, falling 2 points for each 1% over it, so 0 at 50% over. Cheaper than the budget
+      scores no higher than at the budget. Raw value: housing_cost_usd
+    |#
+    housing_fit
+    #|(doc)
+      Property tax fit, 0-100, lower is better: the share of counties with a higher approximate property tax rate,
+      ties counted half ("lower property tax than 70% of counties" is 70). Raw value: property_tax_rate
+    |#
+    property_tax_fit
+    #|(doc)
+      City or country fit, 0-100: 100 when the county's place_type is the reader's PLACE_TYPE, 50 one step away on
+      the line big city, suburb or small city, small town, rural; 10 two steps away; 0 three. Raw value: place_type
+    |#
+    place_fit
+    #|(doc)
+      Crowd age fit, 0-100, by the reader's CROWD_AGE. "younger": 100 at a median age of 37 or under, falling 8
+      points per year above (0 at 49.5). "mixed": 100 from 39 to 44, falling 8 points per year outside. "older": 100
+      at 46 or over, falling 8 points per year below (0 at 33.5). The US county median is 41.6. Raw value:
+      median_age
+    |#
+    crowd_fit
+    #|(doc)
+      Growing or steady fit, 0-100, from average yearly net migration per 1,000 residents (IRS, 2019-2020 to
+      2023-2024). "growing": the share of counties gaining fewer people from moves, ties counted half. "steady": 100
+      when within 3 per 1,000 a year of zero either way, falling 5 points per 1 beyond (0 at 23). Raw value:
+      net_migration_per_1k_yearly
+    |#
+    growth_fit
+    #|(doc)
+      Disaster risk fit, 0-100, lower is better: 100 minus FEMA's expected annual loss rate percentile, the share of a
+      county's exposed buildings, people and crops that natural hazards are expected to take in a year, ranked across
+      counties. 70 means "a smaller expected yearly loss, for what is there, than about 70% of counties". Size-free:
+      FEMA's overall risk score (risk_score, shown for reference) grows with what a county has to lose and would put
+      every big city near 0. Raw value: loss_rate_percentile
+    |#
+    risk_fit
+    #|(doc)
+      Clean air fit, 0-100: the share of monitored counties with more bad air days a year (AQI over 100, EPA
+      2023-2025), ties counted half ("cleaner air than 82% of monitored counties" is 82). Null where there is no
+      monitor or under 300 monitored days, which is no data, not clean air. Raw value: air_bad_days_per_year
+    |#
+    air_fit
+    #|(doc)
+      Doctors fit, 0-100: the share of counties with fewer primary care doctors per 100,000 people (steadied for
+      small counties), ties counted half. Raw value: doctors_per_100k (and doctors_per_100k_steadied)
+    |#
+    doctors_fit
+    #|(doc)
+      Internet fit, 0-100: the share of counties where fewer households have a broadband subscription, ties counted
+      half. Measures subscriptions of any kind (cellular and satellite included), not speed. Raw value:
+      share_broadband
+    |#
+    broadband_fit
+    #(doc) Short commute fit, 0-100: the share of counties with a longer mean commute, ties counted half. Raw value: mean_commute_min
+    commute_fit
+    #|(doc)
+      Near a National Park fit, 0-100: 100 within 30 straight-line miles of a National Park's edge, falling 1 point
+      every 2 miles beyond, so 0 at 230 miles. Raw value: dist_national_park_mi, with nearest_national_park
+    |#
+    park_fit
+    #|(doc)
+      Near a big airport fit, 0-100: 100 within 30 straight-line miles of an airport with 1 million+ boardings a
+      year, falling 1 point per mile beyond, so 0 at 130 miles. Raw value: dist_airport_mi, with nearest_airport
+    |#
+    airport_fit
+    #|(doc)
+      Everyday places fit, 0-100: the average, over the categories the reader picked (PLACES), of the share of
+      counties with fewer such places per person (Overture Maps listings per 10,000 residents, steadied for small
+      counties, ties counted half). 80 means "more of what you picked, per person, than about 80% of counties".
+      Hiking and biking trails is thin in Overture (1,467 counties list none), so weigh it beside the National Park
+      factor. Null when no category is picked
+    |#
+    places_fit
+    #(doc) Sum of the reader's weights over the factors that have data for this county (the denominator of match_score)
+    weight_with_data
+    #(doc) Sum of all the reader's weights (the everyday-places weight counts only when PLACES names at least one category)
+    weight_total
+    #|(doc)
+      Share of the reader's total weight that had data for this county, 0 to 1. 1 means every factor the reader
+      cares about was scored; 0.8 means a fifth of what they asked for could not be checked here (the app marks
+      those factors "no data")
+    |#
+    coverage
+    #|(doc)
+      How well the county matches the reader, 0 to 100: the weighted mean of the factor fits that have data for the
+      county, each fit weighted by the reader's W_* weight. Factors with no data are left out, so read it with
+      coverage
+    |#
+    match_score
+} extend {
+  primary_key: fips
+
+  dimension:
+    #(doc) The score the lists are ranked by, 0 to 100: the match score pulled toward 50 by the share of the reader's weight with no data, coverage x match_score + (1 - coverage) x 50. A factor with no data is treated as a typical county for ranking only, so a county where the reader's most important factor was never measured (no air monitor) does not outrank one where it was measured and is good. Equal to match_score when coverage is 1
+    ranking_score is coverage * match_score + (1 - coverage) * 50
+
+
+  #(doc) The best-matching counties for the reader, best first by ranking_score, none when nothing the reader weighs counts: match score, coverage, and each factor's fit beside its raw value, so the app can say why (the highest weighted fits) and what the trade-off is (the lowest)
+  view: top_matches is {
+    select:
+      fips, county_label, state_abbr, place_type, population, match_score, coverage, ranking_score,
+      summer_fit, july_high_f, winter_fit, jan_low_f, snow_fit, annual_snow_in, muggy_fit, july_dewpoint_f,
+      future_heat_fit, hot_days_95f_added, housing_fit, housing_cost_usd, property_tax_fit, property_tax_rate,
+      place_fit, crowd_fit, median_age, growth_fit, net_migration_per_1k_yearly, risk_fit, loss_rate_percentile, risk_score,
+      air_fit, air_bad_days_per_year, doctors_fit, doctors_per_100k, broadband_fit, share_broadband,
+      commute_fit, mean_commute_min, park_fit, dist_national_park_mi, nearest_national_park,
+      airport_fit, dist_airport_mi, nearest_airport, places_fit
+    where: ranking_score is not null
+    order_by: ranking_score desc
+    limit: 25
+  }
+
+  #(doc) Every county's match score and coverage, for the map. One row per county
+  view: map_scores is {
+    select: fips, county_label, match_score, coverage, ranking_score
+    order_by: fips
+    limit: 5000
+  }
+
+  #(doc) One county's fit on every factor beside its raw value and the reader's weight for it. Filter to one fips
+  view: county_fit is {
+    select:
+      fips, county_label, match_score, coverage, ranking_score, weight_with_data, weight_total,
+      summer_fit, july_high_f, w_summer is $W_SUMMER, winter_fit, jan_low_f, w_winter is $W_WINTER,
+      snow_fit, annual_snow_in, w_snow is $W_SNOW, muggy_fit, july_dewpoint_f, w_muggy is $W_MUGGY,
+      future_heat_fit, hot_days_95f_added, w_future_heat is $W_FUTURE_HEAT,
+      housing_fit, housing_cost_usd, housing_budget_usd, w_housing is $W_HOUSING,
+      property_tax_fit, property_tax_rate, w_property_tax is $W_PROPERTY_TAX,
+      place_fit, place_type, w_place is $W_PLACE, crowd_fit, median_age, w_crowd is $W_CROWD,
+      growth_fit, net_migration_per_1k_yearly, w_growth is $W_GROWTH, risk_fit, loss_rate_percentile, risk_score, w_risk is $W_RISK,
+      air_fit, air_bad_days_per_year, w_air is $W_AIR, doctors_fit, doctors_per_100k, w_doctors is $W_DOCTORS,
+      broadband_fit, share_broadband, w_broadband is $W_BROADBAND, commute_fit, mean_commute_min, w_commute is $W_COMMUTE,
+      park_fit, dist_national_park_mi, nearest_national_park, w_park is $W_PARK,
+      airport_fit, dist_airport_mi, nearest_airport, w_airport is $W_AIRPORT, places_fit, places_chosen, w_places is $W_PLACES
+  }
+
+  #(doc) The app's headline numbers for the reader: counties scored, how many and what share had data for everything the reader weighted, the average coverage, the best and average score, and the latest Zillow month. One stage, since match has one row per county, so it can be nested beside the other views
+  view: kpis is {
+    aggregate:
+      county_count is count()
+      counties_scored is count() { where: match_score is not null }
+      counties_fully_covered is count() { where: coverage >= 0.9999 }
+      share_fully_covered is count() { where: coverage >= 0.9999 } / count()
+      avg_coverage is avg(coverage)
+      best_match_score is max(match_score)
+      avg_match_score is avg(match_score)
+      zillow_latest_month is max(zillow_latest_month)
+  }
+}

@@ -1,0 +1,25 @@
+##! experimental.givens
+// Root model: the package's queryable surface. Whole-file imports, so the reader's givens declared in match.malloy
+// (SUMMER_HIGH_F, W_SUMMER, ...) reach callers. Scaffolding (the one-row-per-county tables, the long tables summed to
+// the county, percentiles and medians) stays importable but is not exported.
+import "sources.malloy"
+import "county.malloy"
+import "match.malloy"
+
+export {
+  match,
+  county,
+  climate_monthly,
+  hazards,
+  heat_future,
+  amenities,
+  amenity_examples,
+  home_values,
+  rents,
+  permits,
+  permits_annual,
+  moves,
+  move_totals,
+  friend_ties,
+  similar_counties
+}

@@ -1,0 +1,9 @@
+# Local data, tooling and the venv stay out of what `cred publish` uploads. A merge into main publishes every
+# committed file, tooling/ included, and does not read this file.
+/data-local/
+/tooling/
+/tables.local.malloy
+.venv/
+__pycache__/
+.gitignore
+.DS_Store
