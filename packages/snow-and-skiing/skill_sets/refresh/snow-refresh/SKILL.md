@@ -21,16 +21,18 @@ ask.
 - Read them from the package mount, `/workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/`. Never
   write under `/workspace/siblings`: a write there discards the computer.
 - The job works only in its own directory, `/workspace/jobs/<id>/work`, and keeps nothing between runs.
+- The preflight and the job read the published package through Credible's API, `$CREDIBLE_DATA_URL` with
+  `$CREDIBLE_TOKEN`, which the agent computer sets. Its own Publisher serves no published package on this run.
 
 ## Steps
 
 1. **Check first, spend nothing.** Make a scratch directory under `/workspace/jobs` or `/tmp` and run
-   `python3 -I /workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/assets/box/preflight.py --work <it>`.
+   `SNOWLINE_ENVIRONMENT=<the environment this run is in> python3 -I /workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/assets/box/preflight.py --work <it>`.
    If any line says `FAIL`, stop: report those lines and that nothing ran. Do not work around a failed check. A
    `WARN` line is a source host that did not answer: go on, and carry the line into the report. The job tries that
    source anyway and holds it alone if its fetch fails.
 2. **Start the job.** `start_job` with the command
-   `bash /workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/assets/box/daily_job.sh <YYYY-MM-DD>`
+   `SNOWLINE_ENVIRONMENT=<the environment this run is in> bash /workspace/siblings/snow-and-skiing/skill_sets/refresh/snow-refresh/assets/box/daily_job.sh <YYYY-MM-DD>`
    and a deadline of 60 minutes. The day is today in UTC unless the run's message names one. A cold run takes about
    9 minutes, most of it one slow source; the deadline leaves room for slow upstreams and still frees the computer
    within the hour if a fetch hangs. Say the job's id and deadline, then end the step: the run wakes when the job

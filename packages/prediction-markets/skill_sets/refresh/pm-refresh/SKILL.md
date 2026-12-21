@@ -21,14 +21,16 @@ records are measures over every scored row. It runs unattended: decide, and say 
 - Read them from the package mount, `/workspace/siblings/prediction-markets/skill_sets/refresh/pm-refresh/`. Never
   write under `/workspace/siblings`: a write there discards the computer.
 - The job works only in its own directory, `/workspace/jobs/<id>/work`, and keeps nothing between runs.
+- The preflight and the job read the published package through Credible's API, `$CREDIBLE_DATA_URL` with
+  `$CREDIBLE_TOKEN`, which the agent computer sets. Its own Publisher serves no published package on this run.
 
 ## Steps
 
 1. **Check first, spend nothing.** Make a scratch directory under `/workspace/jobs` or `/tmp` and run
-   `python3 -I /workspace/siblings/prediction-markets/skill_sets/refresh/pm-refresh/assets/box/preflight.py --work <it>`.
+   `PM_ENVIRONMENT=<the environment this run is in> python3 -I /workspace/siblings/prediction-markets/skill_sets/refresh/pm-refresh/assets/box/preflight.py --work <it>`.
    If any line says `FAIL`, stop: report those lines and that nothing ran. Do not work around a failed check.
 2. **Start the job.** `start_job` with the command
-   `bash /workspace/siblings/prediction-markets/skill_sets/refresh/pm-refresh/assets/box/daily_job.sh <YYYY-MM-DD>`
+   `PM_ENVIRONMENT=<the environment this run is in> bash /workspace/siblings/prediction-markets/skill_sets/refresh/pm-refresh/assets/box/daily_job.sh <YYYY-MM-DD>`
    and a deadline of 60 minutes. The day is today in UTC unless the run's message names one. Say the job's id and
    deadline, then end the step: the run wakes when the job exits. Do not poll.
 3. **Read the outcome.** Read the job's log. Exit 0 means the rows to add and `load_plan.json` are written. Exit 2

@@ -8,7 +8,8 @@
 # libraries with uv (cache and interpreter under ./.uv), runs pipeline/daily/run.py for the day into ./out (the rows
 # each table must add: new or changed rows, and removed keys, all stamped with this run's built_at), and writes
 # ./load_plan.json: what each load_database_table call takes, area_now last. SNOWLINE_PUBLISHER and
-# SNOWLINE_ENVIRONMENT name the read-back Publisher (default: this computer's own, http://127.0.0.1:4000, box).
+# SNOWLINE_ENVIRONMENT name the read-back Publisher (default: Credible's API at $CREDIBLE_DATA_URL, community-apps;
+# this computer's own Publisher serves no published package to a job).
 # A source whose fetch or build fails is held: the run goes on without it and its stored rows stay (the plan's
 # held_sources, each with the last line of its log). More than a third of the sources failing stops the run (exit 5).
 # Exit codes: 0 the rows and the plan are written; 2 refused (run inside the mount, not a day, or a day after today);
@@ -24,7 +25,7 @@ DAY="${1:-$(date -u +%F)}"
 [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "not a day: $DAY (YYYY-MM-DD)" >&2; exit 2; }
 # a later day would stamp built_at in the future, and every run before that day would be refused (exit 7)
 [[ ! "$DAY" > "$(date -u +%F)" ]] || { echo "refusing a day after today in UTC: $DAY" >&2; exit 2; }
-export SNOWLINE_PUBLISHER="${SNOWLINE_PUBLISHER:-http://127.0.0.1:4000}" SNOWLINE_ENVIRONMENT="${SNOWLINE_ENVIRONMENT:-box}"
+export SNOWLINE_PUBLISHER="${SNOWLINE_PUBLISHER:-${CREDIBLE_DATA_URL:-}}" SNOWLINE_ENVIRONMENT="${SNOWLINE_ENVIRONMENT:-community-apps}"
 PKG="$WORK/pkg"
 say() { echo "$(date -u +%FT%TZ) $*"; }
 T0=$(date +%s)
