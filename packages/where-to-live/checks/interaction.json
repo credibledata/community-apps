@@ -1,0 +1,11 @@
+{
+ "check": "check_interactions",
+ "public": "6185793859bc44878a1ec77c3e0e54ff275b5ae20aea4fa7ce80bd5b8acb83ce",
+ "viewport": "1280x900",
+ "entity": "county/37021",
+ "headline": {
+  "1280x800": "ok",
+  "390x844": "ok"
+ },
+ "findings": []
+}

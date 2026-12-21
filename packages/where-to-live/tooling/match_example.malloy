@@ -1,0 +1,44 @@
+// Three reader profiles as complete queries on `match` (index.malloy), plus the balanced default.
+//
+// The reader's settings are givens declared in match.malloy. Malloy has no syntax to set a given inside query text,
+// so each profile is the same query sent with its own givens. From the app:
+//
+//   Publisher.query('index.malloy', 'run: match -> top_matches', { givens: { SUMMER_HIGH_F: 92, ... } })
+//
+// From the shell, against the local Publisher: tooling/run_profiles.sh (reads tooling/profiles.json, which holds the
+// same givens as below). A given left out keeps its default; the defaults are the balanced reader.
+//
+// ---- Balanced reader (no givens): 85 °F July, 25 °F January, some snow, buy at $350,000, suburb or small city ----
+//   givens: {}
+//
+// ---- Warm and affordable, small town ----
+//   givens: { SUMMER_HIGH_F: 92, WINTER_LOW_F: 40, SNOW: 'none', HOUSING: 'buy', HOME_BUDGET_USD: 250000,
+//             PLACE_TYPE: 'small_town', PLACES: 'grocery,pharmacies',
+//             W_SUMMER: 1, W_WINTER: 2, W_SNOW: 1, W_MUGGY: 0, W_FUTURE_HEAT: 0.5, W_HOUSING: 2, W_PROPERTY_TAX: 1,
+//             W_PLACE: 2, W_CROWD: 0, W_GROWTH: 0, W_RISK: 1, W_AIR: 0, W_DOCTORS: 1, W_BROADBAND: 0,
+//             W_COMMUTE: 0, W_PARK: 0, W_AIRPORT: 0, W_PLACES: 0.5 }
+//
+// ---- Remote worker near mountains with fast internet ----
+//   givens: { SUMMER_HIGH_F: 80, WINTER_LOW_F: 15, SNOW: 'lots', HOUSING: 'buy', HOME_BUDGET_USD: 500000,
+//             PLACE_TYPE: 'small_town', PLACES: 'trails,coffee',
+//             W_SUMMER: 1, W_WINTER: 0.5, W_SNOW: 1, W_MUGGY: 1, W_FUTURE_HEAT: 0, W_HOUSING: 1, W_PROPERTY_TAX: 0,
+//             W_PLACE: 1, W_CROWD: 0, W_GROWTH: 0, W_RISK: 0.5, W_AIR: 0, W_DOCTORS: 0, W_BROADBAND: 3,
+//             W_COMMUTE: 0, W_PARK: 3, W_AIRPORT: 1, W_PLACES: 1 }
+//
+// ---- Big city, mild climate, near a big airport ----
+//   givens: { SUMMER_HIGH_F: 78, WINTER_LOW_F: 40, SNOW: 'none', HOUSING: 'rent', RENT_BUDGET_USD: 2500,
+//             PLACE_TYPE: 'big_city', CROWD_AGE: 'younger', PLACES: 'restaurants,coffee,bars',
+//             W_SUMMER: 2, W_WINTER: 2, W_SNOW: 1, W_MUGGY: 1, W_FUTURE_HEAT: 0, W_HOUSING: 1, W_PROPERTY_TAX: 0,
+//             W_PLACE: 3, W_CROWD: 0, W_GROWTH: 0, W_RISK: 0, W_AIR: 0, W_DOCTORS: 0, W_BROADBAND: 0,
+//             W_COMMUTE: 0, W_PARK: 0, W_AIRPORT: 3, W_PLACES: 1 }
+
+import "../index.malloy"
+
+// The top 10 for the profile whose givens are sent with the query.
+run: match -> top_matches + { limit: 10 }
+
+// One county explained for the same reader: every fit beside its raw value and weight.
+run: match -> county_fit + { where: fips = '37021' }
+
+// The map: every county's score and coverage for the same reader.
+run: match -> map_scores

@@ -34,6 +34,11 @@ class AppLintTest(unittest.TestCase):
         (self.pkg / "checks").mkdir(exist_ok=True)
         seen = {"check": "check_interactions", "public": digest_of(self.public), "headline": {"1280x800": "ok", "390x844": "ok"}, "findings": []}
         (self.pkg / "checks" / "interaction.json").write_text(json.dumps({**seen, **change}))
+        self.first_read()
+
+    def first_read(self, public=None, by="a helper that had not seen the build", stuck=()):
+        lines = ["# Cold read", f"public: {public or digest_of(self.public)}", f"read by: {by}" if by else "", "", "## overview", "- What this is: coffee prices by country."]
+        (self.pkg / "checks" / "cold-read.md").write_text("\n".join(lines + [f"- STUCK: {s}" for s in stuck]) + "\n")
 
     def problems(self):
         return lint(self.pkg, TEMPLATES)[0]
@@ -90,6 +95,24 @@ class AppLintTest(unittest.TestCase):
         self.receipt(findings=[finding])
         self.failing("the interaction check found: explore | Seeds")
         (self.pkg / "checks" / "accepted.md").write_text(f"- {finding}\n  The chart is a picture of the logo, with nothing to read.\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_no_first_read_fails(self):
+        (self.pkg / "checks" / "cold-read.md").unlink()
+        self.failing("checks/cold-read.md is missing")
+
+    def test_a_first_read_of_other_files_fails(self):
+        self.first_read(public="0" * 64)
+        self.failing("checks/cold-read.md was written before the last edit under public/")
+
+    def test_a_first_read_by_nobody_fails(self):
+        self.first_read(by="")
+        self.failing("does not say who read it")
+
+    def test_a_first_read_that_was_stuck_fails_until_it_is_not(self):
+        self.first_read(stuck=['"Out of every 100: 31", I cannot say what the 31 counts'])
+        self.failing("the cold read was stuck on: \"Out of every 100: 31\"")
+        self.first_read()
         self.assertEqual(self.problems(), [])
 
     def test_a_failed_or_missing_headline_check_fails(self):
