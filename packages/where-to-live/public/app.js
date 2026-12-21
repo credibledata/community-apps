@@ -1294,9 +1294,13 @@ function moves() {
         title: 'Counties gaining and losing people', cls: 'span-2',
         queries: () => [qG, qL],
         explain: ['Counties of 20,000 people or more gaining the most from moves within the US in the latest year, per 1,000 residents.', 'The same, losing the most.'],
-        draw: ([g, l], body) => C.divergingBars(chartBox(body), [...g.slice(0, 10), ...l.slice(0, 10).reverse()].map((r) => ({ id: r.fips, label: short(r.county_label), value: r.net_migration_per_1k })), {
-          format: (v) => `${signed(v)} per 1,000`, onPick: (id) => setExtra({ c: S.getExtra().c === id ? bestFips : id }), selected: c, label: 'Net moves per 1,000 people' }),
-        read: ([g]) => { const r = g[4] || g[0]; return ['Bars right of the line gained people, bars left lost them. ', { b: short(r.county_label) }, ' gained ', { b: r.net_migration_per_1k.toFixed(1) }, ' people per 1,000.'] },
+        // On a phone the bars cut the names off before the state and carry no numbers, so the same rows are a list.
+        draw: ([g, l], body) => (compact()
+          ? C.rankTable(body, [...g.slice(0, 5), ...l.slice(0, 5).reverse()].map((r) => ({ id: r.fips, name: short(r.county_label), value: r.net_migration_per_1k })), {
+            valueLabel: 'Moves, per 1,000 people', format: (v) => signed(v), limit: 10, onOpen: (id) => setExtra({ c: S.getExtra().c === id ? bestFips : id }) })
+          : C.divergingBars(chartBox(body), [...g.slice(0, 10), ...l.slice(0, 10).reverse()].map((r) => ({ id: r.fips, label: short(r.county_label), value: r.net_migration_per_1k })), {
+            format: (v) => `${signed(v)} per 1,000`, onPick: (id) => setExtra({ c: S.getExtra().c === id ? bestFips : id }), selected: c, label: 'Net moves per 1,000 people' })),
+        read: ([g]) => { const r = g[4] || g[0]; return [compact() ? 'The first five gained the most people from moves, and the last five lost the most. ' : 'Bars right of the line gained people, bars left lost them. ', { b: short(r.county_label) }, ' gained ', { b: r.net_migration_per_1k.toFixed(1) }, ' people per 1,000.'] },
         finding: ([g, l]) => [{ b: short(g[0].county_label) }, ' grew fastest from moves. ', { b: short(l[0].county_label) }, ' lost the most.'],
         say: (lines, d, results) => { const r = [...(results?.[0] || []), ...(results?.[1] || [])].find((x) => x.fips === d?.id); return r ? `${r.county_label}: ${r.net_migration_latest >= 0 ? 'gained' : 'lost'} ${C.fmt(Math.abs(r.net_migration_latest))} people to moves last year, ${Math.abs(r.net_migration_per_1k).toFixed(1)} for every 1,000 who live there.` : null },
         sub: 'Click a county to follow its movers below.',
@@ -1446,7 +1450,7 @@ function about() {
     h('section', { class: 'prose' }, h('h2', { text: 'Sources and credits' })),
     h('div', { class: 'sources' },
       src('People, homes, income, commutes, internet', 'Source: U.S. Census Bureau, American Community Survey 2020-2024 5-year estimates.', 'A work of the US government.', 'Population, age, density, rent and home value, property tax, income, commute, remote work, broadband.'),
-      src('Kinds of place', 'Source: USDA Economic Research Service, Rural-Urban Continuum Codes 2023.', 'A work of the US government.', 'City or country. This app’s own rule: a big city is a county in a large metro area with a million people or more, or with 100,000 living 1,000 or more to the square mile. A suburb or small city is another metro county with 100,000 people, or with 150 or more to the square mile. A small town is any other county with a town in it. The rest is rural.'),
+      src('Kinds of place', 'Source: USDA Economic Research Service, Rural-Urban Continuum Codes 2023.', 'A work of the US government.', 'City or country. This app’s own rule: a big city is a county that has a million people of its own, or 100,000 of its own living 1,000 or more to the square mile, and that sits in a large metro area. A suburb or small city is another metro county with 100,000 people, or with 150 or more to the square mile. A small town is any other county with a town in it. The rest is rural.'),
       src('Climate averages', 'Climate averages 1991-2020: NOAA NCEI, Monthly U.S. Climate Divisional Database (nClimDiv), doi:10.7289/V5M32STR. Snowfall: NOAA NCEI, U.S. Climate Normals 1991-2020, station normals.', 'US government works, with NOAA’s usual no-warranty disclaimer.', 'Summer highs, winter lows, rain and snow.'),
       src('Summer stickiness', 'July dew point: PRISM Group, Oregon State University, https://prism.oregonstate.edu, accessed 18 Dec 2026.', 'PRISM data “may be freely reproduced and distributed” with its name, address and date of access.', 'How muggy July is.'),
       src('Future heat', 'U.S. Federal Government, 2024: Climate Resilience Information System. [Online] https://cris.climate.gov. Accessed 18 Dec 2026. LOCA2 CMIP6 projections, 5th National Climate Assessment.', 'Licensed under Creative Commons Attribution 4.0 (CC BY 4.0).', 'Hot days and warm nights now and by mid-century.'),
@@ -1481,8 +1485,8 @@ function about() {
         h('li', { text: 'Moves count people on US tax returns. Arrivals from abroad are missing, so big cities can look as if they are shrinking.' }),
         h('li', { text: 'Map listings run high and include closed places, so everyday places are compared between counties rather than counted.' }),
         h('li', { text: 'Every threshold and slope in the score is this app’s choice. The model documents each one.' })),
-      h('h2', { text: 'How to rebuild it' }),
-      h('p', { text: 'The pipeline scripts in the package fetch each source and write one table per area: counties first, then people, climate, housing, risk, places, moves, and the similar-counties table last. The tables load into Credible’s community database with tooling/load_tables.sh, and the Malloy model reads them from there.' }),
+      h('h2', { text: 'For programmers: how to rebuild it' }),
+      h('p', { text: 'This part is for someone who wants to build the app again from its sources. The pipeline scripts in the package fetch each source and write one table per area: counties first, then people, climate, housing, risk, places, moves, and the similar-counties table last. The tables load into Credible’s community database with tooling/load_tables.sh, and the Malloy model reads them from there.' }),
       h('h2', { text: 'What the words mean' }),
       h('dl', { class: 'back__terms' }, ...Object.entries(S.TERMS).flatMap(([word, means]) => [h('dt', { text: word }), h('dd', { text: means })]))))
 }

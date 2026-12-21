@@ -1,0 +1,221 @@
+# Cold read
+public: c3d681885a9a0712805378fbe2f1a4f490c3ccd323b6bfe0cb18623ead66ae10
+read by: a helper that had not seen the build, from the final shots and page text alone
+
+## find
+- What this is: A scorer for every US county as a place to live, where I can pick a ready-made set of wishes or set my own and get a map and a ranked list of counties that fit.
+- First move: I would press one of the four "START FROM" buttons, or the link "say what matters to you", which is the only place on the first screen where I can say what I want.
+- "Where to live": The name of the app.
+- "MADE BY credible": The company that built it. I do not know who they are.
+- "MORE APPS ↗": A link out to other apps by the same maker.
+- "FIND EXPLORE 2050 MOVES COMPARE ABOUT": The other pages. From here I cannot see them, but I expect maps of single facts, future heat, who moves where, a side by side view, and notes on the data. A page for each county is also promised by "Click a county to open its page."
+- "Find a county or a state": A search box in the top bar to jump to one place. It is missing from the phone's first screen.
+- "Your best match is Buncombe County, NC, at 87 out of 100.": The county that fits the current wishes best, with its score.
+- "All 3,144 US counties, scored on what you want from a place to live.": Every county has a score, and the score depends on my wishes.
+- "START FROM": Ready-made sets of wishes to begin from.
+- "Balanced": The set in use now. A bit of everything.
+- "Warm and affordable": A set for people who want heat and low prices.
+- "Remote work near mountains": A set for people who work from home and want mountains.
+- "Big city, mild weather": A set for people who want a large city without extreme weather.
+- "Open a place": A box where I type a county or state to go straight to it.
+- "HOW WELL EVERY COUNTY FITS YOU": A US map with each county coloured by its score. One mark: Los Angeles, CA scores 51 out of 100 and is in the palest band. Next I would click a dark county near the Appalachians.
+- "Click a county to open its page.": Clicking the map takes me to a page about that county.
+- "MATCH, OUT OF 100": The colour key. Five bands from 29 to 87, darker is a better fit.
+- "No data": A county with no score. I saw none on the map, and the page says all 3,144 are scored.
+- "ⓘ": The small circled i beside each chart heading. I took it as a button for more about that chart. I could not see what it opens.
+- "YOUR TOP MATCHES": The ranked list of best counties. One mark: row 4, Winchester city, VA, match 84 out of 100 and 13 more days over 95°F a year by 2050. Next I would click the name to open it.
+- "MATCH": The score out of 100.
+- "Show all 25": Lengthens the list from 10 to 25.
+- "What matters to you": The panel where I set my wishes. Each question has an answer and a "MATTERS" switch.
+- "MATTERS No Some A lot": How much weight that question gets in the score.
+- "CLIMATE", "COST", "PLACE", "SAFETY AND HEALTH", "DAILY LIFE": The five groups of questions. The small arrow beside each made me think they fold shut.
+- "How warm do you like summers? July afternoons near 85°F. Hotter and cooler places both score lower.": A slider for my ideal July afternoon.
+- "What kind of crowd? Younger Mixed Older": The age of the people who live there.
+- "Growing or steady?": Whether I want a place that is gaining people or one that is staying the same.
+- "What do you want nearby?": A pick list of shops and services. Grocery stores, Coffee shops and Parks are switched on.
+- "Copy link to your list": Copies a link that brings back these settings.
+- "Start over": Puts the settings back to the start.
+- "HOW MUCH OF WHAT YOU ASKED FOR IS MEASURED": Two number tiles about gaps in the data.
+- "COUNTIES WE SCORED FOR YOU 3,144": Every county got a score.
+- "HAVE A NUMBER FOR EVERYTHING YOU ASKED FOR 962": Only 962 counties have real data for all my wishes. The other 2,182 have at least one gap filled with an average.
+- "Will it still fit in 2050? →", "Who is moving where →", "What a cheaper home comes with →": Links to three other pages.
+- SLOW: "Your best match is Buncombe County, NC, at 87 out of 100.", I had not said anything yet, so "your" puzzled me until I read "This list starts from “Balanced”" two lines down.
+- SLOW: "HOME VALUES THROUGH NOV 2026", it sits where a slogan would be, and it took a second look to see it is a date stamp for the house price data.
+- SLOW: "Open a place" and "Find a county or a state", two boxes on one screen that seem to do the same job, and nothing on any page shows what typing a state opens.
+- SLOW: "Type a county or a state", on the phone this box has no "Open a place" label and sits right under the start buttons, so I first read it as the place to type what I want.
+- SLOW: "+", the round button at the end of each row has no label on screen, and I only learned it adds the county to a comparison from the Compare page.
+- SLOW: "MORE DAYS OVER 95°F BY 2050", "+3 days" did not say per year until I read the sentence under the list.
+- SLOW: "Clean air and lots of your everyday places.", I did not know what "your everyday places" were until I scrolled to "What do you want nearby?".
+- SLOW: "Low property tax and close to McGhee Tyson, but sticky summers.", I had to guess McGhee Tyson is an airport, since other rows say "International".
+- SLOW: "Will it get much hotter by mid-century?", it reads as a question to the app, and the only answer I can give is No, Some or A lot under "MATTERS", so I had to think about what I was answering.
+- SLOW: "Ask Credible’s AI why these match", I do not know who Credible is, and the About page says the assistant works "Inside Credible", so I could not tell if this button does anything for me.
+- SLOW: "HAVE A NUMBER FOR EVERYTHING YOU ASKED FOR", "have a number for" needed a second read before I saw it means the county was measured on all my wishes.
+
+## explore
+- What this is: A page that maps one fact at a time across every county, with lists beside it, plus a section on what cheap housing tends to come with.
+- First move: I would open the "SHOW" list and pick a fact to map, then use "STATE" to narrow to one state.
+- "STATE All": A filter to show one state only.
+- "KIND OF PLACE All": A filter for big city, suburb, small town or rural.
+- "Reset": Clears both filters.
+- "Copy link": Copies a link to this view.
+- "Explore the country": The page title.
+- "01 One factor, every county": Section one, the map.
+- "SHOW July highs": The fact now on the map. The list holds 17 facts, from weather to rent to commute.
+- "CLIMATE": A tag beside the list. I took it as the group that July highs belongs to.
+- "WHERE IT IS HIGHEST AND LOWEST": The map of the chosen fact. One mark: Cook, IL has a July high of 84°F. Next I would switch the map to home values.
+- "JULY HIGHS 53°F–82°F ... 92°F–107°F": The colour key, darker is hotter.
+- "CITY OR COUNTRY": Four bars giving the average July high for each kind of place. One mark: Rural, 86°F. Next I would click a bar to keep only that kind.
+- "STATE BY STATE": States ranked by July high. One mark: Arizona, 96°F across its 15 counties. I assumed that is an average of its counties, the page does not say.
+- "Show all 51": Shows every state and DC.
+- "COUNTIES AT THE TOP": The hottest counties. One mark: Maricopa County, AZ, 4.6 million people, 105°F. Next I would press its + to compare it.
+- "02 What a cheaper home comes with": Section two.
+- "CHEAP HOMES, FEWER DOCTORS AND LESS INTERNET": A dot chart that sets the cheapest fifth of counties against the priciest fifth on six things. One mark: on household income the cheapest fifth stands at 22 out of 100 and the priciest at 82. Next I would read the list of exceptions below.
+- "Cheapest fifth", "Priciest fifth": The fifth of counties with the lowest and the highest home values.
+- "CHEAP HOMES THAT STILL HAVE DOCTORS AND INTERNET": A list of cheaper counties that do well anyway. One mark: Peoria County, IL, home value $159k, 169 family doctors per 100,000 people, 90 in 100 homes online. Next I would click a name to open it.
+- SLOW: "WHERE IT IS HIGHEST AND LOWEST", on the desktop first screen the map is cut by the bottom edge and its colour key is out of sight, so I had to scroll to read it.
+- SLOW: "Click a county to narrow everything to its state.", on the home page a click on the map opens the county, so I had to notice that the same click does something else here.
+- SLOW: "Counties in stronger colours have more. Cook, IL has 84°F.", "have more" and "has 84°F" read as stock phrases filled in by a machine, though I understood them.
+- SLOW: "Big city counties have the most, 87°F on average.", three of the four bars show 87°F, so "the most" made me look twice.
+- SLOW: "A dot is a place in line among all counties, from 0 for the lowest to 100 for the highest.", I needed the income example in the next sentence before I understood the 0 to 100 scale is a rank and not a real amount.
+- SLOW: "homes cost less than in 6 of 10 counties", I had to turn it over to get "cheaper than most counties".
+- SLOW: "The biggest come first.", the rows do not show how many people live there and the bars show home value, so the list looked out of order until I reread this.
+- SLOW: "Net moves a year, per 1,000 people" and "Disaster losses for its size", two choices in the "SHOW" list that I only understood after reading the word list on the About page.
+
+## 2050
+- What this is: A page about how many more very hot days each county will get by the middle of the century, with my top matches picked out.
+- First move: I would look for my area on the map. There is nothing to set on this page, the map and lists are all there is.
+- "Will it still fit in 2050?": The page title.
+- "Summers are getting hotter almost everywhere.": The claim the page makes.
+- "By mid-century your best match, Buncombe County, NC, gains about 3 days over 95°F a year.": My top county will have about 3 more days a year above 95°F than it used to.
+- "HOW MANY MORE HOT DAYS EACH COUNTY GETS": A US map coloured by added hot days. One mark: Cook, IL gains about 11 days over 95°F a year. Next I would open the county with the biggest gain.
+- "MORE DAYS OVER 95°F A YEAR 0–8 ... 29–51": The colour key, darker gains more.
+- "No data": Counties with no forecast. The page says Alaska and Hawaii are left out.
+- "YOUR TOP MATCHES, NOW AND AT MID-CENTURY": No picture. From the text, an arrow for each of my top eight counties from past hot days to 2050 hot days. One mark: Winchester city, VA gains about 13 days over 95°F a year.
+- "1991 to 2020", "Around 2050": The start and the end of each arrow.
+- "BIG PLACES HEATING UP MOST": No picture. From the text, a list of counties of 100,000 people or more ranked by added hot days. One mark: Charlotte County, FL, +51 days a year. Next I would press + on one to compare it.
+- "Show all 20": Lengthens the list.
+- "FIND EXPLORE 2050 MOVES COMPARE ABOUT": The other pages. Nothing on this first screen hints at the two charts further down.
+- SLOW: "gains about 3 days over 95°F a year", I first read it as 3 more days added every year, and settled on 3 more days per year by 2050 only after reading the colour key "MORE DAYS OVER 95°F A YEAR".
+- SLOW: "HOW MANY MORE HOT DAYS EACH COUNTY GETS", on the desktop first screen the colour key is below the bottom edge, so the colours meant nothing until I scrolled. The phone shows it.
+- SLOW: "Will it still fit in 2050?", the title made me expect a 2050 match score, and the page only covers heat.
+- SLOW: "Each arrow runs from the models’ past to mid-century.", "the models’ past" reads as written for an insider, and I needed the About page to learn it means 1991 to 2020 as the computer models see it.
+
+## moves
+- What this is: A page on which counties gain or lose people through moves, and for one chosen county, where its movers come from, where they go and where its people have friends.
+- First move: I would click a county in the first chart, or scroll down and type my own into "Pick a county".
+- "Who is moving where": The page title.
+- "People move to places they know.": The claim the page makes.
+- "COUNTIES GAINING AND LOSING PEOPLE": On the desktop, bars for the ten counties gaining the most and the ten losing the most from moves. On the phone, a list with full names, a bar and a number. One mark: Kaufman, TX gained 44.4 people per 1,000 residents. Next I would click Pinal, AZ to see where its newcomers come from.
+- "Click a county to follow its movers below.": Clicking a bar or a row fills in the charts further down.
+- "NAME", "MOVES, PER 1,000 PEOPLE": The two column heads of the phone list. The county, and how many people it gained or lost through moves for every 1,000 who live there.
+- "no change": The centre line on the desktop chart. Bars to the right gained, bars to the left lost.
+- "Following Buncombe County, NC": The county the lower charts are about.
+- "Pick a county": A box to change that county.
+- "Latest year", "Five years": A switch between one year of moves and five.
+- "WHERE NEWCOMERS CAME FROM": The ten counties that sent the most people here. One mark: Haywood, NC, 514 people. Next I would press "Five years".
+- "WHERE LEAVERS WENT": The ten counties that took the most people from here. One mark: Henderson, NC, 1,732 people.
+- "MOVING IN AND OUT, YEAR BY YEAR": Two lines of total arrivals and departures over five years. One mark: arrivals fell from about 15,800 people in 2019 to 2020 to about 13,700 in 2023 to 2024, and departures beat arrivals by 65 in the latest year.
+- "Moved in", "Moved out": The two lines.
+- "WHERE PEOPLE FROM HERE HAVE FRIENDS": Counties ranked by how likely someone here has a friend there. One mark: Madison, NC is the longest bar, 20 miles away, and the page says plainly that the bars have no unit. Next I would try a county far from me to see if a distant name shows up.
+- "FIND EXPLORE 2050 MOVES COMPARE ABOUT": The other pages. From the first screen I cannot see that the lower half follows one county.
+- SLOW: "+63.7 per 1,000" and "MOVES, PER 1,000 PEOPLE", neither the chart nor the phone list says over what time, and I only took it as one year after seeing "Net moves a year, per 1,000 people" on the Explore page.
+- SLOW: "Polk, TX −19.2", on the phone the list runs straight from the gaining counties into the losing ones with no break, and the losing rows have a number but no bar, so I looked twice to check nothing was missing.
+- SLOW: "Following Buncombe County, NC", I never picked Buncombe on this page, and had to recall it was the best match from the home page.
+- SLOW: "Henderson, NC 1,239", no unit is given on this page, and I took it as people only because the county page says the data counts people on tax returns.
+- SLOW: "Moved out" and "Moved in", the two labels sit stacked at the right end where the lines cross and the two greens are close, so I had to trace each line back to tell them apart.
+
+## compare
+- What this is: An empty holding page for putting up to four counties side by side, which fills only after I pick some.
+- First move: I would press "Compare your top three".
+- "Compare": The page title.
+- "Up to four counties side by side, on everything you asked for.": I can line up as many as four counties against my wishes.
+- "Add one with the + on a list, or from its page.": The round + buttons on the lists, and a button on each county page, put a county here.
+- "Nothing picked yet.": The page is empty because I have chosen nothing.
+- "Compare your top three": One press loads my three best matches.
+- "Find a county or a state": The same search box as on other pages. I could not tell if it adds to the comparison or only opens the place.
+- "FIND EXPLORE 2050 MOVES COMPARE ABOUT": The other pages. I cannot see what a filled comparison looks like.
+- SLOW: "on everything you asked for", I had asked for nothing, and had to recall that the home page starts me on "Balanced".
+
+## about
+- What this is: A reading page that explains how the score is worked out, where each number comes from, what the app cannot tell me, and what its words mean.
+- First move: I would read "How the score is made". There is nothing to set here.
+- "About the data": The page title.
+- "Where every number comes from, how the score is made, and what it cannot tell you.": The three things the page covers.
+- "How the score is made": Each wish gets a fit from 0 to 100 for each county, and the match score is the average of the fits, weighted by how much I said each matters.
+- "A summer high within 2°F of yours is a perfect 100, and each degree beyond takes 8 points off.": An example of how one fit is worked out.
+- "No counts for nothing, some counts half, and a lot counts in full.": What the three "MATTERS" settings do.
+- "When something was never measured in a county, it counts as an average 50 there": Gaps are filled with a middle score.
+- "Sources and credits": A list of where each kind of number comes from, with the terms of use for each.
+- "Kinds of place": The app's own rule for calling a county a big city, a suburb or small city, a small town or rural. A big city is a large, densely settled county inside a large metro area.
+- "HOW MANY COUNTIES HAVE EACH NUMBER": No picture. From the text, a bar for each kind of number showing how many counties have it. One mark: Clean air, 981 counties out of 3,144. Next I would go back and lower how much clean air matters, since so few counties have it.
+- "What it cannot tell you": Six honest limits, such as counties being big and prices lagging.
+- "For programmers: how to rebuild it": A paragraph that says it is for someone who wants to build the app again. It is full of builder's words, but it tells me it is not for me, so I skipped it.
+- "What the words mean": A word list. It answered several things that slowed me on other pages.
+- "FIND EXPLORE 2050 MOVES COMPARE ABOUT": The other pages. Below the first screen are the sources, the counties chart, the limits and the word list.
+- SLOW: "Every rule is written down in the app’s data model. Inside Credible, the AI assistant can read it and explain any county’s score.", "data model" and "Inside Credible" are insider words, and I only got that an assistant somewhere can explain a score.
+- SLOW: "or 100,000 of its own living 1,000 or more to the square mile", I first wondered if it meant 100,000 of the county's people living in its crowded parts, and settled on a county of 100,000 or more with 1,000 or more people to the square mile only after the next sentence used the same pattern for suburbs.
+- SLOW: "Every threshold and slope in the score is this app’s choice. The model documents each one.", "threshold and slope" and "The model" read as written for a builder, though I took it to mean the cut-offs are the app's own judgement.
+- SLOW: "The app only shows their change, never their count beside the record.", the county page does show counts of hot days, so I had to read twice to see it means the model's count is never put next to the measured one.
+- SLOW: "The temperature at which the air would be saturated.", "saturated" is a science word, and I needed the next sentence about sticky air to use it.
+- SLOW: "The average of the years 2040 to 2069, on a middle path for greenhouse gas emissions.", only here did I learn that "2050" and "mid-century" everywhere else mean a thirty year average.
+- SLOW: "Coverage", this word is explained here but I did not meet it on any page I saw.
+
+## county
+- What this is: A full profile of one county, here Boulder County, CO, showing how it scores for me and why, with its weather, costs, risks, shops, friendships and moves.
+- First move: I would read the two opening sentences, then press "Add to compare".
+- "Find / Boulder County, CO": A trail back to the home page.
+- "COUNTY": A tag that says what kind of page this is.
+- "For you it scores 66 out of 100. July highs near 81°F and dry summer air, but homes over your budget.": The match score with its two best points and its worst.
+- "Boulder County is a county of suburbs and small cities of 329,000 people in Colorado.": The kind of place and its size.
+- "July highs average 81°F, cooler than 87 in 100 counties.": Its July afternoons, and where that puts it among all counties.
+- "A typical home is worth about $699,000. Rent runs about $1,966 a month.": Housing costs.
+- "Half its people are older than 38.": The middle age.
+- "Add to compare": Puts this county on the Compare page.
+- "Who moves in and out": I took it as a jump to the Moves page for this county.
+- "Ask Credible’s AI about Boulder County, CO": A button to ask an assistant about this county. On the phone it is cut by the bottom edge of the first screen.
+- "HOW WELL IT FITS EACH THING YOU ASKED FOR": A bar for each wish, scored 0 to 100, in the five groups from the home page. One mark: "The summers you want" gets 82 out of 100, with July highs averaging 81°F. Next I would go back and raise my home budget to see the score move.
+- "WHERE IT SITS AMONG ALL COUNTIES": A dot for this county and a grey dot for the middle county on eleven facts, with the real value at the right. One mark: July high, 81°F, with the dot near 13 out of 100. Next I would compare it with a neighbour.
+- "Typical county", "Boulder, CO": The grey dot is the county in the middle of all counties, the dark dot is this one.
+- "ITS YEAR, MONTH BY MONTH": A bar for each month from its usual low to its usual high, with dashed lines for the average of all counties. One mark: April runs from 29°F to 55°F.
+- "Boulder, CO, normal low to high", "All counties, averaged": The bars are this county, the dashed lines are the national average.
+- "HOT DAYS IN RECENT DECADES AND AROUND 2050": Three arrows from the past yearly count to the count around 2050. One mark: days over 95°F go from about 4 a year to 13, which is 9 more. Next I would check the same chart for my top match.
+- "1991 to 2020", "Around 2050": The circle is the start of each arrow, the triangle is the end.
+- "WHAT NATURAL DISASTERS COST HERE": Bars of dollar losses by kind of disaster. One mark: Inland flooding, $69.1M.
+- "WHAT A HOME COSTS": Three number tiles and a line of home value since 2000. One mark: the line peaks near $770k around 2022 and now sits near $700k.
+- "TYPICAL HOME $699k": The value of a middle-priced home, from Zillow, for the latest month.
+- "RENT $1,966": Monthly rent, from the Census survey.
+- "PROPERTY TAX $529": Yearly tax on each $100,000 of home value.
+- "NEW HOMES BEING BUILT": A bar for each year from 2015 to 2025. One mark: 2018, close to 3,000 homes.
+- "EVERYDAY PLACES, AGAINST OTHER COUNTIES": Bars from 0 to 100 for thirteen kinds of place, with a dashed line at 50 for the middle county. One mark: dog parks, 89, meaning more per person than 89 in 100 counties.
+- "WHERE ITS FRIENDSHIPS REACH": Far-off counties with more friendships to here than their distance would explain. One mark: Teton, ID, 392 miles away, about 7.2 times as many as usual for that distance.
+- "WHO COMES AND WHO GOES": Two bar lists of where arrivals came from and where leavers went. One mark: 2,826 people went to Weld, CO and 1,657 came from it. Next I would press "Five years".
+- "COUNTIES MOST LIKE THIS ONE IN WEATHER, COST AND SIZE": Ten similar counties, each with a + to compare. One mark: Jefferson County, CO is the most alike. Next I would open it.
+- "FIND EXPLORE 2050 MOVES COMPARE ABOUT": The other pages. The first screen shows only the top of two charts, and nine more sit below.
+- SLOW: "More people moved to other US counties than came from them last year, by 1,013.", I had to read it twice to get that the county lost 1,013 people to moves.
+- SLOW: "The snow you want 0", the bar does not say what I wanted or what the county has, so I had to recall "Some (10 to 40 in)" from the home page and find "Snow 95 in" in the next chart.
+- SLOW: "Homes (Census) $756k", the top of the page says a typical home is worth about $699,000, and I had to scroll to the "Zillow, latest month" tile to see these are two sources.
+- SLOW: "For home internet, Boulder, CO sits at 99.", the same row says "96 in 100", so I had to work out that 96 is homes online and 99 is its place among counties.
+- SLOW: "more than 63 in 100 counties, fo", the last label in that chart runs off the right edge of the screen, and I got the rest from the sentence under the disasters chart.
+- SLOW: "Expect about 9 more days over 95°F a year than now.", the arrow starts at "1991 to 2020", so "now" made me think twice about which years it means.
+- SLOW: "Inland flooding $69.1M", nothing on this page says over what time, and I learned it is an expected loss per year from the About page.
+- SLOW: "NEW HOMES BEING BUILT", the bars are counts, the sentence under them is "5.4 homes per 1,000 people", and it says "approved" where the title says "being built", so I had to piece together that a bar is homes approved in that year.
+- SLOW: "PROPERTY TAX $529", it is for a $100,000 home in a county where homes cost $699k, so I had to multiply to get a real bill.
+- SLOW: "The numbers set its places per person against every other county.", stiff wording that I understood only with the dog parks example after it.
+- SLOW: "8.2×", I needed the sentence below the chart, read twice, to see it means 8.2 times the friendships usual for that distance.
+
+## Overall
+- The app speaks as if I had already told it what I want, with "your best match", "for you" and "what you asked for" on every page, while the only explanation is one sentence on the home page saying the list starts from "Balanced".
+- Three kinds of 0 to 100 number look alike and sit side by side: the match score, the fit for one wish, and a county's place among all counties. Real amounts such as 96 in 100 homes online are shown right next to them, and I had to stop each time to ask which kind I was reading.
+- Time is often left out or loosely worded. "By 2050", "a year", "now", "last year" and "mid-century" are used for the same forecasts, the moves chart gives "per 1,000" with no period, and the disaster dollars give no period at all.
+- Insider words appear where a stranger meets them: "Credible’s AI", "Inside Credible", "data model", "the models’ past".
+- On the desktop home page the top matches list squeezes each county name and its reason into a column about a hand wide, so every row wraps to five or more lines beside a wide empty gap, and only three rows fit on the first screen.
+- On the desktop home page the snow choice "Lots (60 in or more)" spills out of its column and across the gap into the next column.
+- On the home page there is an empty band between the heading "HOW MUCH OF WHAT YOU ASKED FOR IS MEASURED" and its two tiles, and the tiles fill only the left half of the row.
+- On the phone home page the start buttons run off the right edge, with "Remote work ne" cut short.
+- On the phone Moves page the losing counties in the first list have a number but no bar, while the gaining ones have both.
+- On the county page the label "more than 63 in 100 counties, for its size" is cut off at the right edge of the screen.
+- Three charts have axes that run past what is possible: the county dot chart goes to 120 on a 0 to 100 scale, the county hot days chart goes down to -10 days, and the 2050 arrows chart starts at -5.
+- On the Explore page the "CITY OR COUNTRY" bars for July highs are 87, 87, 87 and 86, so the chart shows four nearly equal bars and says little.
+- The home value line on the county page has no title of its own, and its date labels fall on odd months such as "Aug 2005" and "Jun 2016".
+- The Compare page is empty until something is picked, so I could not judge it.
+- Two charts on the 2050 page and one on the About page had no picture, so I read them from text only.
