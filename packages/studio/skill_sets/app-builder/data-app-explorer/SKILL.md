@@ -225,8 +225,8 @@ On top of the checks in `data-app-page`:
   an explanation under it, and a plain bar or line chart has none that only names its marks; every chart has a
   tooltip that is a sentence; no card's front uses a word its reader may not know without a meaning in its `terms`; and each info
   mark's back opens on how to read the card, where it has an explanation, and gives, under "For the curious", a definition for every query.
-- The cold read in `reference/reader.md`, "Check it", is done from the final shots at both widths, of every view
-  as a whole and of every chart card. Its record, `checks/cold-read.md`, is for the final files and holds no
+- The cold read in `reference/reader.md`, "Check it", is done: first the title test, from the titles alone, then
+  from the final shots at both widths, every view as a whole and every chart card. Its record, `checks/cold-read.md`, is for the final files and holds no
   `STUCK` line: the pull request's check fails without it.
 - The app names its theme on `<html>`, and every view reads well with `?mode=dark` too; after any colour override,
   `reference/palette-check.md` prints `palette ok` in both modes.

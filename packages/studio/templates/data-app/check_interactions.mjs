@@ -12,10 +12,12 @@
 // Works on apps built from the community template and from Publisher's data app kit.
 //
 //   node check_interactions.mjs <package>/<path under public/ | http(s)://...> [--viewport 1280x900] [--views a,b]
-//                               [--receipt checks/interaction.json]
+//                               [--receipt checks/interaction.json] [--titles <file>]
 //
 // --receipt, run from the package's root, writes what this run found beside a digest of every file under public/.
 // The pull request's check reads it: a receipt whose digest is not the files' own was made before the last edit.
+// --titles writes every title the app shows (its name, the nav, each view's headline, section heads and card
+// titles), one a line, with nothing else from the page: the cold read's title test starts from that file alone.
 //
 // In the agent's box it finds the Publisher and the browser as box-shot does. Elsewhere, point PLAYWRIGHT_CORE at a
 // playwright-core install and CHROMIUM at a Chromium. Prints each finding and exits 1 when there are any: fix each,
@@ -35,10 +37,12 @@ if (!target) usage()
 let viewport = '1280x900'
 let only = null
 let receipt = null
+let titlesOut = null // where to write every title the app shows, one a line, for the cold read's title test
 for (let i = 0; i < rest.length; i++) {
   if (rest[i] === '--viewport' && rest[i + 1]) viewport = rest[++i]
   else if (rest[i] === '--views' && rest[i + 1]) only = rest[++i].split(',')
   else if (rest[i] === '--receipt' && rest[i + 1]) receipt = rest[++i]
+  else if (rest[i] === '--titles' && rest[i + 1]) titlesOut = rest[++i]
   else usage()
 }
 if (receipt && only) {
@@ -100,6 +104,8 @@ const TITLE_WORDS = /\b(distribution|breakdown|statistics|metrics|summary|analys
 const PLAIN = ['fx-bars', 'fx-lines', 'fx-area']
 // An explanation that only names a plain chart's marks.
 const TEACHES_FORM = /^(each (bar|column|line|point|dot) (is|shows|runs|stands)|a (longer|taller|higher|shorter) (bar|column|line) (is|means|shows))/i
+// A title that points at something without naming it.
+const TITLE_LEANS = /\b(it|its|this one|these)\b/i
 // A date as the data holds it.
 const RAW_DATE = /\b(19|20)\d\d-\d\d-\d\d\b/
 // Words that say a percentage in an explanation is a change, which may stay a percentage; a share or a chance is a count.
@@ -108,6 +114,7 @@ const STOCK = /\b(it(?:'|’)s worth noting|in other words|at a glance|tells? th
 const CHANGE = /\b(rose|rise|fell|fall|grew|growth|dropped|drop|up|down|more|fewer|less|higher|lower|change|faster|slower)\b/i
 const findings = []
 let entityView = null // the first entity page a link opened: checked like a view, once
+const titles = [] // every title the app shows, as "view | kind | text"
 const searched = new Set() // the search boxes already tried: the header's is on every view
 const notes = []
 const errors = []
@@ -309,6 +316,11 @@ async function checkView(page, view) {
   const firstRole = ROLES.exec(page_.first)
   if (firstRole) find(label, 'first screen', `names a side by its role in the data ("${firstRole[0]}")`)
   await wholeView(page, label)
+  titles.push(...await page.evaluate((v) => {
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+    const say = (kind, sel, root = document) => [...root.querySelectorAll(sel)].filter(vis).map((e) => `${v} | ${kind} | ${e.textContent.replace(/\s+/g, ' ').trim()}`).filter((t) => !t.endsWith('| '))
+    return [...say('headline', '#main h1'), ...say('line under the headline', '#main .dek, #main .lede'), ...say('section', '#main h2'), ...say('card', '#main .card__title')]
+  }, label))
   let clickable = 0
   let older = 0
   const openers = [] // the first words of each card's explanation: the same ones again and again read as a formula
@@ -337,6 +349,8 @@ async function checkView(page, view) {
       if (role) find(label, cardNames[i], `names a side by its role in the data ("${role[0]}"): name it as the reader would`)
       const named = TITLE_WORDS.exec(reader.title)
       if (named) find(label, cardNames[i], `its title names a table or a statistic ("${named[0]}"), not what the card answers`)
+      const leans = TITLE_LEANS.exec(reader.title)
+      if (leans) find(label, cardNames[i], `its title leans on "${leans[0]}", which means something only to a reader who already knows the page: name the thing ("Boulder County's year", not "Its year")`)
       if (/\d%/.test(reader.read) && !CHANGE.test(reader.read)) find(label, cardNames[i], 'its explanation gives a share or a chance as a percentage: write it as a count (C.outOf)')
       // The mark an explanation names is in bold, and so is the one a finding names: the same name in both is one mark read twice.
       const names = reader.readBold.filter((t) => !/^[\d\s.,%<>+−-]+$/.test(t) && !/\d in \d/.test(t))
@@ -396,7 +410,9 @@ async function checkView(page, view) {
       const mark = c.querySelector(sel) || c.querySelector('svg .overlay')
       return mark ? new Function(`return (${fn})`)()(mark) : null
     }, [MARKS, pointOn.toString()])
-    const tipShown = () => page.locator(TIP).filter({ hasText: /\S/ }).first().isVisible().catch(() => false)
+    // Any tooltip that is showing: a chart can leave a hidden one behind, and it may come first on the page.
+    const shownTip = () => page.evaluate((sel) => [...document.querySelectorAll(sel)].find((t) => /\S/.test(t.textContent) && getComputedStyle(t).display !== 'none' && getComputedStyle(t).visibility !== 'hidden' && t.getBoundingClientRect().width > 0)?.innerText || '', TIP).catch(() => '')
+    const tipShown = async () => Boolean(await shownTip())
     let tip = false
     let spot = null
     for (let k = 0; !tip && k < 4; k++) {
@@ -412,7 +428,7 @@ async function checkView(page, view) {
     if (!tip) find(label, cardNames[i], 'no tooltip on hover')
     else if (reader && !(await page.locator('.fx-tip--said').count())) find(label, cardNames[i], 'the tooltip lists values and is not a sentence (the card\'s say)')
     else if (reader) {
-      const said = ROLES.exec(await page.locator(TIP).first().innerText().catch(() => ''))
+      const said = ROLES.exec(await shownTip())
       if (said) find(label, cardNames[i], `its tooltip names a side by its role in the data ("${said[0]}")`)
     }
     await page.mouse.move(0, 0)
@@ -585,6 +601,14 @@ try {
   for (const view of list.length ? list : ['']) await checkView(page, view)
   if (!only && entityView && !list.includes(entityView)) await checkView(page, entityView)
   if (!only) for (const view of [list[0] || '', entityView].filter((v) => v !== null && v !== undefined)) await checkInCredible(page, view)
+  if (titlesOut) {
+      titles.unshift(...await page.evaluate(() => {
+      const t = (e) => e.textContent.replace(/\s+/g, ' ').trim()
+      const head = document.querySelector('header')
+      return [`app | browser tab | ${document.title}`, ...(head ? [...head.querySelectorAll('[id="data-through"]')].map((e) => `app | under the app's name | ${t(e)}`) : []),
+        ...[...document.querySelectorAll('nav a[href^="#"]')].map((a) => `app | menu | ${t(a)}`)]
+    }))
+  }
   if (!only) for (const size of ['1280x800', '390x844']) headline[size] = await checkHeadline(size)
 } finally {
   await browser.close()
@@ -594,6 +618,11 @@ for (const n of notes) console.log(`ok   ${n}`)
 for (const e of [...new Set(errors)].slice(0, 10)) console.log(`err  ${e}`)
 for (const f of findings) console.log(`FIND ${f}`)
 console.log(findings.length ? `\n${findings.length} finding(s): fix each, or name it in the hand-over with its reason.` : '\nNo findings.')
+if (titlesOut) {
+  mkdirSync(dirname(titlesOut), { recursive: true })
+  writeFileSync(titlesOut, `${[...new Set(titles)].join('\n')}\n`)
+  console.log(`Titles written to ${titlesOut}.`)
+}
 if (receipt) {
   mkdirSync(dirname(receipt), { recursive: true })
   writeFileSync(receipt, `${JSON.stringify({ check: 'check_interactions', public: publicDigest, viewport, entity: entityView, headline, findings }, null, 1)}\n`)

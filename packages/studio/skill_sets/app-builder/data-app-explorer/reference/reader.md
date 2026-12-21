@@ -21,6 +21,12 @@ turns it over to all five.
 - **The title is the reader's question or its answer, in their words.** Never the name of a statistic, a chart or
   a table. Not "Seed distribution" but "Which seed each team gets". Not "Odds and status" but "Who is in, and who
   needs help". Not "Complaints by borough, normalized" but "Where people complain most, for their size".
+
+  A title is a promise the reader can check. Someone who sees the title and nothing else can say what is under
+  it. A title that would fit another chart or another app as it stands has promised nothing: "State by state",
+  "Counties at the top", "Explore the country". Nor has one that leans on a word the page has not given yet:
+  "Its year, month by month", "How it fits what you asked for". Name the subject and say the thing: "Boulder
+  County's weather, month by month", "The hottest counties in July".
 - **An explanation under the chart (`read`), where the chart needs one.** A bar chart, a line chart and a plain
   table need none: a reader knows them, and "Each bar is ..." under every chart is the surest sign that nobody
   wrote the page. Those get their finding and nothing else. Give a `read` to a form a newcomer may not know (a
@@ -115,6 +121,11 @@ in its place:
 - **No contrast for effect.** "Not X but Y", "X, yet Y", "it says how much, not who" and a slogan with a semicolon
   are a writer performing. Say the two things as two plain sentences, or say only the one that matters.
 - **No summing-up line and no stock phrase.** Nothing "tells the story", "paints a picture" or is "worth noting".
+- **Say the thing, not its outline.** A sentence written by a model often gestures at its point and trusts the
+  reader to fill it in: "What a cheaper home comes with", "People move to places they know", "It shows what is
+  unusual about this place". The reader who most needs the app cannot fill it in. Put the answer in the words:
+  "Cheaper homes come with fewer doctors and slower internet." If a title or a sentence only makes sense once you
+  know what the chart shows, it is not finished.
 - **The words on the chart, and a person's numbers.** Use the labels the chart draws. Round as a person would:
   "about three quarters", "12 in 100", "nearly 2 million". Contractions are fine.
 - **Different cards, different sentences.** No two explanations on a view share an opening or a shape.
@@ -126,6 +137,11 @@ and the lines under it, section heads, tables, buttons, pickers, the About page'
 
 - **The first screen** uses no word the lead chart's `terms` do not give, and no unit the app made up. "0.84
   playoff spots change hands" belongs on a card that can say what 1 of it is, not under the headline.
+- **Every title is a promise, not only a card's.** The app's name, the browser tab, the line under the name, each
+  word in the menu, each view's headline and the line under it, and each section head are read by someone who
+  has seen nothing else. A menu word that is a bare year or a bare noun ("2050", "Moves") does not say what is
+  there: "Heat by 2050", "Who is moving". A line under the app's name that states a fact with no reason for it
+  ("Home values through Nov 2026") reads as a slogan: say what it is ("Prices updated to Nov 2026").
 - **The first screen says what the app is.** One or two sentences under the headline say what the reader can do
   here and what is inside, named as things: "Each county opens to its weather now and in 2050, home costs, who
   moves in and out, and where its people have friends." Nobody should have to explore to learn how much there is.
@@ -206,7 +222,8 @@ check passes at both sizes. The frame shows the lead chart's `method` only on it
   - an explanation that runs past 45 words, joins its thoughts with a colon or a semicolon, or uses a stock
     phrase, and three or more explanations on one view that open with the same words, or four with the same
     first word ("Each ...");
-  - a title that names a table or a statistic ("distribution", "status");
+  - a title that names a table or a statistic ("distribution", "status"), or that leans on "it", "its" or "this
+    one" where the thing has a name;
   - a date shown as the data holds it;
   - a card that is empty and does not say why;
   - an info mark that does not open on how to read the card, where the card has an explanation.
@@ -229,7 +246,20 @@ check passes at both sizes. The frame shows the lead chart's `method` only on it
   reader who has not seen the code reads the whole app from the shots alone, at both widths, and writes down what
   they find.
 
-  For each view, from its first screen:
+  First, the title test, before the reader has seen a page. `check_interactions.mjs <app> --titles <file>`
+  writes every title the app shows and nothing else: the tab, the line under the app's name, the menu, each
+  view's headline and the line under it, section heads and card titles. The reader gets that file alone, and for
+  each title says in one sentence what they expect to find under it, then marks it. `CLEAR`: they can say
+  exactly what is there, and the title could not sit on another chart or another app unchanged. `VAGUE`: they
+  get the area but not the thing, or the title assumes something they were never told. `STUCK`: they cannot say,
+  or have two guesses. Write the answers for someone with no background in the subject or in data: the most
+  naive reader the app will meet.
+
+  A vague or stuck title among the main ones (the tab, the line under the name, the menu, a view's headline)
+  goes in the record as `STUCK`. A vague card or section title goes in as `SLOW`. Then the reader opens the shots
+  and checks each promise: a title that promised one thing over a chart that shows another is `STUCK` too.
+
+  Then, for each view, from its first screen:
 
   1. In one sentence, what is this, and what can I do here?
   2. What would I do first? Where do I say what I want?
@@ -255,6 +285,11 @@ check passes at both sizes. The frame shows the lead chart's `method` only on it
   # Cold read
   public: <the digest in checks/interaction.json>
   read by: <a helper that had not seen the build, or the builder from the shots alone>
+
+  ## Titles
+  - "<a title>": <what the reader expected under it, from the title alone>
+  - SLOW: "<a card or section title>", <what it left unsaid>
+  - STUCK: "<a main title>", <what the reader could not say from it>
 
   ## <view>
   - What this is: <the reader's sentence>
