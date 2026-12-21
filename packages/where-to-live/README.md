@@ -77,7 +77,7 @@ Publisher over the Parquet files.
 ## The card
 
 - The thing: a house with a heart-shaped window. Apt, but it says "real estate", not "where".
-- The place: the lower 48 as county tiles, shaded by the default reader's match. True to the data and unlike any card but the wildfire map.
+- The place: the lower 48 shaded by the default reader's match. True to the data and unlike any card but the wildfire map.
 - The unit, arranged by the data: a row of map pins of rising height for the top matches. Reads as a ranking, not as places.
 
-Picked: the place. The lower 48 as tiles in a neutral tone, the best-fitting fifth for the default reader in the accent (from `match -> map_scores`), and one pin on the best match. A first draft shaded every tile in the warm ramp and read too close to the wildfire card.
+Picked: the place. The lower 48 as a halftone of dots in the maps' ramp, gold to indigo, each dot the default reader's fit for the counties around it and larger where it is better (from `match -> map_scores`), and one pin on the best match. Square tiles in two tones read too close to the wildfire card, and the counties themselves turned to speckle at card size. `tooling/draw_card.cjs` draws it.
