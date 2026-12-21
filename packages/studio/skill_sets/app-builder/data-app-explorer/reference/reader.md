@@ -21,8 +21,12 @@ turns it over to all five.
 - **The title is the reader's question or its answer, in their words.** Never the name of a statistic, a chart or
   a table. Not "Seed distribution" but "Which seed each team gets". Not "Odds and status" but "Who is in, and who
   needs help". Not "Complaints by borough, normalized" but "Where people complain most, for their size".
-- **An explanation under the chart (`read`).** One or two plain sentences, with no label in front of them, that
-  tell a newcomer how to read this chart by reading one real mark from the rows:
+- **An explanation under the chart (`read`), where the chart needs one.** A bar chart, a line chart and a plain
+  table need none: a reader knows them, and "Each bar is ..." under every chart is the surest sign that nobody
+  wrote the page. Those get their finding and nothing else. Give a `read` to a form a newcomer may not know (a
+  dumbbell, a heatmap, a slope, arrows, the colours of a map, a chart the app draws itself), and to a plain chart
+  that shows something a reader would get wrong, such as a score. Then it is one or two plain sentences, with no
+  label in front of them, that tell a newcomer how to read this chart by reading one real mark from the rows:
 
   > Teams on the right want the Seahawks to win. Teams on the left want the Giants. The **Rams** aren't even
   > playing, but a Giants win lifts their playoff chance by **12 in 100**.
@@ -43,6 +47,9 @@ turns it over to all five.
   - A unit the app made up (a score, an index, "playoff spots that swing") says what 1 of it is, in `read` and in
     `terms`. A number nobody can picture is not a finding yet.
   - A large number gets a scale the reader owns: per person, per day, one home in every twelve.
+  - A score is not the thing it scores. A bar named "Muggy summers" at 100 reads as a very muggy place, when it
+    means the place fits the reader fully. Name the bar for the wish ("Summers that are not sticky"), and say in
+    the `read` that longer means a better fit, not more of the thing.
 - **The reader's names, not the data's.** An outcome, a group or a period is named as the reader would say it: "if
   the Seahawks win", never "if the home team wins"; "a year earlier", never "the prior period"; "homes built
   before 1980", never "cohort A". A colour is never named alone ("blue"): the words say what it stands for. Once
@@ -62,6 +69,11 @@ turns it over to all five.
   could repeat to a friend, with a small worked example where it helps ("from 30 in 100 to 57 in 100 is 27
   points"). It is typed, so it holds no number a refresh would change. About the data lists them all.
 
+  A word the app coined for itself ("the middle county") is a word they do not know either, and a meaning behind
+  the info mark does not rescue it when the word sits in a legend or a sentence on the front. Use the everyday
+  word ("the typical county"), and say what it is where it first appears: "Half of all counties sit above it and
+  half below."
+
 ## The back
 
 The info mark opens the card's explanation. The frame builds it from the card's own fields, in the order the
@@ -72,7 +84,7 @@ reader asks:
 | How to read it | `read`, then `sub` | As above. `sub` adds what clicking does. |
 | What the words mean | `terms` | As above. |
 | Why it matters | `matters` | One sentence on what the reader can notice, decide or do with this, not the finding again: "It tells you which game to watch even when your own team is not playing in it." A string, or `(results) => sentence` when it names a row. |
-| What it can't tell you | `method` | The card's limits in the reader's terms: "A complaint is a report, not a rat: one rat can draw many." What was left out and why still goes here. How the number is made (a formula, a rule of the competition, a tie-break) is not a limit: it goes in an `explain` line. |
+| What it can't tell you | `method`, `limits` | The card's limits in the reader's terms: "A complaint is a report, not a rat: one rat can draw many." What was left out and why still goes here. The frame also shows `method` under the chart, so give it only to a limit that changes what the reader should conclude ("Moves from abroad are not counted, so a big city can look as if it is shrinking when it is not"). Every other limit goes in `limits`, which only the back shows. A caveat under most charts on a view is noise, and the reader stops reading them. How the number is made (a formula, a rule of the competition, a tie-break) is not a limit: it goes in an `explain` line. |
 | Where the numbers come from | `SOURCES` in `scope.js`, the data's date, the filters set | Written by the frame. A card on another source gives its own `source`. |
 | For the curious | `explain`, the queries, their rows, a CSV | Folded. Each `explain` line still says what its query counts: this is where a reader who checks a number finds it. |
 
@@ -114,6 +126,11 @@ and the lines under it, section heads, tables, buttons, pickers, the About page'
 
 - **The first screen** uses no word the lead chart's `terms` do not give, and no unit the app made up. "0.84
   playoff spots change hands" belongs on a card that can say what 1 of it is, not under the headline.
+- **The first screen says what the app is.** One or two sentences under the headline say what the reader can do
+  here and what is inside, named as things: "Each county opens to its weather now and in 2050, home costs, who
+  moves in and out, and where its people have friends." Nobody should have to explore to learn how much there is.
+  When the app turns on what the reader chooses, the first screen says where they choose it, and the controls sit
+  where their effect shows, or one click from it.
 - **Names, not codes.** A code the data keys by is never shown: "Giants at Seahawks", not "NYG @ SEA"; a county's
   name, not its FIPS code; "(own)", "n/a" and a bare "@" are codes too. Write a small function that turns a row
   into the name a reader says, and use it in every label, row and sentence.
@@ -124,7 +141,20 @@ and the lines under it, section heads, tables, buttons, pickers, the About page'
 - **A table is read too.** Its column heads are words ("Wins the conference"), each row is one named thing, and a
   table with numbers in it gets an explanation like a chart: one row read left to right.
 - **A control says what it does.** A button's label is its result ("Show all 32", "Clear picks"), and a number on
-  a button says what it counts in the line above it.
+  a button says what it counts in the line above it. A link's label says where it goes: "Who moves in and out",
+  not "Its moves". Buttons that share a row share one height and one centre line, whether each is a button or a
+  link.
+- **A number tile is a sentence.** Read its label, its number and its caption aloud as one plain sentence: "962
+  counties have a number for everything you asked for." A label that names a column ("Measured on all of it"), a
+  caption that only parses beside its label, and a second tile that gives the first one again as a share are each
+  a tile to write again or cut.
+- **A question for Credible is the reader's own.** An Ask button puts words into the reader's chat as theirs:
+  "What is it like to live in Boulder County, CO? What would I be giving up?" The model's file, the source and the
+  view to run, a code and the reader's settings go in the context's `items`, never in the question.
+- **A search box takes what a person types.** A state by its full name, a team by its city, part of a name. A
+  name it does not have gets an answer: that nothing matched, and what the box does take.
+- **A reason is the row's own.** In a ranked list, the line under each name says what sets that row apart from the
+  rows around it. A line that fits most of the rows ("No data on clean air") is said once, for the list.
 - **An empty card says why, or is left out.** When a card has no rows for this entity or this choice, its `empty`
   says so in the reader's words ("The Seahawks are still in the playoff race, so they are not in line for a top
   draft pick"). "Nothing matches these filters" is only for a filter the reader set. A card that will be empty
@@ -159,42 +189,81 @@ check passes at both sizes. The frame shows the lead chart's `method` only on it
 ## Check it
 
 - **The interaction check** (`check_interactions.mjs`) prints a `FIND` for:
-  - a chart with no explanation under it, or a tooltip that is not a sentence (tested on a chart with a mark
-    to click);
+  - a chart in a form a newcomer may not know with no explanation under it, a bar or line chart whose
+    explanation only names its marks ("Each bar is ..."), or a tooltip that is not a sentence (tested on a chart
+    with a mark to click);
+  - a caveat under more than half the charts on a view;
+  - buttons in one row that do not line up;
+  - lines that say the same thing with only the numbers changed, or four lines in one list that open alike;
+  - a search box that answers a name it does not have with nothing;
+  - with the page drawn as Credible shows it (`?credible=1`), an Ask button whose question holds the model's
+    words (a `.malloy` file, "givens", a `source -> view` path, a field's name);
   - a statistics word on a card's front or on the first screen with no meaning in the card's `terms`, and a term
     a card names that `TERMS` does not hold;
   - a side named by its role in the data ("home team", "prior period"), on a card, in a tooltip or on the first
     screen;
   - an explanation that gives a share or a chance as a percentage, or that names the same mark as the finding;
   - an explanation that runs past 45 words, joins its thoughts with a colon or a semicolon, or uses a stock
-    phrase, and three or more explanations on one view that open with the same words;
+    phrase, and three or more explanations on one view that open with the same words, or four with the same
+    first word ("Each ...");
   - a title that names a table or a statistic ("distribution", "status");
   - a date shown as the data holds it;
   - a card that is empty and does not say why;
-  - an info mark that does not open on how to read the card.
+  - an info mark that does not open on how to read the card, where the card has an explanation.
 
   It checks every view in the nav and the first entity's page it can reach, and runs the headline check at
-  1280 x 800 and 390 x 844.
+  1280 x 800 and 390 x 844. It also notes how many words and controls each view holds. It does not judge them:
+  the cold read does.
 - **The headline check** (`?check=1#/`) fails when the lead chart has no explanation, and tests the numbers in it
   against the card's rows.
 - **The receipt.** Run the interaction check last, from the package's root, with
   `--receipt checks/interaction.json`. It records what the run found beside a digest of every file under
   `public/`, and it is part of the package. The pull request's own check (`scripts/app_lint.py`, in GitHub) fails
   when the receipt is missing, was made before the last edit under `public/`, holds a finding, or shows a failed
-  headline check; and when a shared file (`card.js`, `cards.css`, `charts.js`, `charts.css`, `themes.css`) is not
+  headline check; when the cold read's record is missing, is for other files, or still holds a `STUCK` line; and
+  when a shared file (`card.js`, `cards.css`, `charts.js`, `charts.css`, `themes.css`) is not
   the templates' own. A finding you mean to keep goes, word for word and with its reason, in
   `checks/accepted.md`; that is for a rule that truly does not apply, and the reviewer reads it.
-- **The cold read.** Neither check knows the subject's words or whether a unit can be pictured. After the final
-  shots, a reader who has not seen the code answers four questions for every chart card, from the shots alone:
+- **The cold read.** No check knows whether a stranger understands the page: the subject's words, a unit nobody
+  can picture, a tile that means nothing, a first screen that never says what the app is. After the final shots, a
+  reader who has not seen the code reads the whole app from the shots alone, at both widths, and writes down what
+  they find.
+
+  For each view, from its first screen:
+
+  1. In one sentence, what is this, and what can I do here?
+  2. What would I do first? Where do I say what I want?
+  3. For every label, button, link, number tile and legend entry: what does it mean, in my own words?
+  4. What else is in this app that I cannot see from here?
+
+  Then for every chart card:
 
   1. In one sentence, what does this card say?
   2. Pick one mark. What does it stand for, and what is its number, with its unit?
   3. Which words on it would you have to guess at?
   4. What would you look at or do next?
 
-  When a tool to start another agent is offered to you, give that agent only the final phone shots and these
+  When a tool to start another agent is offered to you, give that agent only the final shots and these
   questions, with nothing about the app, the data or what you expect. Otherwise do it yourself: open the shots,
-  not the code, and write the answers before you look at any row. Then compare each answer with the card's rows
-  and fields. A wrong answer to 1 or 2, any word under 3 that `terms` does not give, or a 4 the card does not
-  lead to, is the card's fault: fix the card and shoot it again. The hand-over says who read cold, and lists each
-  card that was changed because of it.
+  not the code, and write the answers before you look at any row. Then compare each answer with the page's rows
+  and fields. A wrong answer, a label the reader had to guess at, a word `terms` does not give, or a next step
+  the page does not lead to, is the page's fault.
+
+  The record is `checks/cold-read.md`, and it is part of the package:
+
+  ```
+  # Cold read
+  public: <the digest in checks/interaction.json>
+  read by: <a helper that had not seen the build, or the builder from the shots alone>
+
+  ## <view>
+  - What this is: <the reader's sentence>
+  - First move: <what they would do>
+  - "<a label, a tile, a button>": <what the reader took it to mean>
+  - STUCK: "<the label or sentence>", <what the reader could not say, or got wrong>
+  ```
+
+  Every `STUCK` line is fixed in the app, not explained. A fix changes the files, so run the interaction check
+  again, shoot again, and read the changed views again for the new digest. The pull request's check fails while a
+  `STUCK` line remains, so what goes in the package is the read of the files as they are. The hand-over says who
+  read cold, and lists what was changed because of it.
