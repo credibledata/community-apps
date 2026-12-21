@@ -556,6 +556,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .search li.search-none:hover, .find li.search-none:hover { background: none; }
 /* The Find page's opening line says what the app is and what is in it, so it runs wider than a card's text. */
 .find-view .dek { max-width: none; }
+/* The menu's words say what each page holds, so on a phone they run past the screen's edge: one row that
+   scrolls sideways, as the starting points do, and not a second line that pushes the map down. */
+/* Each menu word stays on one line. Where the row is too narrow for them all, the menu takes a row of its own. */
+header .app-nav { gap: 14px; }
+header .app-nav a { white-space: nowrap; letter-spacing: 0.04em; }
+@media (max-width: 640px) {
+  .app-nav, [data-masthead="light"] .app-nav { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; min-width: 0; max-width: 100%; }
+  .app-nav::-webkit-scrollbar { display: none; }
+}
 .county-lede p { margin: 0 0 var(--sp-2); }
 .county-lede__verdict { color: var(--text-strong); }
 .kpis--small { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--sp-2) 0 var(--sp-3); gap: var(--sp-3); }

@@ -492,7 +492,7 @@ const reader = () => S.getReader()
 const FACT = {
   summer: { q: 'How warm do you like summers?', name: 'Summer heat', raw: (r) => `July highs averaging ${deg(r.july_high_f)}`, good: (r) => `July highs near ${deg(r.july_high_f)}`, bad: (r) => `July highs of ${deg(r.july_high_f)}` },
   winter: { q: 'How cold do you like winters?', name: 'Winter cold', raw: (r) => `January lows averaging ${deg(r.jan_low_f)}`, good: (r) => `January lows near ${deg(r.jan_low_f)}`, bad: (r) => `January lows of ${deg(r.jan_low_f)}` },
-  snow: { q: 'How much snow?', name: 'Snow', raw: (r) => `about ${R(r.annual_snow_in)} inches of snow a year`, good: (r) => (r.annual_snow_in < 2 ? 'almost no snow' : `about ${R(r.annual_snow_in)} inches of snow`), bad: (r) => (r.annual_snow_in < 2 ? 'almost no snow' : `${R(r.annual_snow_in)} inches of snow`) },
+  snow: { q: 'How much snow? None is under 2 inches a year, some is 10 to 40, and lots is 60 or more.', name: 'Snow', raw: (r) => `about ${R(r.annual_snow_in)} inches of snow a year`, good: (r) => (r.annual_snow_in < 2 ? 'almost no snow' : `about ${R(r.annual_snow_in)} inches of snow`), bad: (r) => (r.annual_snow_in < 2 ? 'almost no snow' : `${R(r.annual_snow_in)} inches of snow`) },
   muggy: { q: 'Do sticky summers bother you?', name: 'Muggy summers', raw: (r) => `a July dew point of ${deg(r.july_dewpoint_f)}`, good: () => 'dry summer air', bad: () => 'sticky summers' },
   future_heat: { q: 'Will it get much hotter by mid-century?', name: 'Heat to come', raw: (r) => `about ${R(r.hot_days_95f_added)} more days over 95°F by mid-century`, good: (r) => (r.hot_days_95f_added < 5 ? 'little extra heat ahead' : `only ${R(r.hot_days_95f_added)} more hot days ahead`), bad: (r) => `${R(r.hot_days_95f_added)} more days over 95°F ahead` },
   housing: { q: 'What can you spend on a home?', name: 'Home costs', raw: (r) => (reader().housing === 'rent' ? `rent of about ${dollars(r.housing_cost_usd)} a month` : `homes worth about ${usd(r.housing_cost_usd)}`), good: () => (reader().housing === 'rent' ? 'rent within budget' : 'homes within budget'), bad: () => (reader().housing === 'rent' ? 'rent over your budget' : 'homes over your budget') },
@@ -630,7 +630,7 @@ async function boot() {
   ;({ route, scope } = S.parseHash(location.hash, known))
   history.replaceState(null, '', S.buildHash(route, scope))
   $('#footer').replaceChildren(footer())
-  $('#data-through').textContent = `Home values through ${monthYear(known.facts.zillow_latest_month)}`
+  $('#data-through').textContent = `Home prices updated to ${monthYear(known.facts.zillow_latest_month)}`
   render()
   if (new URLSearchParams(location.search).has('check')) selfCheck()
 }
@@ -659,12 +659,12 @@ function overview() {
   query(qTop).then(([t]) => {
     if (t && !Object.keys(S.givens()).length) bestFips = bestFips || t.fips
     if (!t) return headline.replaceChildren('Say that something matters to see your matches.')
-    headline.replaceChildren(...prose(['Your best match is ', { b: t.county_label }, ', at ', { b: String(R(t.ranking_score)) }, ' out of 100.']))
+    headline.replaceChildren(...prose([activePreset() ? 'The best match so far: ' : 'Your best match: ', { b: t.county_label }, ', ', { b: String(R(t.ranking_score)) }, ' out of 100.']))
   }).catch(() => headline.replaceChildren('That change did not load. Try it again.'))
   query(qK).then(([k]) => dek.replaceChildren(
     // The list is scored before the reader has said anything, on a starting set of wishes: the line says which.
     ...prose(['All ', { b: C.fmt(k.county_count) }, ' US counties, scored on what you want from a place to live. Each opens to its weather now and in 2050, home costs, who moves in and out, and where its people have friends. ', activePreset() ? `This list starts from “${activePreset().label}”. Pick another start, or ` : 'This list is scored on what you set. Pick a start, or ']),
-    h('a', { href: '#what-matters', text: 'say what matters to you', onclick: (e) => { e.preventDefault(); $('#what-matters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }), '.'))
+    h('a', { href: '#what-matters', text: 'set what you want', onclick: (e) => { e.preventDefault(); $('#what-matters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }), '.'))
   const find = h('div', { class: 'find', role: 'search' },
     h('label', { for: 'find', text: 'Open a place' }),
     h('input', { id: 'find', type: 'search', placeholder: 'Type a county or a state', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'find-list', 'aria-autocomplete': 'list' }),
@@ -704,7 +704,7 @@ function overview() {
     method: 'A county’s score leaves out what was never measured there, such as air where there is no monitor. Colours split the counties shown into five equal groups.',
   })
   const top = tile({
-    title: 'Your top matches', cls: 'top-list',
+    title: 'The counties that fit best', cls: 'top-list',
     queries: () => [qTop],
     explain: ['The 25 counties that fit you best, ranked by the match score with anything not measured counted as average.'],
     draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.fips, name: r.county_label, sub: whyLine(r, rows), value: r.ranking_score, change: r.hot_days_95f_added })), {
@@ -726,7 +726,7 @@ function overview() {
     method: 'Where something you care about was never measured, it counts as average for that county.',
   })
   const numbers = tile({
-    title: 'How much of what you asked for is measured', cls: 'numbers',
+    title: 'How many counties have full data for your wishes', cls: 'numbers',
     queries: () => [qK],
     explain: ['How many counties have data on what you asked for, from the match source’s kpis view.'],
     draw: ([[k]], body) => body.append(h('div', { class: 'kpis' },
@@ -781,7 +781,7 @@ function controls(live) {
   const target = (f) => {
     if (f === 'summer') return slider('july', 'July high you want', (v) => `July afternoons near ${v}°F. Hotter and cooler places both score lower.`)
     if (f === 'winter') return slider('jan', 'January low you can live with', (v) => `January nights near ${v}°F. Colder and milder places both score lower.`)
-    if (f === 'snow') return radios('c_snow', [['none', 'None (under 2 in a year)'], ['some', 'Some (10 to 40 in)'], ['lots', 'Lots (60 in or more)']], 'How much snow', (v) => applyReader({ snow: v }))
+    if (f === 'snow') return radios('c_snow', [['none', 'None'], ['some', 'Some'], ['lots', 'Lots']], 'How much snow', (v) => applyReader({ snow: v }))
     if (f === 'housing') {
       const rentBox = slider('rent', 'Monthly rent budget', (v) => `Rent up to $${C.fmt(v)} a month`, 50)
       const homeBox = slider('home', 'Home budget', (v) => `A home up to $${C.fmt(v)}`, 25000)
@@ -821,7 +821,7 @@ function controls(live) {
   } })
   const reset = h('button', { type: 'button', class: 'btn', text: 'Start over', onclick: () => applyReader(PRESETS[0].reader) })
   const panel = h('section', { class: 'controls', 'aria-label': 'What you want from a place' },
-    h('div', { class: 'controls__head' }, h('h2', { id: 'what-matters', text: 'What matters to you' }), live, h('div', { class: 'controls__btns' }, copy, reset)),
+    h('div', { class: 'controls__head' }, h('h2', { id: 'what-matters', text: 'Set what you want from a place' }), live, h('div', { class: 'controls__btns' }, copy, reset)),
     h('div', { class: 'groups' }, ...groups))
   panel.__sync = () => { for (const s of syncers) s() }
   panel.__sync()
@@ -854,7 +854,7 @@ function entity() {
   const ask = askButton(`Ask Credible’s AI about ${name(id)}`, `What is it like to live in ${name(id)}? What would I be giving up?`,
     [{ label: 'where to look', value: `Run county -> profile and match -> county_fit for fips ${id}, with the reader givens.` }, { label: 'shape of the answer', value: 'Lead with two sentences, then at most three short points on its trade-offs.' }])
   const fitCard = tile({
-    title: 'How well it fits each thing you asked for', cls: 'fit-card',
+    title: `How well ${short(name(id))} fits each wish on your list`, cls: 'fit-card',
     queries: () => [qFit],
     explain: ['This county’s fit on every factor, beside its own number, for your settings (match -> county_fit).'],
     draw: ([[f]], body) => {
@@ -867,18 +867,18 @@ function entity() {
       return k ? ['A longer bar means a better fit for you, not more of the thing. ', { b: WISH[k] }, ' gets ', { b: String(R(fitOf(f, k))) }, ' out of 100', `, with ${FACT[k].raw(f)}.`] : ''
     },
     finding: ([[f]]) => {
-      if (f.ranking_score == null) return ['Nothing you asked for counts yet. Say that something matters on the Find page.']
+      if (f.ranking_score == null) return ['Nothing you asked for counts yet. Say that something matters on the first page, Your matches.']
       const missing = S.FACTORS.filter((k) => weightOf(k) > 0 && fitOf(f, k) === null).map((k) => FACT[k].name.toLowerCase())
       return ['It scores ', { b: String(R(f.ranking_score)) }, ' out of 100 for you. ', missing.length ? `No data here for ${missing.join(' and ')}.` : 'Everything you weighed is measured here.']
     },
     say: (lines, d, [[f]]) => (d?.key ? `${WISH[d.key]}: it fits ${R(fitOf(f, d.key))} out of 100. It has ${FACT[d.key].raw(f)}.` : null),
     terms: ['Fit', 'Match score', 'No data'],
     matters: 'It shows which of your wishes this county meets and which it misses.',
-    limits: 'Each factor you said matters at all, set on the Find page. A factor with no data here counts as average in the score.',
-    empty: 'Nothing you asked for counts yet. Say that something matters on the Find page.',
+    limits: 'Each factor you said matters at all, set on the first page, Your matches. A factor with no data here counts as average in the score.',
+    empty: 'Nothing you asked for counts yet. Say that something matters on the first page, Your matches.',
   })
   const standCard = tile({
-    title: 'Where it sits among all counties',
+    title: `How ${short(name(id))} ranks against every US county`,
     queries: () => [qP],
     explain: ['Where this county sits among all counties on each number, 0 the lowest and 100 the highest (county -> profile).'],
     draw: ([[p]], body) => C.dumbbell(chartBox(body), standRows(p), { aName: 'Typical county', bName: short(p.county_label), aColor: '--c-bar', bColor: '--accent', format: (v) => String(R(v)), diff: (r) => r.text, label: 'Place among counties' }),
@@ -889,7 +889,7 @@ function entity() {
     limits: 'It compares counties, not people. A big city and a tiny county count once each.',
   })
   const climateCard = tile({
-    title: 'Its year, month by month', cls: 'span-2 topic-climate',
+    title: `Weather in ${short(name(id))}, month by month`, cls: 'span-2 topic-climate',
     queries: () => [S.longQuery('climate_monthly', 'by_month', id, known, 'fips', 'having: high_f is not null'), 'run: climate_monthly -> by_month'],
     explain: ['This county’s normal low and high for each month, 1991 to 2020.', 'The same, averaged over every county.'],
     draw: ([rows, us], body) => climateBand(chartBox(body), rows.map((r, i) => ({ month: r.month_name, low: r.low_f, high: r.high_f, refLow: us[i]?.low_f, refHigh: us[i]?.high_f })), { name: short(name(id)), refName: 'All counties, averaged', color: '--topic-climate' }),
@@ -981,7 +981,7 @@ function entity() {
     empty: 'No building permits are reported for this county.',
   })
   const placesCard = tile({
-    title: 'Everyday places, against other counties', cls: 'topic-daily',
+    title: 'Shops, gyms, parks and cafés, compared with other counties', cls: 'topic-daily',
     queries: () => [S.longQuery('amenities', 'places_in_county', id, known, 'fips', 'where: is_reader_choice')],
     explain: ['For each kind of place, the share of counties with fewer listed per person, and up to five example names (Overture Maps).'],
     draw: ([rows], body) => C.bars(chartBox(body), rows.map((r) => ({ label: PLACE_NAMES[r.category_key] || r.category, value: r.places_pct, examples: (r.examples || []).map((e) => e.place_name) })), { horizontal: true, direct: true, format: (v) => String(R(v)), color: '--topic-daily', refs: [{ value: 50, label: '' }], label: 'Place among counties for each kind of place' }),
@@ -997,7 +997,7 @@ function entity() {
   const spanBtns = () => h('div', { class: 'seg seg--btns', role: 'group', 'aria-label': 'Which years' },
     ...[['latest', 'Latest year'], ['5yr', 'Five years']].map(([v, t]) => h('button', { type: 'button', class: 'btn btn--small', 'aria-pressed': String(S.getExtra().span === v), text: t, onclick: () => setExtra({ span: v }) })))
   const movesCard = tile({
-    title: 'Who comes and who goes', cls: 'span-2 topic-place',
+    title: `Where people move to ${short(name(id))} from, and where they go`, cls: 'span-2 topic-place',
     queries: () => [S.longQuery('moves', span === '5yr' ? 'came_from_5yr' : 'came_from_latest', id, known, 'to_fips'), S.longQuery('moves', span === '5yr' ? 'went_to_5yr' : 'went_to_latest', id, known, 'from_fips')],
     explain: ['Where people who moved here came from, biggest first (IRS tax returns).', 'Where people who left went.'],
     draw: ([inRows, outRows], body) => {
@@ -1027,7 +1027,7 @@ function entity() {
     empty: 'Too few people moved in or out to report.',
   })
   const tiesCard = tile({
-    title: 'Where its friendships reach', cls: 'topic-place',
+    title: `Far-off places where people in ${short(name(id))} have Facebook friends`, cls: 'topic-place',
     queries: () => [S.longQuery('friend_ties', 'surprising_ties', id, known)],
     explain: ['Counties more than 100 miles away with the strongest friendship ties for their distance (Meta).'],
     draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 8).map((r) => ({ label: short(r.friend_label), value: r.strength_for_distance, id: r.friend_fips, miles: r.dist_mi })), { horizontal: true, direct: true, format: (v) => `${v.toFixed(1)}×`, color: '--topic-place', onPick: (l) => { const r = rows.find((x) => short(x.friend_label) === l); if (r) openEntity(r.friend_fips) }, label: 'Friendship ties, times the usual for their distance' }),
@@ -1041,7 +1041,7 @@ function entity() {
     empty: 'This county is too small for its far-away ties to be read reliably.',
   })
   const likeCard = tile({
-    title: 'Counties most like this one in weather, cost and size', cls: 'span-2',
+    title: `Counties most like ${short(name(id))} in weather, cost and size`, cls: 'span-2',
     queries: () => [S.longQuery('similar_counties', 'most_similar', id, known)],
     explain: ['The 10 counties closest to this one on ten numbers, from climate to home values to disaster losses.'],
     draw: ([rows], body) => body.append(h('ol', { class: 'alike' }, ...rows.map((r) => h('li', {}, h('a', { href: linkTo('county', r.similar_fips), text: r.similar_label }), h('button', { type: 'button', class: 'btn btn--small', 'aria-pressed': String(inCompare(r.similar_fips)), 'aria-label': `Add ${r.similar_label} to compare`, text: inCompare(r.similar_fips) ? '✓' : '+', onclick: (e) => { toggleCompare(r.similar_fips); e.target.textContent = inCompare(r.similar_fips) ? '✓' : '+'; e.target.setAttribute('aria-pressed', String(inCompare(r.similar_fips))) } }))))),
@@ -1051,7 +1051,7 @@ function entity() {
     limits: 'Alike on summer and winter temperatures, stickiness, snow, crowding, age, home values, incomes, disaster losses and internet. Not on jobs or culture.',
   })
   return h('div', { class: 'view wrap' },
-    ...viewHead(name(id), null, [h('a', { href: linkTo('overview'), text: 'Find' }), ` / ${name(id)}`]),
+    ...viewHead(name(id), null, [h('a', { href: linkTo('overview'), text: 'Your matches' }), ` / ${name(id)}`]),
     lede,
     h('p', { class: 'county-actions' },
       h('button', { class: 'btn btn--primary', type: 'button', text: inCompare(id) ? 'Open compare' : 'Add to compare', onclick: () => goCompare(inCompare(id) ? picked : [...picked, id]) }),
@@ -1072,7 +1072,7 @@ function standRows(p) {
     row('Commute', 'mean_commute_min_pct', `${R(p.mean_commute_min)} min`),
     row('Home internet', 'share_broadband_pct', C.outOf(p.share_broadband)),
     row('Family doctors', 'doctors_per_100k_steadied_pct', `${R(p.doctors_per_100k)} per 100k`),
-    p.loss_rate_percentile == null ? null : { id: 'Disaster losses', label: 'Disaster losses', a: 50, b: p.loss_rate_percentile, text: `more than ${of100(p.loss_rate_percentile)} counties, for its size` },
+    p.loss_rate_percentile == null ? null : { id: 'Disaster losses', label: 'Disaster losses', a: 50, b: p.loss_rate_percentile, text: `above ${of100(p.loss_rate_percentile)}` },
   ].filter(Boolean)
 }
 
@@ -1166,7 +1166,7 @@ function future() {
   const qTop = S.matchQuery('top_matches')
   const lede = h('p', { class: 'lede', 'data-redraw': 'lede' })
   query(qTop).then(([t]) => t && lede.replaceChildren(...prose(['Summers are getting hotter almost everywhere. By mid-century your best match, ', { b: t.county_label }, ', gains about ', { b: String(R(t.hot_days_95f_added ?? 0)) }, ' days over 95°F a year.'])))
-  return h('div', { class: 'view wrap' }, ...viewHead('Will it still fit in 2050?', null), lede,
+  return h('div', { class: 'view wrap' }, ...viewHead('How much hotter each county gets by 2050', null), lede,
     h('div', { class: 'grid-2' },
       tile({
         title: 'How many more hot days each county gets', cls: 'span-2 topic-climate',
@@ -1183,7 +1183,7 @@ function future() {
         source: 'NOAA Climate Resilience Information System, LOCA2 CMIP6 projections, CC BY 4.0',
       }),
       tile({
-        title: 'Your top matches, now and at mid-century', cls: 'span-2 topic-climate',
+        title: 'Hot days in your top counties, in recent decades and around 2050', cls: 'span-2 topic-climate',
         queries: () => [qTop],
         explain: ['Your top matches (match -> top_matches), then each one’s days over 95°F a year by the models for 1991-2020 and 2040-2069 (heat_future).'],
         draw: ([rows], body) => {
@@ -1200,12 +1200,12 @@ function future() {
         finding: ([rows]) => { const worst = [...rows.slice(0, 8)].sort((a, b) => (b.hot_days_95f_added ?? 0) - (a.hot_days_95f_added ?? 0))[0]; return ['Of your top eight, ', { b: short(worst.county_label) }, ' heats up most, by about ', { b: String(R(worst.hot_days_95f_added ?? 0)) }, ' days.'] },
         say: (lines, d) => (d?.label ? `${d.label}: about ${R(d.a)} days over 95°F a year in the models’ past, about ${R(d.b)} by mid-century. Click to open it.` : null),
         terms: ['Hot day', 'Mid-century', 'Climate models'],
-        matters: 'If heat bothers you, say it matters a lot on the Find page and the list changes.',
+        matters: 'If heat bothers you, say it matters a lot on the first page, Your matches and the list changes.',
         limits: 'Both ends are the models’ own counts, which run hotter than recorded weather. Only the change between them is meant to be read.',
         source: 'NOAA Climate Resilience Information System, LOCA2 CMIP6 projections, CC BY 4.0',
       }),
       tile({
-        title: 'Big places heating up most', cls: 'span-2 topic-climate',
+        title: 'The largest counties that heat up most by 2050', cls: 'span-2 topic-climate',
         sub: 'Counties of 100,000 people or more.',
         queries: () => [S.heatGainersQuery()],
         explain: ['Counties of 100,000 people or more with the most added days over 95°F by mid-century.'],
@@ -1274,7 +1274,7 @@ function moves() {
       empty: 'No yearly totals are reported for this county.',
     }),
     tile({
-      title: 'Where people from here have friends', cls: 'topic-place',
+      title: 'Where people from here are most likely to have a Facebook friend', cls: 'topic-place',
       queries: () => [S.longQuery('friend_ties', 'top_ties', c, known)],
       explain: ['The chosen county’s 15 strongest friendship ties to other counties (Meta).'],
       draw: ([rows], body) => C.bars(chartBox(body), rows.slice(0, 10).map((r) => ({ label: short(r.friend_label), value: r.scaled_sci, id: r.friend_fips, miles: r.dist_mi, rank: r.tie_rank })), { horizontal: true, direct: true, format: () => '', color: '--topic-place', onPick: (l) => { const r = rows.find((x) => short(x.friend_label) === l); if (r) openEntity(r.friend_fips) }, label: 'Friendship ties, by how likely two people are friends' }),
@@ -1309,7 +1309,7 @@ function moves() {
         limits: 'Counties under 20,000 people are left out, since a few families swing their numbers. Moves from abroad are not counted.',
         source: 'IRS Statistics of Income, county-to-county migration, 2023-2024',
       })),
-    h('div', { class: 'moves-pick', 'data-redraw': 'pick' }, h('h2', { class: 'moves-pick__title' }, 'Following ', h('strong', { text: chosen })), pick, spanBtns),
+    h('div', { class: 'moves-pick', 'data-redraw': 'pick' }, h('h2', { class: 'moves-pick__title' }, 'Moves in and out of ', h('strong', { text: chosen })), pick, spanBtns),
     h('div', { class: 'grid-2' }, ...chosenCards))
 }
 
@@ -1350,15 +1350,14 @@ function explore() {
     h('select', { 'aria-label': 'Factor to map', onchange: (e) => setExtra({ layer: e.target.value }) },
       ...Object.entries(LAYERS).map(([k, l]) => h('option', { value: k, text: l.name, selected: k === layer ? true : null }))),
     h('span', { class: `layer-topic ${L.topic}`, text: GROUPS.find(([, , t]) => t === L.topic)[0] }))
-  const ttl = (s) => s
   return h('div', { class: 'view wrap' },
-    ...viewHead('Explore the country', 'One factor at a time, every county. Narrow it to a state or a kind of place with the filters above.'),
+    ...viewHead('Map one thing across every county', 'Pick one thing, such as July heat or home prices, and see it for every county. The filters above narrow it to one state, or to cities, suburbs, small towns or rural counties.'),
     h('section', { class: 'section' },
-      h('div', { class: 'section__head' }, h('h2', { text: 'One factor, every county' }), h('p', { text: 'Pick what to map. Click a county to narrow everything to its state.' })),
+      h('div', { class: 'section__head' }, h('h2', { text: 'Pick what to map' }), h('p', { text: 'Click a county to narrow everything to its state.' })),
       picker,
       h('div', { class: 'grid-2' },
         tile({
-          title: ttl('Where it is highest and lowest'), cls: `span-2 ${L.topic}`,
+          title: 'Every county, coloured by what you picked', cls: `span-2 ${L.topic}`,
           queries: () => [S.layerQuery(layer, scope, known)],
           explain: [`${L.name} for every county in scope (county source).`],
           draw: ([rows], body) => topoReady().then((topo) => C.choropleth(chartBox(body, 'map'), topo, new Map(rows.filter((r) => r.value != null).map((r) => [r.fips, r.value])), {
@@ -1372,7 +1371,7 @@ function explore() {
           limits: 'Colours split the counties shown into five equal groups. Each county counts once, whatever its size.',
         }),
         tile({
-          title: 'City or country', cls: L.topic,
+          title: 'Cities, suburbs, small towns and rural counties compared', cls: L.topic,
           queries: () => [S.layerByTypeQuery(layer, scope, known)],
           explain: [`The average of ${L.name.toLowerCase()} over the counties of each kind, in scope (ignores the kind-of-place filter).`],
           draw: ([rows], body) => C.bars(chartBox(body), known.type.map((t) => rows.find((r) => r.place_type === t)).filter((r) => r && r.avg_value != null).map((r) => ({ label: r.place_type, value: r.avg_value })), { horizontal: true, direct: true, format: L.fmt, selected: scope.type, onPick: (t) => toggleScope('type', t), color: `--${L.topic}`, label: `${L.name} by kind of place` }),
@@ -1384,7 +1383,7 @@ function explore() {
           sub: 'Click a bar to show only that kind of place.',
         }),
         tile({
-          title: 'State by state', cls: L.topic,
+          title: 'The states compared on what you picked', cls: L.topic,
           queries: () => [S.layerByStateQuery(layer, scope, known)],
           explain: [`The average of ${L.name.toLowerCase()} over each state’s counties, in scope (ignores the state filter).`],
           draw: ([rows], body) => C.rankTable(body, rows.filter((r) => r.avg_value != null).map((r) => ({ id: r.state_name, name: r.state_name, sub: `${C.fmt(r.counties)} counties`, value: r.avg_value })), { valueLabel: L.name, format: L.fmt, limit: 6, selected: scope.state, onOpen: (s) => toggleScope('state', s) }),
@@ -1394,7 +1393,7 @@ function explore() {
           sub: 'Click a state to narrow to it.',
         }),
         tile({
-          title: 'Counties at the top', cls: `span-2 ${L.topic}`,
+          title: 'The top counties for what you picked', cls: `span-2 ${L.topic}`,
           queries: () => [S.layerTopQuery(layer, scope, known)],
           explain: [`The 15 counties of 10,000 people or more with the most ${L.name.toLowerCase()}, in scope.`],
           draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.fips, name: r.county_label, sub: `${people(r.population)} people`, value: r.value })), { valueLabel: L.name, format: L.fmt, limit: 8, onOpen: openEntity, href: (id) => linkTo('county', id), inCompare, onCompare: toggleCompare }),
@@ -1403,7 +1402,7 @@ function explore() {
           limits: 'Counties under 10,000 people are left out, so one small place with an odd number does not lead.',
         }))),
     h('section', { class: 'section' },
-      h('div', { class: 'section__head' }, h('h2', { text: 'What a cheaper home comes with' }), h('p', { text: 'Counties split into five groups by home value, from cheapest to priciest.' })),
+      h('div', { class: 'section__head' }, h('h2', { text: 'What you give up for a cheaper home' }), h('p', { text: 'Counties split into five groups by home value, from cheapest to priciest.' })),
       h('div', { class: 'grid-2' },
         tile({
           title: 'Cheap homes, fewer doctors and less internet', cls: 'span-2 topic-cost',
