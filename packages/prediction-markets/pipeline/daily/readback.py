@@ -1,7 +1,9 @@
 """Read the published tables back through a Publisher: the named daily_* queries at the end of index.malloy.
 
-PM_PUBLISHER is the Publisher's base URL and PM_ENVIRONMENT its environment (defaults: the agent computer's own
-Publisher, http://127.0.0.1:4000, environment box). A query that returns the row limit stops the run, since its rows
+PM_PUBLISHER is the Publisher API's base URL and PM_ENVIRONMENT the environment the package is published in
+(defaults: Credible's API at $CREDIBLE_DATA_URL, which the agent computer sets, and community-apps). A query carries
+$CREDIBLE_TOKEN as its bearer token when it is set. The agent computer's own Publisher serves no published package
+to a job, so the read-back never goes there. A query that returns the row limit stops the run, since its rows
 may be cut short; query_days asks for a range of days at a time (DAY_FROM, DAY_TO) and halves a range that still
 reaches the limit. A Publisher short of memory refuses a query with 503 until its memory falls again: query waits and
 asks again, MEMORY_WAITS long at most.
@@ -16,11 +18,13 @@ from datetime import date, datetime, timedelta
 import pyarrow as pa
 import requests
 
-BASE = os.environ.get("PM_PUBLISHER", "http://127.0.0.1:4000").rstrip("/")
-ENV = os.environ.get("PM_ENVIRONMENT", "box")
+BASE = (os.environ.get("PM_PUBLISHER") or os.environ.get("CREDIBLE_DATA_URL") or "").rstrip("/")
+ENV = os.environ.get("PM_ENVIRONMENT", "community-apps")
+# the agent computer's proxy puts the real token in place of $CREDIBLE_TOKEN, and only in this header
+HEADERS = {"Authorization": f"Bearer {os.environ['CREDIBLE_TOKEN']}"} if os.environ.get("CREDIBLE_TOKEN") else {}
 PACKAGE = "prediction-markets"
 ROW_LIMIT = 100_000
-MEMORY_WAITS = (10, 20, 30, 60, 60)  # seconds; the agent computer's Publisher looks at its memory every 5
+MEMORY_WAITS = (10, 20, 30, 60, 60)  # seconds
 
 
 class AtLimit(RuntimeError):
@@ -65,9 +69,11 @@ def _type(t: dict) -> pa.DataType:
 
 def query(name: str, givens: dict | None = None) -> pa.Table:
     """Rows of one named query as an Arrow table, typed from the result schema."""
+    if not BASE:
+        raise RuntimeError("no Publisher to read back from: $CREDIBLE_DATA_URL is not set here, and PM_PUBLISHER names none")
     url = f"{BASE}/api/v0/environments/{ENV}/packages/{PACKAGE}/models/index.malloy/query"
     for wait in (*MEMORY_WAITS, None):
-        r = requests.post(url, json={"queryName": name, "givens": givens or {}}, timeout=900)
+        r = requests.post(url, json={"queryName": name, "givens": givens or {}}, headers=HEADERS, timeout=900)
         if wait is None or r.status_code != 503 or "memory pressure" not in r.text:
             break
         print(f"{name} {givens or ''}: the Publisher is short of memory; asking again in {wait}s", flush=True)
