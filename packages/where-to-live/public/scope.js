@@ -11,7 +11,7 @@ export const TERMS = {
   'No data': 'Nobody measured this for the county, so it counts as an average 50 in the match score.',
   'County': 'The level of government below a state. The 50 states and DC are split into them. Louisiana calls them parishes, and some cities in Virginia count as their own county.',
   'Place among counties': 'Where a county sits when all of them are lined up, from 0 (the lowest) to 100 (the highest). 80 means it is higher than 80 in 100 counties.',
-  'Middle county': 'The county in the middle when all of them are lined up by this number. Half are above it and half below.',
+  'Typical county': 'The county in the middle when all of them are lined up by this number. Half are above it and half below.',
   'Hot day': 'A day with a high of 95°F or more.',
   'Mid-century': 'The average of the years 2040 to 2069, on a middle path for greenhouse gas emissions.',
   'Climate models': 'Computer simulations of the climate. The app averages 16 of them. They run a little hotter than the weather actually recorded, so it compares their future with their own past, never with the record.',

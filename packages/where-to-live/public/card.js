@@ -44,7 +44,8 @@ export function cards(context) {
  *        read: (results) => the explanation under the chart: one real mark read in plain words, a sentence or prose() parts,
  *        say: (lines, d, results) => a mark's tooltip as one sentence, terms: [a word in S.TERMS, or [word, what it means]],
  *        matters: why a reader should care, a sentence or (results) => sentence,
- *        method: what the card cannot tell the reader and why, source, note,
+ *        method: a limit that changes what the reader should conclude, shown under the chart and on the back,
+ *        limits: what else the card cannot tell the reader and why, shown on the back only, source, note,
  *        empty: what to say when there are no rows, in the reader's words, a sentence or () => sentence })
  * The reader is a stranger from a post (reference/reader.md): `read` teaches the chart on its front, and the info mark
  * turns the card over to an explanation for them, with the queries and rows folded at its end.
@@ -303,7 +304,7 @@ function howMade(spec, results, finding, title, status = 'ok', reading = '') {
     (reading || spec.sub) && part('How to read it', reading && h('p', { text: reading }), spec.sub && h('p', { text: spec.sub })),
     terms.length > 0 && part('What the words mean', h('dl', { class: 'back__terms' }, ...terms.flatMap(([word, means]) => [h('dt', { text: word }), h('dd', { text: means })]))),
     matters && part('Why it matters', h('p', {}, ...prose(matters))),
-    spec.method && part('What it can’t tell you', h('p', { text: spec.method })),
+    (spec.method || spec.limits) && part('What it can’t tell you', spec.method && h('p', { text: spec.method }), spec.limits && h('p', { text: spec.limits })),
     part('Where the numbers come from',
       from && h('p', { text: `${from}.` }),
       h('p', { text: `${chips.length ? `This card shows ${chips.join(', ')}.` : 'This card shows all of the data.'}${ignored.length ? ` It does not apply the filter${ignored.length > 1 ? 's' : ''} ${ignored.join(', ')}.` : ''}` }),
@@ -316,8 +317,13 @@ function howMade(spec, results, finding, title, status = 'ok', reading = '') {
   ].filter(Boolean)
 }
 
+/** `?credible=1` draws the page as Credible's viewer does, for the checks: the Ask buttons show, and a question is
+ *  kept on window.__asked in place of being sent. */
+const PRETEND = new URLSearchParams(location.search).get('credible') === '1'
+if (PRETEND) window.__asked = []
 /** True inside Credible's viewer: in a frame, on a Credible data host ("data" or "<env>-data"). */
 function inCredible(loc = location) {
+  if (PRETEND && loc === location) return true
   const parts = loc.host.split('.')
   const plane = parts[1] || ''
   return window.parent !== window && parts.length >= 3 && (plane === 'data' || plane.endsWith('-data'))
@@ -332,7 +338,7 @@ function credibleOrigin() {
  *  for every question asked after it, typed into its own chat as well as sent from a card, until the next one. */
 let sharedView = ''
 function shareView() {
-  if (!inCredible()) return
+  if (!inCredible() || PRETEND) return
   const { scope, route } = ctx.state()
   const title = $('#main .view-title')?.textContent || document.title
   const filters = S.scopeChips(scope, S.skipFor(route.view)).map((c) => c.label)
@@ -350,6 +356,7 @@ function shareView() {
 function askCredible(prompt, context) {
   const text = String(prompt ?? '').trim().slice(0, 4000)
   if (!text || !inCredible()) return false
+  if (PRETEND) return window.__asked.push({ prompt: text, context }) > 0
   const origin = credibleOrigin()
   sharedView = ''
   let c = context
