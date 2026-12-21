@@ -549,7 +549,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* A county's page */
 .county-lede { max-width: 70ch; }
 .county-lede strong { color: var(--text-strong); }
-.county-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-4) 0 0; }
+.county-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0 0; }
+/* A button, a link and the ask button share one row: one height, and no margin of their own. */
+.county-actions .btn { display: inline-flex; align-items: center; min-height: 34px; margin: 0; text-decoration: none; }
+.search li.search-none, .find li.search-none { cursor: default; color: var(--text-muted); max-width: 320px; }
+.search li.search-none:hover, .find li.search-none:hover { background: none; }
+/* The Find page's opening line says what the app is and what is in it, so it runs wider than a card's text. */
+.find-view .dek { max-width: none; }
+.county-lede p { margin: 0 0 var(--sp-2); }
+.county-lede__verdict { color: var(--text-strong); }
 .kpis--small { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--sp-2) 0 var(--sp-3); gap: var(--sp-3); }
 .kpis--small .kpi__value { font-size: var(--fs-2xl); }
 .two-up { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); margin-top: var(--sp-3); }
