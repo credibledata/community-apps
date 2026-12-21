@@ -1,23 +1,5 @@
 [
  {
-  "slug": "fed-dec-2026",
-  "title": "Fed decision at the December 2026 meeting",
-  "category": "fed",
-  "kalshi_event_ticker": "KXFEDDECISION-26DEC",
-  "polymarket_event_id": "770450",
-  "manifold_market_id": "5cRgP2sE8R",
-  "match_kalshi": "same",
-  "match_polymarket": "same",
-  "match_manifold": "partial",
-  "rules_note": "Each venue settles on the Fed's interest rate decision announced on 9 December 2026. Kalshi and Polymarket settle on the size of the change in the Fed's target range. Polymarket reads the top of the range. Manifold lists only one outcome, a quarter-point rise, copied from Polymarket.",
-  "gdelt_query": "\"Federal Reserve\" (decision OR \"rate cut\" OR \"rate hike\" OR FOMC)",
-  "wikipedia_articles": [
-   "Federal_Reserve",
-   "Federal_Open_Market_Committee"
-  ],
-  "picked_on": "2026-12-09"
- },
- {
   "slug": "fed-jan-2027",
   "title": "Fed decision at the January 2027 meeting",
   "category": "fed",
@@ -67,24 +49,6 @@
   "wikipedia_articles": [
    "Recession",
    "Economy_of_the_United_States"
-  ],
-  "picked_on": "2026-12-09"
- },
- {
-  "slug": "cpi-nov-2026",
-  "title": "CPI inflation for November 2026",
-  "category": "economy",
-  "kalshi_event_ticker": "KXCPIYOY-26NOV",
-  "polymarket_event_id": "1376034",
-  "manifold_market_id": "UNspZCgEun",
-  "match_kalshi": "same",
-  "match_polymarket": "same",
-  "match_manifold": "partial",
-  "rules_note": "Each venue settles on the November 2026 consumer price index from the Bureau of Labor Statistics. Kalshi and Polymarket use the 12-month change, to one decimal, as first published. Manifold uses the one-month change, adjusted for the season. That is another number from the same release.",
-  "gdelt_query": "(\"consumer price index\" OR CPI) inflation November",
-  "wikipedia_articles": [
-   "Consumer_price_index_in_the_United_States",
-   "Consumer_price_index"
   ],
   "picked_on": "2026-12-09"
  },
@@ -327,41 +291,6 @@
   "picked_on": "2026-12-09"
  },
  {
-  "slug": "israel-pm",
-  "title": "Who becomes Israel's prime minister after the 2026 election",
-  "category": "world",
-  "kalshi_event_ticker": "KXISRAELPM-26OCT27",
-  "polymarket_event_id": "81557",
-  "manifold_market_id": "thlctZn5PU",
-  "match_kalshi": "same",
-  "match_polymarket": "same",
-  "match_manifold": "same",
-  "rules_note": "Each venue settles on the first prime minister sworn in after Israel's parliamentary election on 27 October 2026.",
-  "gdelt_query": "(Israel) (\"prime minister\" OR coalition OR Knesset)",
-  "wikipedia_articles": [
-   "2026_Israeli_legislative_election",
-   "Prime_Minister_of_Israel"
-  ],
-  "picked_on": "2026-12-09"
- },
- {
-  "slug": "netanyahu-out",
-  "title": "Netanyahu out as prime minister by the end of 2026",
-  "category": "world",
-  "kalshi_event_ticker": null,
-  "polymarket_event_id": "34051",
-  "manifold_market_id": "nyyupACZLR",
-  "match_kalshi": null,
-  "match_polymarket": "same",
-  "match_manifold": "close",
-  "rules_note": "Polymarket and Manifold ask whether Netanyahu leaves office as prime minister by the end of 2026. Polymarket counts an announced resignation. Manifold follows Metaculus, a forecasting site, and counts a suspension or an acting prime minister. Kalshi has no event with this window.",
-  "gdelt_query": "\"Netanyahu\"",
-  "wikipedia_articles": [
-   "Benjamin_Netanyahu"
-  ],
-  "picked_on": "2026-12-09"
- },
- {
   "slug": "venezuela-leader-2026",
   "title": "Who leads Venezuela at the end of 2026",
   "category": "world",
@@ -451,24 +380,6 @@
   "picked_on": "2026-12-09"
  },
  {
-  "slug": "russia-ukraine-ceasefire",
-  "title": "A Russia-Ukraine ceasefire",
-  "category": "world",
-  "kalshi_event_ticker": null,
-  "polymarket_event_id": "478472",
-  "manifold_market_id": "EzZLpOlLCg",
-  "match_kalshi": null,
-  "match_polymarket": "same",
-  "match_manifold": "close",
-  "rules_note": "Polymarket and Manifold ask whether Russia and Ukraine reach a ceasefire. Polymarket counts any pause in fighting both sides agree to, by dates running to mid 2027. Manifold needs a formal ceasefire along the whole front that takes effect in 2026. Kalshi has no ceasefire event open.",
-  "gdelt_query": "(Russia Ukraine) (ceasefire OR \"peace deal\" OR \"peace talks\")",
-  "wikipedia_articles": [
-   "Russo-Ukrainian_war_(2022–present)",
-   "Peace_negotiations_in_the_Russo-Ukrainian_war_(2022–present)"
-  ],
-  "picked_on": "2026-12-09"
- },
- {
   "slug": "putin-out",
   "title": "Putin out as president of Russia",
   "category": "world",
@@ -503,23 +414,6 @@
   "picked_on": "2026-12-09"
  },
  {
-  "slug": "time-poy-2026",
-  "title": "TIME Person of the Year 2026",
-  "category": "culture",
-  "kalshi_event_ticker": "KXTIME-26",
-  "polymarket_event_id": "528018",
-  "manifold_market_id": "2z9QdLUL2Q",
-  "match_kalshi": "same",
-  "match_polymarket": "same",
-  "match_manifold": "close",
-  "rules_note": "Each venue settles on the person or thing TIME names Person of the Year for 2026. Manifold groups some answers together.",
-  "gdelt_query": "\"Person of the Year\"",
-  "wikipedia_articles": [
-   "Time_Person_of_the_Year"
-  ],
-  "picked_on": "2026-12-09"
- },
- {
   "slug": "best-ai-2026",
   "title": "Which company has the top AI model at the end of 2026",
   "category": "science_tech",
@@ -550,23 +444,6 @@
   "gdelt_query": "\"Best Picture\" (Oscar OR Oscars OR \"Academy Awards\")",
   "wikipedia_articles": [
    "99th_Academy_Awards"
-  ],
-  "picked_on": "2026-12-09"
- },
- {
-  "slug": "game-awards-goty-2026",
-  "title": "Game of the Year at The Game Awards 2026",
-  "category": "culture",
-  "kalshi_event_ticker": "KXGAMEAWARDS-2026",
-  "polymarket_event_id": "797729",
-  "manifold_market_id": "OgdzQl6Stt",
-  "match_kalshi": "same",
-  "match_polymarket": "same",
-  "match_manifold": "same",
-  "rules_note": "Each venue settles on the Game of the Year winner at The Game Awards on 10 December 2026.",
-  "gdelt_query": "\"Game Awards\" OR \"Game of the Year\"",
-  "wikipedia_articles": [
-   "The_Game_Awards_2026"
   ],
   "picked_on": "2026-12-09"
  },
@@ -739,5 +616,80 @@
    "2026–27_NHL_season"
   ],
   "picked_on": "2026-12-09"
+ },
+ {
+  "slug": "stranger-things-episode-released",
+  "title": "New \"Stranger Things\" episode released by...?",
+  "category": "culture",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "145916",
+  "manifold_market_id": null,
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-21 from Polymarket's event, the venue whose terms define it. Rules not read by a person yet.",
+  "gdelt_query": "things stranger episode",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-21"
+ },
+ {
+  "slug": "avengers-doomsday-cast",
+  "title": "Avengers: Doomsday Cast",
+  "category": "culture",
+  "kalshi_event_ticker": "KXROLEINPRODUCTIONDOOMSDAY",
+  "polymarket_event_id": "333162",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "close",
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-21 from Kalshi's event, the venue whose terms define it. Polymarket matched by rule (high confidence): titles share 0.54 of their weighted words (avengers, doomsday); 100% of outcomes named on both. Rules not read by a person yet.",
+  "gdelt_query": "doomsday avengers cast",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-21"
+ },
+ {
+  "slug": "men-s-2027-college-basketball",
+  "title": "Men's 2027 College Basketball Champion",
+  "category": "sports",
+  "kalshi_event_ticker": "KXMARMAD-27",
+  "polymarket_event_id": null,
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": null,
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-21 from Kalshi's event, the venue whose terms define it. Rules not read by a person yet.",
+  "gdelt_query": "men college champion",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-21"
+ },
+ {
+  "slug": "highest-grossing-movie-2026",
+  "title": "Highest grossing movie in 2026",
+  "category": "culture",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "79831",
+  "manifold_market_id": null,
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-21 from Polymarket's event, the venue whose terms define it. Rules not read by a person yet.",
+  "gdelt_query": "grossing movie highest",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-21"
+ },
+ {
+  "slug": "mvp",
+  "title": "MVP Winner",
+  "category": "sports",
+  "kalshi_event_ticker": "KXNFLMVP-27",
+  "polymarket_event_id": "315364",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "close",
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-21 from Kalshi's event, the venue whose terms define it. Polymarket matched by rule (high confidence): titles share 0.54 of their weighted words (mvp); 97% of outcomes named on both. Rules not read by a person yet.",
+  "gdelt_query": "mvp season 27",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-21"
  }
 ]
