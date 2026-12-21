@@ -210,6 +210,7 @@ check passes at both sizes. The frame shows the lead chart's `method` only on it
     with a mark to click);
   - a caveat under more than half the charts on a view;
   - buttons in one row that do not line up;
+  - a page wider than the screen at 390 px, which slides sideways under the reader's thumb;
   - lines that say the same thing with only the numbers changed, or four lines in one list that open alike;
   - a search box that answers a name it does not have with nothing;
   - with the page drawn as Credible shows it (`?credible=1`), an Ask button whose question holds the model's

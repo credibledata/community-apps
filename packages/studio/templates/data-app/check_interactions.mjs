@@ -573,6 +573,9 @@ async function checkHeadline(size) {
       notes.push(`page | headline check ${size} | the app has no headline check`)
       return 'none'
     }
+    // A row of buttons or a long label that runs past the edge makes the whole page slide sideways on a phone.
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    if (wide > 1) find('page', `first view at ${size}`, `the page is ${wide} px wider than the screen, so it slides sideways: find what runs past the edge (a row of buttons, a long label, a table) and let it wrap or scroll inside itself`)
     const ok = (await p.evaluate(() => document.body.dataset.check)) === 'ok'
     if (ok) notes.push(`page | headline check ${size} | passed`)
     else find('page', `headline check ${size}`, banner.replace(/\s*\n\s*/g, '; ').slice(0, 300))
