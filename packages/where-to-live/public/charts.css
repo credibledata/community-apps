@@ -156,6 +156,8 @@
 .fx-diagonal { stroke: var(--text-soft); stroke-dasharray: 4 3; }
 .fx-join { stroke: var(--border-strong); stroke-width: 2; }
 .fx-row { fill: transparent; }
+/* A dumbbell row takes the click and the hover: its label, line, dots and number, drawn over it, let the pointer through. */
+.fx-dumbbell rect.fx-row ~ * { pointer-events: none; }
 .fx-row:hover, .fx-row.is-on { fill: var(--surface-2); }
 .fx-brush .selection { fill: var(--accent); fill-opacity: 0.08; stroke: var(--accent); }
 .fx-band { fill: none; stroke-opacity: 0.3; transition: stroke-opacity .15s; }
@@ -180,8 +182,13 @@
 .fx [data-link] { transition: opacity .18s ease, stroke-width .18s ease; }
 .has-hot [data-link]:not(.fx-hot) { opacity: .32 !important; }
 svg .fx-hot { stroke: var(--text-strong); stroke-width: 1.5px; paint-order: stroke; }
+/* A map fades under one veil, the same .32 of each colour as the rule above, and draws the lit shape again on top. */
+.fx-veil { fill: var(--bg); opacity: 0; pointer-events: none; transition: opacity .18s ease; }
+.has-veil .fx-veil { opacity: .68; }
+.fx-veil-hot { display: none; pointer-events: none; stroke: var(--text-strong); stroke-width: 1.5px; paint-order: stroke; }
+.has-veil .fx-veil-hot { display: inline; }
 .rt tr { transition: background-color .18s ease; }
 .rt tr.fx-hot { background: var(--accent-soft); }
 .rt__name a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .rt__name a:hover { color: var(--accent); text-decoration-color: currentColor; }
-@media (prefers-reduced-motion: reduce) { .fx [data-link], .rt tr { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fx [data-link], .fx-veil, .rt tr { transition: none; } }

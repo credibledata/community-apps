@@ -286,13 +286,40 @@ function relink() {
   const k = CSS.escape(linked)
   for (const n of document.querySelectorAll(`[data-link="${k}"], tr[data-id="${k}"]`)) {
     n.classList.add('fx-hot')
-    n.closest('svg, table')?.classList.add('has-hot')
+    const box = n.closest('svg, table')
+    if (box?.__veil) box.__veil(n)
+    else box?.classList.add('has-hot')
   }
 }
 function linkOff() {
   linked = null
   for (const n of document.querySelectorAll('.fx-hot')) n.classList.remove('fx-hot')
   for (const n of document.querySelectorAll('.has-hot')) n.classList.remove('has-hot')
+  for (const n of document.querySelectorAll('.has-veil')) n.__veil(null)
+}
+/** A map's linked hover: one veil over the map and the lit shape drawn again above it. Fading each of thousands of
+ * shapes instead makes the browser repaint them all on every move, which drops a county map to about 15 frames a
+ * second. `under` is the node the veil and the copy go before, so borders and the selected ring stay on top. */
+function veil(svg, under) {
+  const NS = 'http://www.w3.org/2000/svg'
+  const vb = svg.viewBox.baseVal
+  const cover = document.createElementNS(NS, 'rect')
+  for (const [k, v] of Object.entries({ x: vb.x, y: vb.y, width: vb.width, height: vb.height, class: 'fx-veil', 'aria-hidden': 'true' })) cover.setAttribute(k, v)
+  const copy = document.createElementNS(NS, 'path')
+  copy.setAttribute('class', 'fx-veil-hot')
+  copy.setAttribute('aria-hidden', 'true')
+  svg.insertBefore(cover, under)
+  svg.insertBefore(copy, under)
+  svg.__veil = (n) => {
+    svg.classList.toggle('has-veil', Boolean(n))
+    if (!n) return
+    // The veil takes the colour behind the map, which is the page's or a card's by the app's look and mode.
+    let at = svg.parentElement
+    while (at && getComputedStyle(at).backgroundColor === 'rgba(0, 0, 0, 0)') at = at.parentElement
+    cover.style.fill = at ? getComputedStyle(at).backgroundColor : ''
+    copy.setAttribute('d', n.getAttribute('d'))
+    copy.style.fill = n.style.fill
+  }
 }
 
 /** With nothing to draw, say so in the card. */
@@ -935,9 +962,11 @@ export function choropleth(el, topo, values, opts = {}) {
       .style('fill', (f) => (num(values.get(keyOf(f))) ? c.at(values.get(keyOf(f))) : noData()))
       .each(function (f) { const k = keyOf(f); if (num(values.get(k))) { pickable(this, k, onPick, `${k}: ${format(values.get(k))}`, k === selected, object !== 'counties'); if (opts.linkOf && onPick) this.setAttribute('data-link', opts.linkOf(k)) } })
     hover(shapes, (f) => { const k = keyOf(f); const v = values.get(k); return [k, num(v) ? format(v) : 'No data', ...(tip ? [tip(k, v)].flat() : [])] })
-    if (borders) svg.append('path').attr('class', 'mesh').attr('d', path(topojson.mesh(topo, topo.objects[borders], (a, b) => a !== b)))
+    const top = svg.append('g')
+    veil(svg.node(), top.node())
+    if (borders) top.append('path').attr('class', 'mesh').attr('d', path(topojson.mesh(topo, topo.objects[borders], (a, b) => a !== b)))
     const on = features.find((f) => keyOf(f) === selected)
-    if (on) svg.append('path').attr('class', 'area-ring').attr('d', path(on)).attr('aria-hidden', 'true')
+    if (on) top.append('path').attr('class', 'area-ring').attr('d', path(on)).attr('aria-hidden', 'true')
     el.classList.add('map')
     return [svg.node(), legend(c, legendTitle, [], legendFormat), notes(notOnMap(missing))]
   })
