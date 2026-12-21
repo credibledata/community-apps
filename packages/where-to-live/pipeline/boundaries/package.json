@@ -1,0 +1,17 @@
+{
+  "name": "where-to-live-boundaries",
+  "private": true,
+  "description": "Builds public/vendor/maps/counties-2024-albers.json from the Census 2024 cartographic boundary counties.",
+  "type": "module",
+  "scripts": {
+    "build": "node build_topo.mjs"
+  },
+  "dependencies": {
+    "d3-geo": "3.1.1",
+    "d3-geo-projection": "4.0.0",
+    "shapefile": "0.6.6",
+    "topojson-client": "3.1.0",
+    "topojson-server": "3.0.1",
+    "topojson-simplify": "3.0.3"
+  }
+}

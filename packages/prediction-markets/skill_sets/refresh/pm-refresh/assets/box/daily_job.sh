@@ -8,7 +8,8 @@
 # Python 3.12 and the pinned libraries with uv (cache and interpreter under ./.uv), runs pipeline/daily/run.py for the
 # day into ./out (the rows each table must add, all stamped with this run's built_at), and writes ./load_plan.json:
 # what each load_database_table call takes, pm_meta last. PM_PUBLISHER and PM_ENVIRONMENT name the read-back
-# Publisher (default: this computer's own, http://127.0.0.1:4000, box).
+# Publisher (default: Credible's API at $CREDIBLE_DATA_URL, community-apps; this computer's own Publisher serves no
+# published package to a job).
 # Exit codes: 0 the rows and the plan are written; 2 refused (run inside the mount, not a day, or a day after today);
 # 3 the preflight failed (nothing installed or fetched); 4 the install failed (nothing fetched); 5 the refresh failed
 # (the log names the step; nothing written); 6 the files failed their check (no plan written); 7 refused, the stored
@@ -22,7 +23,7 @@ DAY="${1:-$(date -u +%F)}"
 [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "not a day: $DAY (YYYY-MM-DD)" >&2; exit 2; }
 # a later day would stamp built_at in the future, and every run before that day would be refused (exit 7)
 [[ ! "$DAY" > "$(date -u +%F)" ]] || { echo "refusing a day after today in UTC: $DAY" >&2; exit 2; }
-export PM_PUBLISHER="${PM_PUBLISHER:-http://127.0.0.1:4000}" PM_ENVIRONMENT="${PM_ENVIRONMENT:-box}"
+export PM_PUBLISHER="${PM_PUBLISHER:-${CREDIBLE_DATA_URL:-}}" PM_ENVIRONMENT="${PM_ENVIRONMENT:-community-apps}"
 # Sized for the agent computer: 8 GiB shared with its own Publisher and with this job's files (the install, DuckDB's
 # spill), which on that computer count against its memory. The steps run side by side, and with the full build's
 # sizes (2-3 GB a connection, three venues at once) they asked for more than the computer has. pipeline/daily/duck.py

@@ -65,7 +65,8 @@ package mount into its directory. After a change to the daily pipeline, rerun th
 ## The daily refresh
 
 `pipeline/daily/run.py OUT` rebuilds this winter's rows of the daily tables in a tree whose `data-local` starts empty:
-it reads the published tables back through a Publisher (`SNOWLINE_PUBLISHER`, `SNOWLINE_ENVIRONMENT`), fetches this
+it reads the published tables back through a Publisher (`SNOWLINE_PUBLISHER`, `SNOWLINE_ENVIRONMENT`; by default
+Credible's API at `$CREDIBLE_DATA_URL` with `$CREDIBLE_TOKEN`, environment `community-apps`), fetches this
 season from the public sources with the full refresh's own fetchers, builds the day's tables into `OUT/built` and
 writes the rows to add, one Parquet per table that changed, and `manifest.json` into OUT. A failed step writes
 nothing. `SNOWLINE_TODAY` pins the day. `tooling/daily_check.py FULL_TABLES OUT` is its equality gate: every daily

@@ -12,6 +12,7 @@ reads, and an HTML app in the package's `public/` directory, served by Publisher
 | Avalanches in Colorado | Where, when and how Colorado's avalanches run, how storms and warm-ups drive them, and who gets caught, from CAIC reports and SNOTEL | [`packages/avalanche`](packages/avalanche) |
 | Forever Market | What sells, what to craft, how to level a profession, where to farm and which cross-faction trades pay on WoW: Forever's US auction houses, updated hourly | [`packages/wow-forever-market`](packages/wow-forever-market) |
 | Snowline | Today's snow at the world's ski areas against each one's own normal, where to ski in a given week, every area's terrain, and sixty winters of snow cover | [`packages/snow-and-skiing`](packages/snow-and-skiing) |
+| Where to live | Every US county scored on its climate, cost, safety and health, daily life and kind of place against what a reader wants, mapped and explained, with hot days by mid-century, who moves where, and counties side by side | [`packages/where-to-live`](packages/where-to-live) |
 
 ## Layout
 

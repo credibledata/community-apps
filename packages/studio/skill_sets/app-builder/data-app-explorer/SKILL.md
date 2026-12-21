@@ -136,8 +136,8 @@ finding. Label marks directly rather than with legends, keeping a key only where
 
 **Every card is written for a stranger.** The reader came from a post and does not read charts for a living;
 `reference/reader.md` says who they are and what each card owes them, and it is part of this skill, not an extra.
-In short: a title in the reader's words, never a statistic's name; under each chart a plain explanation, with no label in front of it, that
-reads one real mark aloud (`read`); chances and shares as counts ("57 in 100", `C.outOf`); outcomes and groups
+In short: a title in the reader's words, never a statistic's name; under a chart whose form they may not know, a plain explanation, with no label in front of it, that
+reads one real mark aloud (`read`), and none under a plain bar or line chart; chances and shares as counts ("57 in 100", `C.outOf`); outcomes and groups
 named as the reader would name them; every tooltip a sentence (`say`); every word they may not know replaced or
 given a meaning (`terms`). Every sentence is one a person would say aloud to a friend: short, one idea each, and
 no formula repeated from card to card (`reference/reader.md`, "Say it plainly"). The form stays as rich as the
@@ -147,8 +147,9 @@ finding deserves: the card teaches it.
 sentences built from the data, with the entity they name in bold ("**Idaho** grew fastest, +6.1%"): what the reader
 is looking at, what it shows, and, for a comparison, which places or groups are being compared, by name. Someone who
 has never seen the subject should get each card from its title, its explanation and its finding alone. Every card
-has a method note, one plain line on what it cannot tell the reader and why: a missing period, rows without a place,
-"associations, not causes". The rule that made a number (a threshold, a split, a median, a proxy, a baseline) goes
+says what it cannot tell the reader and why, in one plain line: a missing period, rows without a place,
+"associations, not causes". A limit that changes what the reader should conclude goes under the chart (`method`);
+every other one goes behind the info mark (`limits`), so a view does not end every chart on a caveat. The rule that made a number (a threshold, a split, a median, a proxy, a baseline) goes
 on the info mark's back, in an `explain` line under "For the curious", never as the card's first words; a reader who
 checks a number finds it on the same card. **No sentence is typed:** a verdict ("Yes."), a
 count of months, a period, a superlative ("the most of any month") comes from the rows, and a claim the rows do not
@@ -167,7 +168,7 @@ under about 5,000 px at desktop width, so a long Explore splits a section into i
 - **Queries** go through the frame's `query()`: one request per distinct text, at most four in flight, results kept
   for the session, so moving between views is instant the second time.
 - **Cards load lazily** and drop a stale answer; each has a loading, an empty and an error state, as the frame's
-  `tile()` does, and has an info mark (ⓘ) in its corner that turns it over to the card explained for its reader: how to read it (`read`, `sub`), what its words mean (`terms`), why it matters (`matters`), what it cannot tell them (`method`) and where the numbers come from; then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this".
+  `tile()` does, and has an info mark (ⓘ) in its corner that turns it over to the card explained for its reader: how to read it (`read`, `sub`), what its words mean (`terms`), why it matters (`matters`), what it cannot tell them (`method`, `limits`) and where the numbers come from; then, folded, each query with what it counts (`explain`), its rows and a CSV of them, and, inside Credible, "Ask Credible about this".
   A new scope on the same view draws every card again in place: marks move, numbers count, and the card the reader
   clicked holds still. `tile()` comes from the shared `card.js`; keep it and the frame's `chartBox()` and `paint()`
   as they are; they do this.
@@ -220,11 +221,13 @@ On top of the checks in `data-app-page`:
   is true in the page (`document.fonts.check` is true even when the face is missing), and the shots show the serif
   in ledes and descriptions.
 - No label overlaps another or runs off its chart in any shot, at either width.
-- Every card has a finding and a method note; every chart card has an explanation under it and a tooltip that
-  is a sentence; no card's front uses a word its reader may not know without a meaning in its `terms`; and each info
-  mark's back opens on how to read the card and gives, under "For the curious", a definition for every query.
-- The cold read in `reference/reader.md`, "Check it", is done from the final phone shots, and every card it
-  faulted is fixed and shot again.
+- Every card has a finding, and its limits in `method` or `limits`; a chart in a form a newcomer may not know has
+  an explanation under it, and a plain bar or line chart has none that only names its marks; every chart has a
+  tooltip that is a sentence; no card's front uses a word its reader may not know without a meaning in its `terms`; and each info
+  mark's back opens on how to read the card, where it has an explanation, and gives, under "For the curious", a definition for every query.
+- The cold read in `reference/reader.md`, "Check it", is done: first the title test, from the titles alone, then
+  from the final shots at both widths, every view as a whole and every chart card. Its record, `checks/cold-read.md`, is for the final files and holds no
+  `STUCK` line: the pull request's check fails without it.
 - The app names its theme on `<html>`, and every view reads well with `?mode=dark` too; after any colour override,
   `reference/palette-check.md` prints `palette ok` in both modes.
 - Every scope control changes every card that should respond; a card that ignores a key says so.
@@ -243,4 +246,4 @@ On top of the checks in `data-app-page`:
 
 Add to your hand-over: the three candidate headlines and the one you picked, the views, the scope keys, the entity, the native chart and why, the theme you chose and why, and
 what each category colour means, any card that ignores a key, each chart's form and the form it beat, who did the
-cold read and each card it changed, and how the app differs from the plan.
+cold read and what it changed, and how the app differs from the plan.

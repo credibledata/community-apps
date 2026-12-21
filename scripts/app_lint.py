@@ -12,6 +12,9 @@ It reads only files, so it runs anywhere. What it checks, for an app built on th
 - `checks/interaction.json`, the receipt `check_interactions.mjs --receipt` writes, is for these very files (its
   digest of `public/` is theirs), its headline check passed at both sizes, and it holds no finding, or only
   findings that `checks/accepted.md` repeats word for word beside a reason.
+- `checks/cold-read.md`, the record of the cold read, someone reading the finished app as a stranger, is for these very files
+  (its `public:` line is their digest), says who read it (`read by:`), and leaves nothing the reader was stuck on
+  (no `- STUCK:` line).
 
 An app from before the shared card has no `public/card.js`: it is left alone, with a note. A revisit brings the card.
 Exit status 1 when anything fails.
@@ -28,6 +31,7 @@ from pathlib import Path
 SHARED = ("card.js", "cards.css", "charts.js", "charts.css", "themes.css")
 RECEIPT = Path("checks") / "interaction.json"
 ACCEPTED = Path("checks") / "accepted.md"
+FIRST_READ = Path("checks") / "cold-read.md"
 SIZES = ("1280x800", "390x844")
 APPS_PAGE = "https://community.credibledata.com/apps/#"
 
@@ -74,6 +78,7 @@ def lint(package: Path, templates: Path) -> tuple[list[str], list[str]]:
     for own in ("function tile(", "function howMade("):
         if own in app:
             problems.append(f"public/app.js still defines {own.rstrip('(')}() of its own: the card is card.js")
+    problems += first_read(package, digest_of(public))
     receipt = package / RECEIPT
     if not receipt.is_file():
         problems.append(f"{RECEIPT} is missing: run check_interactions.mjs <package>/index.html --receipt {RECEIPT} from the package's root, and commit it")
@@ -95,6 +100,25 @@ def lint(package: Path, templates: Path) -> tuple[list[str], list[str]]:
     return problems, []
 
 
+def first_read(package: Path, digest: str) -> list[str]:
+    """Problems with the record of the cold read: the app read as a stranger, on the files in the pull request."""
+    record = package / FIRST_READ
+    if not record.is_file():
+        return [f"{FIRST_READ} is missing: read the finished app as a stranger, as the studio's reader.md says under \"The cold read\", and commit the record"]
+    text = record.read_text(errors="replace")
+    problems = []
+    named = re.search(r"^public:\s*([0-9a-f]{64})\s*$", text, re.M)
+    if not named:
+        problems.append(f"{FIRST_READ} names no files: its `public:` line holds the digest that checks/interaction.json gives")
+    elif named.group(1) != digest:
+        problems.append(f"{FIRST_READ} was written before the last edit under public/: shoot the app again and read it again")
+    if not re.search(r"^read by:\s*\S", text, re.M):
+        problems.append(f"{FIRST_READ} does not say who read it: a `read by:` line")
+    for stuck in re.findall(r"^\s*-\s*STUCK:\s*(.+)$", text, re.M):
+        problems.append(f"the cold read was stuck on: {stuck.strip()}")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("packages", nargs="+", type=Path)
@@ -108,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
         for p in problems:
             print(f"FAIL  {package.name}: {p}")
         if not problems and not notes:
-            print(f"ok    {package.name}: shared files current, interaction check clean on these files")
+            print(f"ok    {package.name}: shared files current, interaction check clean and cold read done on these files")
         failed += len(problems)
     return 1 if failed else 0
 
