@@ -297,28 +297,43 @@ function linkOff() {
   for (const n of document.querySelectorAll('.has-hot')) n.classList.remove('has-hot')
   for (const n of document.querySelectorAll('.has-veil')) n.__veil(null)
 }
-/** A map's linked hover: one veil over the map and the lit shape drawn again above it. Fading each of thousands of
- * shapes instead makes the browser repaint them all on every move, which drops a county map to about 15 frames a
- * second. `under` is the node the veil and the copy go before, so borders and the selected ring stay on top. */
+/** A map's linked hover: one veil over the map and each lit shape drawn again above it. Fading each of thousands of
+ * shapes instead makes the browser repaint them all on every move, which drops a county map to 15 to 20 frames a
+ * second. `under` is the node the veil and the copies go before, so borders and the selected ring stay on top. A
+ * shape's copy takes its `data-fill`, its colour after any motion, since a redraw animates the fill from the old one. */
 function veil(svg, under) {
   const NS = 'http://www.w3.org/2000/svg'
   const vb = svg.viewBox.baseVal
   const cover = document.createElementNS(NS, 'rect')
   for (const [k, v] of Object.entries({ x: vb.x, y: vb.y, width: vb.width, height: vb.height, class: 'fx-veil', 'aria-hidden': 'true' })) cover.setAttribute(k, v)
-  const copy = document.createElementNS(NS, 'path')
-  copy.setAttribute('class', 'fx-veil-hot')
-  copy.setAttribute('aria-hidden', 'true')
+  const lit = document.createElementNS(NS, 'g')
+  lit.setAttribute('aria-hidden', 'true')
   svg.insertBefore(cover, under)
-  svg.insertBefore(copy, under)
+  svg.insertBefore(lit, under)
+  // Copies stay while the veil fades out, so the last lit shape does not dim on the way; the next light clears them.
+  let stale = false
+  let clear = 0
   svg.__veil = (n) => {
-    svg.classList.toggle('has-veil', Boolean(n))
-    if (!n) return
-    // The veil takes the colour behind the map, which is the page's or a card's by the app's look and mode.
-    let at = svg.parentElement
-    while (at && getComputedStyle(at).backgroundColor === 'rgba(0, 0, 0, 0)') at = at.parentElement
-    cover.style.fill = at ? getComputedStyle(at).backgroundColor : ''
+    clearTimeout(clear)
+    if (!n) {
+      svg.classList.remove('has-veil')
+      stale = true
+      clear = setTimeout(() => { if (stale) lit.replaceChildren() }, 250)
+      return
+    }
+    if (stale) { lit.replaceChildren(); stale = false }
+    if (!svg.classList.contains('has-veil')) {
+      // The veil takes the colour behind the map, which is the page's or a card's by the app's look and mode.
+      let at = svg.parentElement
+      while (at && getComputedStyle(at).backgroundColor === 'rgba(0, 0, 0, 0)') at = at.parentElement
+      cover.style.fill = at ? getComputedStyle(at).backgroundColor : ''
+      svg.classList.add('has-veil')
+    }
+    const copy = document.createElementNS(NS, 'path')
+    copy.setAttribute('class', 'fx-veil-hot')
     copy.setAttribute('d', n.getAttribute('d'))
-    copy.style.fill = n.style.fill
+    copy.style.fill = n.getAttribute('data-fill') || n.style.fill
+    lit.append(copy)
   }
 }
 
@@ -959,7 +974,7 @@ export function choropleth(el, topo, values, opts = {}) {
     const svg = d3.create('svg').attr('viewBox', `0 0 ${w} ${ht}`).attr('role', 'img').attr('aria-label', label)
     const shapes = svg.append('g').selectAll('path').data(features).join('path').attr('d', path)
       .attr('class', (f) => `area${keyOf(f) === selected ? ' is-selected' : ''}`)
-      .style('fill', (f) => (num(values.get(keyOf(f))) ? c.at(values.get(keyOf(f))) : noData()))
+      .attr('data-fill', (f) => (num(values.get(keyOf(f))) ? c.at(values.get(keyOf(f))) : noData())).style('fill', function () { return this.getAttribute('data-fill') })
       .each(function (f) { const k = keyOf(f); if (num(values.get(k))) { pickable(this, k, onPick, `${k}: ${format(values.get(k))}`, k === selected, object !== 'counties'); if (opts.linkOf && onPick) this.setAttribute('data-link', opts.linkOf(k)) } })
     hover(shapes, (f) => { const k = keyOf(f); const v = values.get(k); return [k, num(v) ? format(v) : 'No data', ...(tip ? [tip(k, v)].flat() : [])] })
     const top = svg.append('g')
