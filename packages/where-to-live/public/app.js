@@ -490,8 +490,8 @@ const reader = () => S.getReader()
 // ---- The factors: the question each asks the reader, its target, and how a row is put in words ----
 
 const FACT = {
-  summer: { q: 'How hot can summers get?', name: 'Summer heat', raw: (r) => `July highs averaging ${deg(r.july_high_f)}`, good: (r) => `July highs near ${deg(r.july_high_f)}`, bad: (r) => `July highs of ${deg(r.july_high_f)}` },
-  winter: { q: 'How cold can winters get?', name: 'Winter cold', raw: (r) => `January lows averaging ${deg(r.jan_low_f)}`, good: (r) => `January lows near ${deg(r.jan_low_f)}`, bad: (r) => `January lows of ${deg(r.jan_low_f)}` },
+  summer: { q: 'How warm do you like summers?', name: 'Summer heat', raw: (r) => `July highs averaging ${deg(r.july_high_f)}`, good: (r) => `July highs near ${deg(r.july_high_f)}`, bad: (r) => `July highs of ${deg(r.july_high_f)}` },
+  winter: { q: 'How cold do you like winters?', name: 'Winter cold', raw: (r) => `January lows averaging ${deg(r.jan_low_f)}`, good: (r) => `January lows near ${deg(r.jan_low_f)}`, bad: (r) => `January lows of ${deg(r.jan_low_f)}` },
   snow: { q: 'How much snow?', name: 'Snow', raw: (r) => `about ${R(r.annual_snow_in)} inches of snow a year`, good: (r) => (r.annual_snow_in < 2 ? 'almost no snow' : `about ${R(r.annual_snow_in)} inches of snow`), bad: (r) => (r.annual_snow_in < 2 ? 'almost no snow' : `${R(r.annual_snow_in)} inches of snow`) },
   muggy: { q: 'Do sticky summers bother you?', name: 'Muggy summers', raw: (r) => `a July dew point of ${deg(r.july_dewpoint_f)}`, good: () => 'dry summer air', bad: () => 'sticky summers' },
   future_heat: { q: 'Will it get much hotter by mid-century?', name: 'Heat to come', raw: (r) => `about ${R(r.hot_days_95f_added)} more days over 95°F by mid-century`, good: (r) => (r.hot_days_95f_added < 5 ? 'little extra heat ahead' : `only ${R(r.hot_days_95f_added)} more hot days ahead`), bad: (r) => `${R(r.hot_days_95f_added)} more days over 95°F ahead` },
@@ -666,14 +666,14 @@ function overview() {
     ...prose(['All ', { b: C.fmt(k.county_count) }, ' US counties, scored on what you want from a place to live. Each opens to its weather now and in 2050, home costs, who moves in and out, and where its people have friends. ', activePreset() ? `This list starts from “${activePreset().label}”. Pick another start, or ` : 'This list is scored on what you set. Pick a start, or ']),
     h('a', { href: '#what-matters', text: 'say what matters to you', onclick: (e) => { e.preventDefault(); $('#what-matters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }), '.'))
   const find = h('div', { class: 'find', role: 'search' },
-    h('label', { for: 'find', text: 'Look up a county' }),
+    h('label', { for: 'find', text: 'Open a place' }),
     h('input', { id: 'find', type: 'search', placeholder: 'Type a county or a state', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'find-list', 'aria-autocomplete': 'list' }),
     h('ul', { id: 'find-list', role: 'listbox', hidden: true }))
   wireSearch($('input', find), $('ul', find))
   const presets = h('div', { class: 'presets', role: 'group', 'aria-label': 'Start from', 'data-redraw': 'presets' },
     h('span', { class: 'presets__label', text: 'Start from' }),
     ...PRESETS.map((p) => h('button', { type: 'button', class: 'btn preset', 'aria-pressed': String(activePreset()?.id === p.id), text: p.label, onclick: () => applyReader(p.reader) })))
-  const ask = askButton('Ask Credible why these match',
+  const ask = askButton('Ask Credible’s AI why these match',
     () => { const best = $('#main .headline b')?.textContent; return `Why is ${best || 'the first county on my list'} my best match? What one change to what I asked for would change my list the most?` },
     [{ label: 'where to look', value: 'Run match -> top_matches with the reader givens.' }, { label: 'what the reader asked for', value: readerWords().slice(0, 900) }, { label: 'shape of the answer', value: 'Lead with the answer in two sentences, then at most three short points.' }])
   const lead = tile({
@@ -779,9 +779,9 @@ function controls(live) {
     return h('label', { class: 'target' }, h('span', { class: 'target__text' }, out), input)
   }
   const target = (f) => {
-    if (f === 'summer') return slider('july', 'July high you want', (v) => `July highs around ${v}°F`)
-    if (f === 'winter') return slider('jan', 'January low you can live with', (v) => `January lows around ${v}°F`)
-    if (f === 'snow') return radios('c_snow', [['none', 'None'], ['some', 'Some'], ['lots', 'Lots']], 'How much snow', (v) => applyReader({ snow: v }))
+    if (f === 'summer') return slider('july', 'July high you want', (v) => `July afternoons near ${v}°F. Hotter and cooler places both score lower.`)
+    if (f === 'winter') return slider('jan', 'January low you can live with', (v) => `January nights near ${v}°F. Colder and milder places both score lower.`)
+    if (f === 'snow') return radios('c_snow', [['none', 'None (under 2 in a year)'], ['some', 'Some (10 to 40 in)'], ['lots', 'Lots (60 in or more)']], 'How much snow', (v) => applyReader({ snow: v }))
     if (f === 'housing') {
       const rentBox = slider('rent', 'Monthly rent budget', (v) => `Rent up to $${C.fmt(v)} a month`, 50)
       const homeBox = slider('home', 'Home budget', (v) => `A home up to $${C.fmt(v)}`, 25000)
@@ -851,7 +851,7 @@ function entity() {
     const verdict = f?.ranking_score != null ? ['For you it scores ', { b: String(R(f.ranking_score)) }, ' out of 100. ', whyLine(f)] : []
     lede.replaceChildren(...(verdict.length ? [h('p', { class: 'county-lede__verdict' }, ...prose(verdict))] : []), h('p', {}, ...prose(s)))
   })
-  const ask = askButton(`Ask Credible about ${name(id)}`, `What is it like to live in ${name(id)}? What would I be giving up?`,
+  const ask = askButton(`Ask Credible’s AI about ${name(id)}`, `What is it like to live in ${name(id)}? What would I be giving up?`,
     [{ label: 'where to look', value: `Run county -> profile and match -> county_fit for fips ${id}, with the reader givens.` }, { label: 'shape of the answer', value: 'Lead with two sentences, then at most three short points on its trade-offs.' }])
   const fitCard = tile({
     title: 'How well it fits each thing you asked for', cls: 'fit-card',
@@ -914,7 +914,7 @@ function entity() {
     empty: 'NOAA has no climate averages for this county.',
   })
   const heatCard = tile({
-    title: 'Hot days now and by mid-century', cls: 'topic-climate',
+    title: 'Hot days in recent decades and around 2050', cls: 'topic-climate',
     queries: () => [S.longQuery('heat_future', 'added_vs_now', id, known, 'fips', "where: scenario = 'ssp245' and days_over_95f is not null")],
     explain: ['Days and nights over each line a year, by the average of 16 climate models, for 1991-2020 and 2040-2069 on the middle emissions path.'],
     draw: ([rows], body) => {
@@ -924,14 +924,14 @@ function entity() {
         { id: 'd90', label: 'Days over 90°F', a: now.hot_days_90f, b: mid.hot_days_90f, add: mid.days_90f_added },
         { id: 'd95', label: 'Days over 95°F', a: now.hot_days_95f, b: mid.hot_days_95f, add: mid.days_95f_added },
         { id: 'n70', label: 'Nights over 70°F', a: now.warm_nights_70f, b: mid.warm_nights_70f, add: mid.nights_70f_added },
-      ], { aName: 'Models, 1991-2020', bName: 'Mid-century', format: (v) => String(R(v)), change: (r) => `+${R(r.add)}`, label: 'Hot days and nights a year' })
+      ], { aName: '1991 to 2020', bName: 'Around 2050', format: (v) => String(R(v)), change: (r) => `+${R(r.add)}`, label: 'Hot days and nights a year' })
     },
-    read: ([rows]) => { const mid = rows.find((r) => r.period === '2040-2069'); return ['Each arrow runs from the models’ past to mid-century. Expect about ', { b: String(R(mid.nights_70f_added)) }, R(mid.nights_70f_added) === 1 ? ' more night over 70°F a year.' : ' more nights over 70°F a year.'] },
+    read: ([rows]) => { const mid = rows.find((r) => r.period === '2040-2069'); return ['Each arrow runs from the yearly average for 1991 to 2020 to the one around 2050. Expect about ', { b: String(R(mid.nights_70f_added)) }, R(mid.nights_70f_added) === 1 ? ' more night over 70°F a year.' : ' more nights over 70°F a year.'] },
     finding: ([rows]) => { const mid = rows.find((r) => r.period === '2040-2069'); return ['Expect about ', { b: String(R(mid.days_95f_added)) }, ' more days over 95°F a year than now.'] },
     say: (lines, d) => (d?.label ? `${d.label}: about ${R(d.add)} more a year by mid-century than the same models give for 1991 to 2020.` : null),
     terms: ['Hot day', 'Mid-century', 'Climate models'],
     matters: 'A place that suits you today may have many more scorching days within a mortgage’s life.',
-    method: 'The models run a little hot against recorded weather, so only their change is meant to be read, not their counts.',
+    method: 'Both ends come from climate models, which count a few more hot days than weather stations recorded. Trust the change more than either count.',
     source: 'NOAA Climate Resilience Information System, LOCA2 CMIP6 projections, CC BY 4.0',
     empty: 'The climate models do not cover this county.',
   })
@@ -1041,11 +1041,11 @@ function entity() {
     empty: 'This county is too small for its far-away ties to be read reliably.',
   })
   const likeCard = tile({
-    title: 'Counties like this one', cls: 'span-2',
+    title: 'Counties most like this one in weather, cost and size', cls: 'span-2',
     queries: () => [S.longQuery('similar_counties', 'most_similar', id, known)],
     explain: ['The 10 counties closest to this one on ten numbers, from climate to home values to disaster losses.'],
     draw: ([rows], body) => body.append(h('ol', { class: 'alike' }, ...rows.map((r) => h('li', {}, h('a', { href: linkTo('county', r.similar_fips), text: r.similar_label }), h('button', { type: 'button', class: 'btn btn--small', 'aria-pressed': String(inCompare(r.similar_fips)), 'aria-label': `Add ${r.similar_label} to compare`, text: inCompare(r.similar_fips) ? '✓' : '+', onclick: (e) => { toggleCompare(r.similar_fips); e.target.textContent = inCompare(r.similar_fips) ? '✓' : '+'; e.target.setAttribute('aria-pressed', String(inCompare(r.similar_fips))) } }))))),
-    finding: ([rows]) => ['The closest match is ', { b: rows[0].similar_label }, '.'],
+    finding: ([rows]) => ['The most alike is ', { b: rows[0].similar_label }, '.'],
     terms: ['Place among counties'],
     matters: 'If you like this place, these are the next ones to look at.',
     limits: 'Alike on summer and winter temperatures, stickiness, snow, crowding, age, home values, incomes, disaster losses and internet. Not on jobs or culture.',
@@ -1072,7 +1072,7 @@ function standRows(p) {
     row('Commute', 'mean_commute_min_pct', `${R(p.mean_commute_min)} min`),
     row('Home internet', 'share_broadband_pct', C.outOf(p.share_broadband)),
     row('Family doctors', 'doctors_per_100k_steadied_pct', `${R(p.doctors_per_100k)} per 100k`),
-    p.loss_rate_percentile == null ? null : { id: 'Disaster losses', label: 'Disaster losses', a: 50, b: p.loss_rate_percentile, text: p.loss_rate_percentile < 35 ? 'low for its size' : p.loss_rate_percentile > 65 ? 'high for its size' : 'average for its size' },
+    p.loss_rate_percentile == null ? null : { id: 'Disaster losses', label: 'Disaster losses', a: 50, b: p.loss_rate_percentile, text: `more than ${of100(p.loss_rate_percentile)} counties, for its size` },
   ].filter(Boolean)
 }
 
@@ -1179,7 +1179,7 @@ function future() {
         say: (lines, d, results) => { const r = (results?.[0] || []).find((x) => x.fips === lines[0]); return r && r.value != null ? `${r.county_label}: about ${R(r.value)} more days over 95°F a year by mid-century.` : 'No climate model data for this county.' },
         terms: ['Hot day', 'Mid-century', 'Climate models'],
         matters: 'Heat is the change most places will feel first.',
-        method: 'Alaska and Hawaii are not in these projections. The models disagree, so read the shading, not the exact day.',
+        method: 'Alaska and Hawaii are not in these projections. Climate models differ from one another, so treat a county’s number as rough and compare the shades.',
         source: 'NOAA Climate Resilience Information System, LOCA2 CMIP6 projections, CC BY 4.0',
       }),
       tile({
@@ -1193,7 +1193,7 @@ function future() {
             const data = top.filter((r) => byId.has(r.fips)).map((r) => ({ id: r.fips, label: short(r.county_label), a: byId.get(r.fips).days_now, b: byId.get(r.fips).days_mid, add: r.hot_days_95f_added }))
               .sort((x, y) => (y.add ?? 0) - (x.add ?? 0))
             body.__heat = data
-            return C.arrows(chartBox(body), data, { aName: 'Models, 1991-2020', bName: 'Mid-century', format: (v) => String(R(v)), change: (r) => `+${R(r.add)}`, onPick: openEntity, label: 'Days over 95°F a year' })
+            return C.arrows(chartBox(body), data, { aName: '1991 to 2020', bName: 'Around 2050', format: (v) => String(R(v)), change: (r) => `+${R(r.add)}`, onPick: openEntity, label: 'Days over 95°F a year' })
           })
         },
         read: ([rows]) => { const r = rows[Math.min(3, rows.length - 1)]; return ['Each arrow runs from the models’ past to mid-century. ', { b: short(r.county_label) }, ' gains about ', { b: String(R(r.hot_days_95f_added ?? 0)) }, ' days over 95°F.'] },
@@ -1206,6 +1206,7 @@ function future() {
       }),
       tile({
         title: 'Big places heating up most', cls: 'span-2 topic-climate',
+        sub: 'Counties of 100,000 people or more.',
         queries: () => [S.heatGainersQuery()],
         explain: ['Counties of 100,000 people or more with the most added days over 95°F by mid-century.'],
         draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.fips, name: r.county_label, value: r.hot_days_95f_added })), { valueLabel: 'More hot days a year', format: (v) => `+${R(v)}`, limit: 10, onOpen: openEntity, href: (id) => linkTo('county', id), inCompare, onCompare: toggleCompare }),
@@ -1282,7 +1283,7 @@ function moves() {
       say: (lines, d) => (d?.label ? `${d.label}, ${R(d.miles)} miles away, is tie number ${d.rank} for people from ${short(chosen)}. Click to open it.` : null),
       terms: ['Friendship tie'],
       matters: 'Friends and family are where people move next, and where movers already have someone.',
-      method: 'Facebook users only. Neighbours always rank high, so the far-away names are the telling ones.',
+      method: 'Facebook users only. Neighbours always rank high, so a name from far away, when there is one, says the most.',
       source: 'Meta Social Connectedness Index, January 2026, via the Humanitarian Data Exchange',
     }),
   ]
@@ -1412,7 +1413,7 @@ function explore() {
               selected: TRADE.find(([, , lay]) => lay === layer)?.[0] ?? null,
               onPick: (k) => { const lay = TRADE.find(([id]) => id === k)?.[2]; if (lay) setExtra({ layer: lay === layer ? null : lay }) }, label: 'Place among counties' })
           },
-          read: ([rows]) => ['Dots sit on a scale of 0 to 100 among all counties. For income, the cheapest fifth averages ', { b: String(R(rows[0].income)) }, ' and the priciest ', { b: String(R(rows.at(-1).income)) }, '.'],
+          read: ([rows]) => ['A dot is a place in line among all counties, from 0 for the lowest to 100 for the highest. On income, the cheapest fifth stands at ', { b: String(R(rows[0].income)) }, ' and the priciest at ', { b: String(R(rows.at(-1).income)) }, '. The shaded row is the one on the map above.'],
           finding: ([rows]) => ['The cheapest fifth sits at ', { b: String(R(rows[0].doctors)) }, ' for family doctors and ', { b: String(R(rows[0].internet)) }, ' for home internet. The priciest fifth sits at ', { b: String(R(rows.at(-1).doctors)) }, ' for doctors and ', { b: String(R(rows.at(-1).internet)) }, ' for internet.'],
           say: (lines, d) => (d?.label ? `${d.label}: the cheapest fifth of counties averages ${R(d.a)} on a scale of 0 to 100 among counties, the priciest ${R(d.b)}.${d.lay ? ' Click to map it.' : ''}` : null),
           terms: ['Place among counties'],
@@ -1421,6 +1422,7 @@ function explore() {
         }),
         tile({
           title: 'Cheap homes that still have doctors and internet', cls: 'span-2 topic-cost',
+          sub: 'Counties of 20,000 people or more where homes cost less than in 6 of 10 counties, and doctors and home internet are better than in most. The biggest come first.',
           queries: () => [S.exceptionsQuery(scope, known)],
           explain: ['Counties of 20,000+ people in the cheaper two fifths by home value that are in the top 30 in 100 for family doctors and the top 40 in 100 for home internet, largest first.'],
           draw: ([rows], body) => C.rankTable(body, rows.map((r) => ({ id: r.fips, name: r.county_label, sub: `${R(r.doctors_per_100k)} family doctors per 100,000 · ${C.outOf(r.share_broadband)} homes online`, value: r.median_home_value_usd })), { valueLabel: 'Home value', format: usdShort, limit: 10, onOpen: openEntity, href: (id) => linkTo('county', id), inCompare, onCompare: toggleCompare }),
@@ -1440,11 +1442,11 @@ function about() {
       h('h2', { text: 'How the score is made' }),
       h('p', { text: 'You say what you want and how much each thing matters. For every county, each thing gets a fit from 0 to 100. A summer high within 2°F of yours is a perfect 100, and each degree beyond takes 8 points off. Homes at or under your budget score 100, and each 1% over takes 2 points off. Many factors are simply where the county sits among all counties, such as doctors per person or home internet.' }),
       h('p', { text: 'The match score is the average of those fits, each counted as much as you said it matters. No counts for nothing, some counts half, and a lot counts in full. When something was never measured in a county, it counts as an average 50 there, so a county is neither lifted nor sunk by what nobody measured.' }),
-      h('p', { text: 'Disaster risk uses FEMA’s estimate of yearly losses as a share of what is there, so a big county is not marked down for being big. The Malloy model behind this app holds every rule, and Credible’s agent can run it and explain any county.' })),
+      h('p', { text: 'Disaster risk uses FEMA’s estimate of yearly losses as a share of what is there, so a big county is not marked down for being big. Every rule is written down in the app’s data model. Inside Credible, the AI assistant can read it and explain any county’s score.' })),
     h('section', { class: 'prose' }, h('h2', { text: 'Sources and credits' })),
     h('div', { class: 'sources' },
       src('People, homes, income, commutes, internet', 'Source: U.S. Census Bureau, American Community Survey 2020-2024 5-year estimates.', 'A work of the US government.', 'Population, age, density, rent and home value, property tax, income, commute, remote work, broadband.'),
-      src('Kinds of place', 'Source: USDA Economic Research Service, Rural-Urban Continuum Codes 2023.', 'A work of the US government.', 'City or country, with density: this app’s own rule.'),
+      src('Kinds of place', 'Source: USDA Economic Research Service, Rural-Urban Continuum Codes 2023.', 'A work of the US government.', 'City or country. This app’s own rule: a big city is a county in a large metro area with a million people or more, or with 100,000 living 1,000 or more to the square mile. A suburb or small city is another metro county with 100,000 people, or with 150 or more to the square mile. A small town is any other county with a town in it. The rest is rural.'),
       src('Climate averages', 'Climate averages 1991-2020: NOAA NCEI, Monthly U.S. Climate Divisional Database (nClimDiv), doi:10.7289/V5M32STR. Snowfall: NOAA NCEI, U.S. Climate Normals 1991-2020, station normals.', 'US government works, with NOAA’s usual no-warranty disclaimer.', 'Summer highs, winter lows, rain and snow.'),
       src('Summer stickiness', 'July dew point: PRISM Group, Oregon State University, https://prism.oregonstate.edu, accessed 18 Dec 2026.', 'PRISM data “may be freely reproduced and distributed” with its name, address and date of access.', 'How muggy July is.'),
       src('Future heat', 'U.S. Federal Government, 2024: Climate Resilience Information System. [Online] https://cris.climate.gov. Accessed 18 Dec 2026. LOCA2 CMIP6 projections, 5th National Climate Assessment.', 'Licensed under Creative Commons Attribution 4.0 (CC BY 4.0).', 'Hot days and warm nights now and by mid-century.'),
