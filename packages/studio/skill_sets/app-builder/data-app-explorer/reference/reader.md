@@ -260,10 +260,18 @@ check passes at both sizes. The frame shows the lead chart's `method` only on it
   - What this is: <the reader's sentence>
   - First move: <what they would do>
   - "<a label, a tile, a button>": <what the reader took it to mean>
+  - SLOW: "<the label or sentence>", <what slowed the reader>
   - STUCK: "<the label or sentence>", <what the reader could not say, or got wrong>
   ```
 
+  The reader marks two kinds of trouble. `STUCK` is where they could not say what a thing means, could not choose
+  between two readings, found two statements that contradict each other, or met a broken sentence. `SLOW` is
+  where they got there, but only after scrolling, reading another page or thinking twice, or where the wording
+  reads as written by a machine or for an insider.
+
   Every `STUCK` line is fixed in the app, not explained. A fix changes the files, so run the interaction check
-  again, shoot again, and read the changed views again for the new digest. The pull request's check fails while a
-  `STUCK` line remains, so what goes in the package is the read of the files as they are. The hand-over says who
-  read cold, and lists what was changed because of it.
+  again, shoot again, and have the views read again for the new digest. The pull request's check fails while a
+  `STUCK` line remains, so what goes in the package is the read of the files as they are. `SLOW` lines stay in
+  the record for the reviewer: fix the ones on a first screen, and as many of the rest as the time allows. Expect
+  a long list the first time. A strict reader found over a hundred such places in an app that had passed every
+  other check. The hand-over says who read cold, and lists what was changed because of it.
