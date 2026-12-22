@@ -62,7 +62,7 @@ this package, since its agent computer mounts it.
   us-power-grid", naming a date if they go out on another day. Naming it picks the `app-builder` skill set. Each
   number in a draft comes from a query the chat ran on the app's model, the links go straight to the app, tagged
   with the post date, and the reply ends with how to log the posts once they are out (Credible's `post-tagger`
-  workflow keeps the links' tags). It writes nothing and posts nothing.
+  skill set keeps the links' tags). It writes nothing and posts nothing.
 
 A chat picks a skill set, never a workflow: a workflow runs only from a workspace agent, by its schedule or by Run
 now on its row.

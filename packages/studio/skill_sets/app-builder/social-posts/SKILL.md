@@ -101,9 +101,10 @@ most 300 characters, LinkedIn's limit.
 
 ## 6. Logging the posts
 
-After posting, a person asks Credible's `post-tagger` workflow (in the `gtm` package) to log each post: which
-account posted it, the tagged link exactly as it went out, and the time. It keeps the link's tags, so sign-ups
-through the link are counted for the post. Say this in one line, with the two links to hand it.
+After posting, a person asks Credible's `post-tagger` skill set (in the `gtm` package) to log each post: which
+account posted it, the tagged link exactly as it went out, what it is about in a few words (the app's name and the
+hook), and the time it went out in UTC. It keeps the link's tags, so sign-ups through the link are counted for the
+post. Say this in one line, with the two links and the topic to hand it.
 
 ## 7. The reply
 
