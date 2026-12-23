@@ -61,8 +61,8 @@ this package, since its agent computer mounts it.
   with them in the chat. In a chat in the community-apps environment, ask for them by app: "Draft posts for
   us-power-grid", naming a date if they go out on another day. Naming it picks the `app-builder` skill set. Each
   number in a draft comes from a query the chat ran on the app's model, the links go straight to the app, tagged
-  with the post date, and the reply ends with the rows to add to the posts ledger in Credible's
-  `community_engagement` package once the posts are out. It writes nothing and posts nothing.
+  with the post date, and the reply ends with how to log the posts once they are out (Credible's `post-tagger`
+  skill set keeps the links' tags). It writes nothing and posts nothing.
 
 A chat picks a skill set, never a workflow: a workflow runs only from a workspace agent, by its schedule or by Run
 now on its row.

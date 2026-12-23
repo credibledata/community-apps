@@ -132,7 +132,7 @@ def opened_message(package: Path, app_pr: str, listing_pr: str, share_url: str =
         for heading, body in found:
             blocks.append(section(f"*{esc(heading)}*\n{esc(body)}"))
         if share_url:
-            blocks.append(section(f"Image, facts and ledger rows: {link(share_url, SHARE)}"))
+            blocks.append(section(f"Image, facts and how to log the posts: {link(share_url, SHARE)}"))
     else:
         blocks.append(section(f"No posts: the package has no {SHARE} with a LinkedIn or X section."))
     return {"text": f"New community app for review: {name}", "blocks": blocks}
