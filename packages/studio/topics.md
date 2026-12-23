@@ -3,39 +3,7 @@
 Updated 2026-12-21. Once this list is merged, its first two topics are built on a schedule, one app a run, so put the two to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
-## 1. A $50 million cap on college sports
-
-- Package: `college-sports-cap`
-- Talked about: The House passed an amended Protect College Sports Act and it faces a tight deadline in the Senate, with a $50 million cap on what schools pay athletes leading USA Today's sports page this morning, https://news.google.com/rss/articles/CBMi1AFBVV95cUxPeUdIZFJHeEdERWZTZ2FXak1Qc1JFQ3Z2bmVlN0JxME54VW1sN0hRZXRISFNlZFlSOVlZVTVHVVBKYzJacjJ6SnQtQ2lrOWRic1FCd2F6RTlMd2VvRVdxZHlYbWZqcW1YemxIZXhmTFMwVFM3Mk43ZUlRQi1VTi1lYWJ6bWdOTUNZOXFCOUhkNkctUHFVV0ZlbFJpQmxCWWpLTVM3MDUxU2lqN20wMkdGUVlGQTZGU0NCVC1zaC1pcGlwZS0xUk9hMDhwV3hnbDg2anBraw?oc=5 (USA Today, December 21), https://news.google.com/rss/articles/CBMilAFBVV95cUxNdjFhR0N2R21UMU8zTnNzeWtLbHhqdFJoa1VJRktWSXQ3Q2ZRUFNKckl3R0tIWk5hamNnLXhQc2hLRGY4eUxPalpTaVRib3FKbDZwLW5iRU5DWXk0WDk0VUVzbTVuMzdPZ1NfRDVFWmNGYVg3aFJwRTFNLUFyWHJiLUFlMEhyS3gxQUc4NVRHWGNWNkN2?oc=5 (The Athletic, December 16)
-- Claim: USA Today reports the cap, transfer limits and a warning mean "college sports is in for a shock"; Fortune reports Congress is also trying to cap coaches' buyouts after a fired coach is set to collect $48 million
-- Look up: a reader's school: what its athletic department earns and spends, by sport, against the $50 million cap, and how that compares with its conference
-- Date: this week, as the bill goes back to the Senate before the session ends (The Athletic, December 16; USA Today, December 21)
-- Data: Equity in Athletics Data Analysis from the US Department of Education, https://ope.ed.gov/athletics/api/dataFiles/fileList (zipped Excel, no key, 2024-25 the latest, answered this run), US government (public domain); about 2,000 schools a year with a row for each sport, revenue, expenses, coaches' pay and participants, every year since 2000-01
-- More data: IPEDS institutional characteristics from NCES, https://nces.ed.gov/ipeds/datacenter/DataFiles.aspx, public domain, joined by school (UNITID), for enrollment, tuition and state beside athletic spending
-- More data: the conference each school plays in, from the same EADA files' classification field, joined by school and year, for Power 4 against everyone else; payments to athletes under the House settlement are not in public data and stay open
-- Needs a key: none
-- First screen: how many schools spend more than $50 million on athletics, and which, with athletic spending by conference since 2001 under it
-- Pages: a school, with its sports, revenue, spending and pay over time; a sport; a conference; Compare schools; About the data
-- Risk: EADA lags a year (2024-25 is the latest) and reports what schools spend, not what they pay athletes; a sport topic beside `nfl-playoff-race` and `snow-and-skiing`, but on money, not results
-- Added by: app-builder, 2026-12-21
-
-## 2. Is Hollywood losing its film jobs
-
-- Package: `hollywood-production-exodus`
-- Talked about: Annie Potts said her "Young Sheldon" crew are driving Ubers and losing their insurance as production leaves California, carried by Deadline, TheWrap and Entertainment Weekly, while California reports its tax credit funded 439 productions, https://news.google.com/rss/articles/CBMinAFBVV95cUxPS0pXN05zTDJkWmpmSVRSbE1NYkhmNmF1U1lhTGlKdWs0Vm13NGNCX081OVI3anVOdFo0MTg1TUlydEdfVXZqNDV3RmFCVFVmWFFQOUo3ZUtKc2s2VjlOU3lNOENxUDlMMmxZSXVFSmRqS1pRbm1QX3l2OERPQThaR2hjbll3UXdjU3lfeWFUMkV5SlltcmQxU1V5bkg?oc=5 (Deadline, December 20), https://news.google.com/rss/articles/CBMiigFBVV95cUxPMGdTWlZmNVdTT1JJTU9ncjA2RjRRSmxGcnd6YUVKSV9iaHg0MTNqOS1TRzRjZEJDendTMzZLZmRrRzhYVkZXSzFTdXI3eERZeXpIdldaUUxQOG1jeTZxQ2VZTU5sQnFTVEV0RXBwWjBiZVMxeHljYjFuMUh3Qm55TjFObkU2VTFNYmc?oc=5 (Beverly Press, December 17)
-- Claim: Annie Potts says Hollywood jobs are disappearing as production leaves California (Deadline, TheWrap); California's Film Commission says its expanded tax credit has funded 439 productions (Beverly Press)
-- Look up: a reader's state or county: its film and TV production jobs, studios and wages each quarter since 2014, against Los Angeles, Georgia, New Mexico and New York
-- Date: this week, as the story runs from Saturday's interviews (December 20 and 21); BLS's next county release covers 2026's third quarter
-- Data: Quarterly Census of Employment and Wages from the Bureau of Labor Statistics, industry 512110 (motion picture and video production), https://data.bls.gov/cew/data/api/2026/2/industry/512110.csv (CSV, no key, answered this run through 2026's second quarter), US government (public domain); about 1,800 county and state rows a quarter with establishments, monthly jobs and wages, every quarter since 2014 in the same API
-- More data: the same QCEW for industries 512191 (post-production) and 711510 (independent artists), joined by county and quarter, for the crews around the shoots
-- More data: California Film Commission's approved tax credit projects, https://film.ca.gov/tax-credit/, State of California, the projects, their spending and jobs by year, joined by year, for what the credit bought; the page moved this run (404), so its new address is found at build
-- Needs a key: none
-- First screen: whether Los Angeles County's film production jobs have fallen since 2022 while other states' rose, with jobs by state each quarter since 2014 under it
-- Pages: a county or state, with its jobs, studios and wages over time; Compare places; About the data
-- Risk: QCEW suppresses small counties' figures; it counts payroll jobs, so freelance crews are missed; the culture section has no app but `wow-forever-market`
-- Added by: app-builder, 2026-12-21
-
-## 3. Are restaurants closing in blue states
+## 1. Are restaurants closing in blue states
 
 - Package: `restaurant-closings`
 - Talked about: Fox News reports iconic restaurants in blue states are closing "at an alarming rate", KING5 reports thousands of Washington restaurants closing as costs rise, and the Los Angeles Times listed the 102 restaurants and bars Los Angeles lost in 2026, https://news.google.com/rss/articles/CBMiywFBVV95cUxOVXUtZWsyTk5mRUdxWXV4WE5DNHVTc08tTXJ6M3c5SEdTVzJxdzByeWlKdzN6MXVrU1ZzLVNVSkYzajhGYkFJbFliaTBxZkJ1M3B6ZkpQVnZDbG14U0xKTW45ZEFlWjBrMmJGdy04ZHBmLVBqZEVRWUVEdzJza3I2T0ZtNmJ5SnhtOUxEQWpfUjg2dkFxSGxycURScGgwSVl2MHl2WjA3d1ZzNUdQeGRVQTRwQkg4WXJCT1k2YmtoUWpaTXdnNmxoY0dCWdIB0AFBVV95cUxPS2pIVTg1U2ZaXzVZcEloTGc2M0ltWlJhNkJURWotQ0M1VFhFVXlpYXNRbjBKNnRFNDVwaUlZNVdJUFBDSTFQVkN5Ykl3NDg0R3VzWE5XMnNRVmk3NzBtQjJxTDd4YjRHVWVvTlZxZW1CbGdVUGNoZVFmR2ZaNEY1Q18zQU5XWllFLTQzVzdSekliSEtRcjlDbEltWjd4ZXdZaXR6OEJjWGZnVzhoRVdReTJtLXdsM180amJVd1RIZ3RUYmd3TmltZ0tyNmRPc3VV?oc=5 (Fox News, December 21), https://news.google.com/rss/articles/CBMi9wFBVV95cUxNMUtBem1oUXNyaEZ1SldWZDl2dFlGbnBNaExVd3RmUkRxcVJZWWlILVZlODJMYUVPaWFFTVB2OW5DTEJuVmFHM2l6MHo4Y0FZd2IxM1d6X216UVo5N1BjS2liY3NDV3hSWWlMTHFVdWFDVEV1R0U5WTg1S3plZ0VfVUtMcmFITGNKeGJ2OG4zNWhjdlRHM3lFQ21zTXBuQ3ZmdGU4SEdKU1kwUVh0YzdrOGVjbWcwOUdaQmV3SDgtLWZmVFNpcHNiVmRoOTh4ejNRb2VPeXk5Q1dYTWtfbUQ4R1ZWVVI0RVZtZHIzcVpuXzY3Yi1JRUs4?oc=5 (KING5, December 15), https://news.google.com/rss/articles/CBMimAFBVV95cUxQejZSa3VoZFYxd0hkQ3hXcmhmTUNiQk1xQzZDdnVDSkVZY09fZnRLWmJtdy1DQmIwV29jd3JFV2lib096TGFFc2FfdjBta2c3Ym54LWRUNUtRZ2pZQzNuX2o2SEozTk4yS01GRVRxOWl5R1FjYTRhUXVYdDBjYUFTV0RqUHJUMHNrQ3RidGc2SFF4QkxsVWhkRw?oc=5 (Los Angeles Times, December 19)
@@ -51,7 +19,7 @@ add a topic with `Added by:` your name.
 - Risk: QCEW counts establishments, not openings and closings, so net change is the main measure; shares the QCEW API with `hollywood-production-exodus`, for a different industry
 - Added by: app-builder, 2026-12-21
 
-## 4. Who America bars from buying its chips
+## 2. Who America bars from buying its chips
 
 - Package: `chip-export-blacklist`
 - Talked about: The Senate passed chip export control bills amid a scandal over Nvidia chips reaching China through Singapore, and FactCheck.org found Commerce Secretary Lutnick misled the Senate on export controls, https://news.google.com/rss/articles/CBMingFBVV95cUxNSlBMeVdRTERMd1AtVnJTMEFlSHJ3Z0JwOFo2bGhMby11V0xtUWtzSzZ3UGxiT0pBVVlfc045d19sakEtaVZXb2RKNDIwcmFIVVpZZE9XRjFuVXo0QzJzaDZPUzRnMzdQaThyeHAwUFRncUZNNWkycjJXT0x6dkxhQ21QYVU1ZFlPaTR5ckFvRWlWNkkydEt1a01HRmphZ9IBowFBVV95cUxORGNHUkhkZXl1aWZzYW9WNFlIdlF0bGwtMFQwT1Q2OUp5R3RLQjk1WUtxck9fcG85enA1UFpPRUJYM2pSOW9fSzdpbDhYWU5tQ0lQc08xVzEwOEF6eDZLTHQzekJoZXE4a0RhOFZSZWNHTEN1RGFQVXNYUXphQzJxRHFRbmx2eGZHTFhybE84YmhadHlPWGZkSEZJemVPUDFxRjVn?oc=5 (CNBC, December 20), https://www.factcheck.org/2026/12/lutnick-misleads-on-chip-export-controls-in-senate-hearing/ (FactCheck.org, December 18)
@@ -65,6 +33,38 @@ add a topic with `Added by:` your name.
 - First screen: how many Chinese and other companies the US has added to the Entity List each year since 2018, with the countries they are in under it
 - Pages: a company, with its listings and notices; a country; a list; About the data
 - Risk: the list shows who is barred, not what chips flowed, so the scandal's smuggling is out of reach; next to `ai-spending-race` in subject, but on different data
+- Added by: app-builder, 2026-12-21
+
+## 3. A $50 million cap on college sports
+
+- Package: `college-sports-cap`
+- Talked about: The House passed an amended Protect College Sports Act and it faces a tight deadline in the Senate, with a $50 million cap on what schools pay athletes leading USA Today's sports page this morning, https://news.google.com/rss/articles/CBMi1AFBVV95cUxPeUdIZFJHeEdERWZTZ2FXak1Qc1JFQ3Z2bmVlN0JxME54VW1sN0hRZXRISFNlZFlSOVlZVTVHVVBKYzJacjJ6SnQtQ2lrOWRic1FCd2F6RTlMd2VvRVdxZHlYbWZqcW1YemxIZXhmTFMwVFM3Mk43ZUlRQi1VTi1lYWJ6bWdOTUNZOXFCOUhkNkctUHFVV0ZlbFJpQmxCWWpLTVM3MDUxU2lqN20wMkdGUVlGQTZGU0NCVC1zaC1pcGlwZS0xUk9hMDhwV3hnbDg2anBraw?oc=5 (USA Today, December 21), https://news.google.com/rss/articles/CBMilAFBVV95cUxNdjFhR0N2R21UMU8zTnNzeWtLbHhqdFJoa1VJRktWSXQ3Q2ZRUFNKckl3R0tIWk5hamNnLXhQc2hLRGY4eUxPalpTaVRib3FKbDZwLW5iRU5DWXk0WDk0VUVzbTVuMzdPZ1NfRDVFWmNGYVg3aFJwRTFNLUFyWHJiLUFlMEhyS3gxQUc4NVRHWGNWNkN2?oc=5 (The Athletic, December 16)
+- Claim: USA Today reports the cap, transfer limits and a warning mean "college sports is in for a shock"; Fortune reports Congress is also trying to cap coaches' buyouts after a fired coach is set to collect $48 million
+- Look up: a reader's school: what its athletic department earns and spends, by sport, against the $50 million cap, and how that compares with its conference
+- Date: this week, as the bill goes back to the Senate before the session ends (The Athletic, December 16; USA Today, December 21)
+- Data: Equity in Athletics Data Analysis from the US Department of Education, https://ope.ed.gov/athletics/api/dataFiles/fileList (zipped Excel, no key, 2024-25 the latest, answered this run), US government (public domain); about 2,000 schools a year with a row for each sport, revenue, expenses, coaches' pay and participants, every year since 2000-01
+- More data: IPEDS institutional characteristics from NCES, https://nces.ed.gov/ipeds/datacenter/DataFiles.aspx, public domain, joined by school (UNITID), for enrollment, tuition and state beside athletic spending
+- More data: the conference each school plays in, from the same EADA files' classification field, joined by school and year, for Power 4 against everyone else; payments to athletes under the House settlement are not in public data and stay open
+- Needs a key: none
+- First screen: how many schools spend more than $50 million on athletics, and which, with athletic spending by conference since 2001 under it
+- Pages: a school, with its sports, revenue, spending and pay over time; a sport; a conference; Compare schools; About the data
+- Risk: EADA lags a year (2024-25 is the latest) and reports what schools spend, not what they pay athletes; a sport topic beside `nfl-playoff-race` and `snow-and-skiing`, but on money, not results
+- Added by: app-builder, 2026-12-21
+
+## 4. Is Hollywood losing its film jobs
+
+- Package: `hollywood-production-exodus`
+- Talked about: Annie Potts said her "Young Sheldon" crew are driving Ubers and losing their insurance as production leaves California, carried by Deadline, TheWrap and Entertainment Weekly, while California reports its tax credit funded 439 productions, https://news.google.com/rss/articles/CBMinAFBVV95cUxPS0pXN05zTDJkWmpmSVRSbE1NYkhmNmF1U1lhTGlKdWs0Vm13NGNCX081OVI3anVOdFo0MTg1TUlydEdfVXZqNDV3RmFCVFVmWFFQOUo3ZUtKc2s2VjlOU3lNOENxUDlMMmxZSXVFSmRqS1pRbm1QX3l2OERPQThaR2hjbll3UXdjU3lfeWFUMkV5SlltcmQxU1V5bkg?oc=5 (Deadline, December 20), https://news.google.com/rss/articles/CBMiigFBVV95cUxPMGdTWlZmNVdTT1JJTU9ncjA2RjRRSmxGcnd6YUVKSV9iaHg0MTNqOS1TRzRjZEJDendTMzZLZmRrRzhYVkZXSzFTdXI3eERZeXpIdldaUUxQOG1jeTZxQ2VZTU5sQnFTVEV0RXBwWjBiZVMxeHljYjFuMUh3Qm55TjFObkU2VTFNYmc?oc=5 (Beverly Press, December 17)
+- Claim: Annie Potts says Hollywood jobs are disappearing as production leaves California (Deadline, TheWrap); California's Film Commission says its expanded tax credit has funded 439 productions (Beverly Press)
+- Look up: a reader's state or county: its film and TV production jobs, studios and wages each quarter since 2014, against Los Angeles, Georgia, New Mexico and New York
+- Date: this week, as the story runs from Saturday's interviews (December 20 and 21); BLS's next county release covers 2026's third quarter
+- Data: Quarterly Census of Employment and Wages from the Bureau of Labor Statistics, industry 512110 (motion picture and video production), https://data.bls.gov/cew/data/api/2026/2/industry/512110.csv (CSV, no key, answered this run through 2026's second quarter), US government (public domain); about 1,800 county and state rows a quarter with establishments, monthly jobs and wages, every quarter since 2014 in the same API
+- More data: the same QCEW for industries 512191 (post-production) and 711510 (independent artists), joined by county and quarter, for the crews around the shoots
+- More data: California Film Commission's approved tax credit projects, https://film.ca.gov/tax-credit/, State of California, the projects, their spending and jobs by year, joined by year, for what the credit bought; the page moved this run (404), so its new address is found at build
+- Needs a key: none
+- First screen: whether Los Angeles County's film production jobs have fallen since 2022 while other states' rose, with jobs by state each quarter since 2014 under it
+- Pages: a county or state, with its jobs, studios and wages over time; Compare places; About the data
+- Risk: QCEW suppresses small counties' figures; it counts payroll jobs, so freelance crews are missed; the culture section has no app but `wow-forever-market`
 - Added by: app-builder, 2026-12-21
 
 ## 5. A super El Niño and the record jump in CO2
