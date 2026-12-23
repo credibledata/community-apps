@@ -2,7 +2,7 @@
 
 Anyone can add a data app here. An app is one folder: a Malloy model, the public data it reads, and an HTML page
 that asks the model its questions. When your pull request merges, Credible publishes the app, opens it to anyone
-signed in to Credible, and gives it a card on [community.credibledata.com/apps](https://community.credibledata.com/apps)
+signed in to Credible, and gives it a card on [community.credibledata.com](https://community.credibledata.com)
 with a link back to your code.
 
 There are four steps: make the package, run it on your machine, add a card, open a pull request. A person at
@@ -64,15 +64,16 @@ a file in `public/` shows when you reload the page. After a change to the model,
 
 ## 3. Add a card
 
-A `community-card.json` in your folder puts the app on the community site's Apps page:
+A `community-card.json` in your folder puts the app on the community site:
 
 ```json
 { "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "source": "at most 40 characters" }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`. `source` names the data, and shows in the band across the top of the
-card. A `card.svg` beside it, a 240 x 110 drawing with no words, becomes the card's picture; without one the card
-gets a row of bars. The README's
+`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it; the site's search reads it. The card shows
+the first sentence of `blurb`, so make that sentence say what the app is. `source` names the data, and shows at the
+foot of the card, beside a Code button that opens your folder here. A `card.svg` beside it, a 240 x 110 drawing with
+no words, becomes the card's picture; without one the card gets a row of bars. The README's
 [Listing an app](README.md#listing-an-app-on-communitycredibledatacom) section has the details.
 
 ## 4. Open a pull request

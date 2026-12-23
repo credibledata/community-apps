@@ -155,11 +155,13 @@ when the app's pull request merges and the app publishes, the workflow makes it 
 }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`. `source` is the band across the top of the card (`card-art` says how to
-write it). Write the blurb as a fact a visitor can check in the app, not as
-marketing. The card is drawn in the light `--accent` of the app's theme (the `data-theme` on `<html>`, from
-`public/themes.css`), or for an app without a theme in the `--accent` of `public/styles.css`, a six-digit hex colour;
-add `"accent": "#rrggbb"` only to draw it in another. No other keys: a card with any is not listed.
+`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it; the site's search reads it. `source` shows
+at the foot of the card (`card-art` says how to write it). Write the blurb as a fact a visitor can check in the app,
+not as marketing. The card shows only the blurb's first sentence, so make that sentence say what the app is on its
+own, and keep it under about 120 characters. A card with no picture gets a row of bars in the light `--accent` of the app's theme
+(the `data-theme` on `<html>`, from `public/themes.css`), or for an app without a theme in the `--accent` of
+`public/styles.css`, a six-digit hex colour; add `"accent": "#rrggbb"` only to draw them in another. No other keys:
+a card with any is not listed.
 
 Its picture is `card.svg`, which you draw with `card-art` and check with
 `python3 /workspace/siblings/studio/scripts/card_art.py card.svg`. If it is missing or fails that check, the app is

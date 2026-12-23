@@ -1,5 +1,5 @@
 # When an app's community-card.json reaches main (an app's pull request merged): wait for the version that merge
-# publishes, make the app public to anyone signed in to Credible, then list it on the community site's Apps page by
+# publishes, make the app public to anyone signed in to Credible, then list it on the community site by
 # merging the listing pull request app-pr.yml opened beside it (or one opened now), which deploys the site. Slack
 # hears what went live and what did not. An app that did not publish, or could not be made public, is not listed: its
 # listing pull request stays open for a person.

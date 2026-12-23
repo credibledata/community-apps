@@ -58,21 +58,23 @@ a database.
 
 ## Listing an app on community.credibledata.com
 
-An app with a `community-card.json` gets a card on the community site's Apps page:
+An app with a `community-card.json` gets a card on the community site:
 
 ```json
 { "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "source": "at most 40 characters" }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`; `source`, optional, names the data in the band across the top of the
-card; an optional `accent` colour defaults to the app's `--accent`. When the
+`tag` is `Explore`, `Analyse` or `Simulate`; the card does not show it, and the site's search reads it. The card
+shows the app's name, the first sentence of the blurb, and at its foot `source`, optional, which names the data. A
+Code button on the card opens the package's folder here. An optional `accent` colour defaults to the app's
+`--accent`. When the
 app's pull request adds the card, the [app-pr workflow](.github/workflows/app-pr.yml) opens a pull request on
 credibledata/community adding the app's own file, `src/content/listed/<name>.json`, so two of them never conflict,
 and posts both pull requests to Slack with the posts in the app's `share.md`.
 The card's picture is the package's `card.svg`, a 240 x 110 drawing of
 what the app is about (the app builder draws one; see `packages/studio/skill_sets/app-builder/card-art`), checked and
-rebuilt from its drawing elements alone by `packages/studio/scripts/card_art.py`. The site frames it with the source
-above and the name below; without one, or if it fails that check, a row of bars in the accent takes its place. When
+rebuilt from its drawing elements alone by `packages/studio/scripts/card_art.py`. The site shows it at the top of
+the card, on a light grey ground; without one, or if it fails that check, a row of bars in the accent takes its place. When
 the app's pull request merges, the [community-card workflow](.github/workflows/community-card.yml) waits for the app
 to publish, makes it public to anyone signed in to Credible, and merges the listing, which deploys the site; Slack
 hears what went live and what did not, and an app that did not publish or could not be made public is not listed.
