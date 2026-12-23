@@ -2,9 +2,9 @@
 
 This workflow drafts how to share one published community app on LinkedIn and X, and replies with the drafts in
 the chat. It changes nothing: it writes no file, publishes no package, opens no pull request and posts nothing. A
-person posts by hand and then adds the ledger rows the reply gives.
+person posts by hand and then has the posts logged, as the reply says.
 
-Follow the `social-posts` skill: its steps, voice, post shapes, link, image, ledger rows and reply. Read it first.
+Follow the `social-posts` skill: its steps, voice, post shapes, link, image, logging and reply. Read it first.
 It needs nothing from an earlier run.
 
 ## The input

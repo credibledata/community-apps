@@ -1,6 +1,6 @@
 ---
 name: social-posts
-description: Draft the LinkedIn and X posts that share a published community app - the facts a post may carry and the queries behind them, the voice, the post shapes, the tagged link, the image, the posts-ledger rows and the checks before posting. Use when asked to draft posts for an app ("Draft posts for us-power-grid") or to tighten one, and when a build hands over and writes the app's share.md.
+description: Draft the LinkedIn and X posts that share a published community app - the facts a post may carry and the queries behind them, the voice, the post shapes, the tagged link, the image, how the posts are logged and the checks before posting. Use when asked to draft posts for an app ("Draft posts for us-power-grid") or to tighten one, and when a build hands over and writes the app's share.md.
 ---
 
 # Social posts for a community app
@@ -90,7 +90,7 @@ replace the post's:
 `https://community.app.credibledata.com/community-apps/<pkg>/latest/data-apps/index.html?utm_source=<linkedin|x>&utm_medium=social&utm_campaign=<pkg>-<mmdd>`
 
 `<mmdd>` is the post date's month and day (`us-power-grid-1204`). Both channels share the campaign; only
-`utm_source` differs. If the post goes out on another day, its date changes in the link and the ledger row both.
+`utm_source` differs. If the post goes out on another day, its date changes in the link.
 
 ## 5. The image
 
@@ -99,21 +99,12 @@ shows the hook's number. Shoot it at 1200 x 627 for both channels, light mode, t
 frame. Write its alt text: what the chart compares, over what span, and the number the post leads with, in at
 most 300 characters, LinkedIn's limit.
 
-## 6. The ledger rows
+## 6. Logging the posts
 
-A person adds a row to the `posts` ledger in Credible's `community_engagement` package after posting, one per
-channel. Give both rows filled in except the post's URL and the counts, which stay `null`,
-in the ledger's own column order:
-
-```sql
--- campaign, app, channel, account, posted_at, url, impressions, platform_clicks, numbers_read_on
-, ('<pkg>-<mmdd>', '<pkg>', 'linkedin / social', '<account>', timestamp '<YYYY-MM-DD> 17:00:00', null, null, null, null)
-, ('<pkg>-<mmdd>', '<pkg>', 'x / social', '<account>', timestamp '<YYYY-MM-DD> 17:00:00', null, null, null, null)
-```
-
-Each row starts with a comma so it pastes after the ledger's last row. `account` is the account that posts, as
-the person names it, else leave `<account>`. `posted_at` is the post date at 17:00 UTC; the person corrects the time
-and fills `url` when they add the row.
+After posting, a person asks Credible's `post-tagger` skill set (in the `gtm` package) to log each post: which
+account posted it, the tagged link exactly as it went out, what it is about in a few words (the app's name and the
+hook), and the time it went out in UTC. It keeps the link's tags, so sign-ups through the link are counted for the
+post. Say this in one line, with the two links and the topic to hand it.
 
 ## 7. The reply
 
@@ -126,10 +117,10 @@ In this order, with nothing after it:
 4. **X**, with its character count, then the alternative X post.
 5. **Links**: the two tagged links.
 6. **Image**: the view, how to shoot it, the alt text.
-7. **Ledger rows**, as above.
+7. **Logging the posts**, as above.
 8. **Before posting**: check each number against the app on the view named under Facts; open each link once in a
    private window and see the app load; check the image shows the hook's number; if the date moves, change it in
-   the links and the rows.
+   the links.
 
 ## 8. In a build: share.md
 
@@ -139,8 +130,8 @@ holds, with these changes:
 
 - The app is the package you are building, not yet published: run the queries in section 1 against its own model
   in this chat, the way the editor's read does, and use the numbers its first screen shows.
-- The post date is the day you write it (UTC). The links and ledger rows carry it; if the posts go out on another
-  day, the person changes it in both.
+- The post date is the day you write it (UTC). The links carry it; if the posts go out on another day, the person
+  changes it in them.
 - `share.md` is these sections, in this order, with these headings, and nothing else:
 
   ```markdown
@@ -162,7 +153,7 @@ holds, with these changes:
 
   ## Facts
 
-  ## Ledger rows
+  ## Logging the posts
 
   ## Before posting
   ```
