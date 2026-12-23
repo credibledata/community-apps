@@ -155,7 +155,7 @@ when the app's pull request merges and the app publishes, the workflow makes it 
 }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it; the site's search reads it. `source` shows
+`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it. `source` shows
 at the foot of the card (`card-art` says how to write it). Write the blurb as a fact a visitor can check in the app,
 not as marketing. The card shows only the blurb's first sentence, so make that sentence say what the app is on its
 own, and keep it under about 120 characters. A card with no picture gets a row of bars in the light `--accent` of the app's theme

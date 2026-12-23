@@ -70,7 +70,7 @@ A `community-card.json` in your folder puts the app on the community site:
 { "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "source": "at most 40 characters" }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it; the site's search reads it. The card shows
+`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it. The card shows
 the first sentence of `blurb`, so make that sentence say what the app is. `source` names the data, and shows at the
 foot of the card, beside a Code button that opens your folder here. A `card.svg` beside it, a 240 x 110 drawing with
 no words, becomes the card's picture; without one the card gets a row of bars. The README's

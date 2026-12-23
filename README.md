@@ -64,7 +64,7 @@ An app with a `community-card.json` gets a card on the community site:
 { "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "source": "at most 40 characters" }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`; the card does not show it, and the site's search reads it. The card
+`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it. The card
 shows the app's name, the first sentence of the blurb, and at its foot `source`, optional, which names the data. A
 Code button on the card opens the package's folder here. An optional `accent` colour defaults to the app's
 `--accent`. When the
