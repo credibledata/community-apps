@@ -1,87 +1,87 @@
 # Topics for the next community apps
 
-Updated 2026-12-16. Once this list is merged, its first two topics are built on a schedule, one app a run, so put the two to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
+Updated 2026-12-21. Once this list is merged, its first two topics are built on a schedule, one app a run, so put the two to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
-## 1. How safe are robotaxis, city by city
+## 1. Are restaurants closing in blue states
 
-- Package: `robotaxi-safety`
-- Talked about: An insurer's study of Waymo's injury claims and reports that many of its miles carry no passenger ran this week, and "waymo empty robotaxi miles" was a Google trending search, https://news.google.com/rss/articles/CBMi7wFBVV95cUxQMU12RXk3UDJJMUF5UHBxNERCUjNFN0pYRHF3MUZPYUNhNEVmYUl1YUx1cDc5ZVQ5bmJyd2NDNmxrWlR5dElRNUFQaGxNN3FMYmxtYThUUjN2TGVUdmY3ZWpNQWo2cDUtcGVjWVJWVkI5ZEtOc0dQX3hZRTN3Vkt0U1FLUXJYRmJFbXhBZWlNUTNXTlItSGdKUHFYcmZfQTFfNG53Sml5OXFndk9QYjItWGU5a1ZFWkRWOWROTXROWjVvSlpMSl9IUkREZkdnWWNMZWxtQTNCNjNJMFpHWENELXhVeHUyVFJMQklkTGJqSQ?oc=5 (Yahoo Finance), https://trends.google.com/trending/rss?geo=US (Google trending search "waymo empty robotaxi miles", 1,000+ searches, December 14)
-- Claim: Swiss Re reports Waymo robotaxis have 95% fewer injury claims than human drivers over 220 million miles, https://news.google.com/rss/articles/CBMib0FVX3lxTE4ycHItWnl1ZHFQUzBjNEt4dzhBWTU0U2p6M2RrWUM3bkw5TTlCMFlBaHM3OXF4YkdHZXNJMlp1eGxENndmT0Vzb3NxNUViWmZOSTFBWDYyQS0tYVVyXy11eURPSEtNcl8xZ0pxMmxMQQ?oc=5; Futurism and SFGATE report nearly half of those miles come from rides with no passenger, https://news.google.com/rss/articles/CBMib0FVX3lxTFBpUTlfRy1Kcy0xM2p2MHlpRTVycmFoYS1sX1pGbjFEd2JMdkZTNURiNzlhQnpuaHRvdkFWUjVvcG8xRU55ZEc2N20ybnRoTXgwZ29Bb1FjaDk4bWZEUjV2RGIxMkZwbGZGMGYzeUZnbw?oc=5
-- Look up: a reader's city (Phoenix, San Francisco, Los Angeles, Austin, Atlanta, Miami, Dallas) and the crashes driverless cars reported there, by company, what they hit and how badly
-- Date: this week, as the Swiss Re study (December 10) runs on and new city-by-city figures report Waymo's safety edge widening in San Francisco and Phoenix while Los Angeles and Atlanta slip (an EV news site, December 16, with FOX 5 Atlanta reporting a drop in Atlanta, https://news.google.com/rss/articles/CBMipwFBVV95cUxPcjVJcTA0ZW9RNFdVTzNnd3JDOE9SZFVLcFd3eUk2enRyY3RTdS11MVl0TFpnU29xZmxwMmdWR0dNcmNkSm1ZMHF1aFF1TG5mcEtnVkduZzhPUllNamFqajZvSXlBemtmRU1DVTdZd2ItR3F4Z1oxSXZicDBsTVhtZmlwSmpJNnkwREd0d216VV9XWk93QU1kNkVBNFZmNzJ0VnB0a2hIUQ?oc=5)
-- Data: Standing General Order crash reports for automated driving systems from the National Highway Traffic Safety Administration, https://static.nhtsa.gov/odi/ffdd/sgo-2021-01/SGO-2021-01_Incident_Reports_ADS.csv (CSV, no key, answered this run), US government (public domain); 1,792 reports for 2025 through September 2026 in this file (1,452 from Waymo, then Avride, Zoox, Tesla), with city, state, date, crash partner, speed, injury severity and narrative; earlier years are in the archive files on the same page
-- More data: Waymo's Safety Impact data hub, https://waymo.com/safety/impact/, CSVs of rider-only miles per city by month (September 2020 to June 2026) and each crash with its NHTSA report ID, published by Waymo (its own terms, to be read before the build), joined by city and month for crash rates per million miles, and by report ID to the NHTSA records
-- More data: Fatality Analysis Reporting System from NHTSA, https://www.nhtsa.gov/research-data/fatality-analysis-reporting-system-fars, public domain, every fatal crash by county and year, joined by county, for the human-driver baseline in the same places
+- Package: `restaurant-closings`
+- Talked about: Fox News reports iconic restaurants in blue states are closing "at an alarming rate", KING5 reports thousands of Washington restaurants closing as costs rise, and the Los Angeles Times listed the 102 restaurants and bars Los Angeles lost in 2026, https://news.google.com/rss/articles/CBMiywFBVV95cUxOVXUtZWsyTk5mRUdxWXV4WE5DNHVTc08tTXJ6M3c5SEdTVzJxdzByeWlKdzN6MXVrU1ZzLVNVSkYzajhGYkFJbFliaTBxZkJ1M3B6ZkpQVnZDbG14U0xKTW45ZEFlWjBrMmJGdy04ZHBmLVBqZEVRWUVEdzJza3I2T0ZtNmJ5SnhtOUxEQWpfUjg2dkFxSGxycURScGgwSVl2MHl2WjA3d1ZzNUdQeGRVQTRwQkg4WXJCT1k2YmtoUWpaTXdnNmxoY0dCWdIB0AFBVV95cUxPS2pIVTg1U2ZaXzVZcEloTGc2M0ltWlJhNkJURWotQ0M1VFhFVXlpYXNRbjBKNnRFNDVwaUlZNVdJUFBDSTFQVkN5Ykl3NDg0R3VzWE5XMnNRVmk3NzBtQjJxTDd4YjRHVWVvTlZxZW1CbGdVUGNoZVFmR2ZaNEY1Q18zQU5XWllFLTQzVzdSekliSEtRcjlDbEltWjd4ZXdZaXR6OEJjWGZnVzhoRVdReTJtLXdsM180amJVd1RIZ3RUYmd3TmltZ0tyNmRPc3VV?oc=5 (Fox News, December 21), https://news.google.com/rss/articles/CBMi9wFBVV95cUxNMUtBem1oUXNyaEZ1SldWZDl2dFlGbnBNaExVd3RmUkRxcVJZWWlILVZlODJMYUVPaWFFTVB2OW5DTEJuVmFHM2l6MHo4Y0FZd2IxM1d6X216UVo5N1BjS2liY3NDV3hSWWlMTHFVdWFDVEV1R0U5WTg1S3plZ0VfVUtMcmFITGNKeGJ2OG4zNWhjdlRHM3lFQ21zTXBuQ3ZmdGU4SEdKU1kwUVh0YzdrOGVjbWcwOUdaQmV3SDgtLWZmVFNpcHNiVmRoOTh4ejNRb2VPeXk5Q1dYTWtfbUQ4R1ZWVVI0RVZtZHIzcVpuXzY3Yi1JRUs4?oc=5 (KING5, December 15), https://news.google.com/rss/articles/CBMimAFBVV95cUxQejZSa3VoZFYxd0hkQ3hXcmhmTUNiQk1xQzZDdnVDSkVZY09fZnRLWmJtdy1DQmIwV29jd3JFV2lib096TGFFc2FfdjBta2c3Ym54LWRUNUtRZ2pZQzNuX2o2SEozTk4yS01GRVRxOWl5R1FjYTRhUXVYdDBjYUFTV0RqUHJUMHNrQ3RidGc2SFF4QkxsVWhkRw?oc=5 (Los Angeles Times, December 19)
+- Claim: Fox News quotes an industry insider saying blue-state restaurants are shutting from "death by 1,000 cuts": minimum wages, rules and costs
+- Look up: a reader's county: how many restaurants and bars it has, and their jobs and wages, each quarter since 2014, against its state and the country
+- Date: this week, as year-end closing lists run (December 15 to 21)
+- Data: Quarterly Census of Employment and Wages from the Bureau of Labor Statistics, industry 722 (food services and drinking places), https://data.bls.gov/cew/data/api/2026/2/industry/722.csv (CSV, no key, answered this run through 2026's second quarter), US government (public domain); about 3,500 county rows a quarter with establishments, jobs and wages, every quarter since 2014
+- More data: state minimum wages by year from the Department of Labor, https://www.dol.gov/agencies/whd/state/minimum-wage/history, public domain, joined by state and year, for whether higher wages go with fewer restaurants
+- More data: Business Employment Dynamics establishment openings and closings from BLS, https://www.bls.gov/bdm/, public domain, joined by state and quarter, for closings beside openings; the 2024 presidential vote by county, from the MIT Election Data and Science Lab, https://electionlab.mit.edu/data, CC0, joined by county, to test the "blue state" part of the claim
 - Needs a key: none
-- First screen: whether driverless cars crash less often per mile than human drivers in the cities they serve, with crashes per million miles by city beside the human benchmark
-- Pages: a city, with its companies, crashes and miles over time; a company (Waymo, Zoox, Tesla); a crash report; Compare cities; About the data
-- Risk: companies redact parts of narratives as confidential; miles per city come only from Waymo, so other companies get counts without rates
-- Added by: app-builder, 2026-12-14
+- First screen: whether the number of restaurants fell more in blue states than in red ones since 2019, with restaurants per person by state under it
+- Pages: a county, with its restaurants, jobs and wages over time; a state; Compare places; About the data
+- Risk: QCEW counts establishments, not openings and closings, so net change is the main measure; shares the QCEW API with `hollywood-production-exodus`, for a different industry
+- Added by: app-builder, 2026-12-21
 
-## 2. A 10% cap on credit card interest
+## 2. Who America bars from buying its chips
 
-- Package: `credit-card-rate-cap`
-- Talked about: Banks are lobbying against a 10% cap on credit card interest that Senator Sanders and President Trump both back, https://news.google.com/rss/articles/CBMipwFBVV95cUxNV3VGS05yQ2dXZVkxQUpibU52Rm16cVBYWkhkbzNyRjRIUWdORklaeUpaQm5HTUNoUzhvU2pWanI4VWY4TUJHbTZKcnF2M0FxLUpNY0UwN2I2S19YTkxuNWotUk9mNVc1M3BZMTYwS2hyMVJWSTVqZzlWMktFbHBEblc2Q0x2M2JFMzhIRkZxV0gzeTVfTGE5SUE3RHRuV3dpSzZMRDl2OA?oc=5 (AP), https://news.google.com/rss/articles/CBMiwAFBVV95cUxPNlBiSVdmNmhMSUlZalJHQnNNLVBlWmJlTWpBeTVrZ2Y4WTF1RGFsdVFfcC1JVktXTHQzdXd3VmduaW03M1owN0FXWlBmMXplbmMxZWJmakVvYVhickJ4a3RlTUFWY3VDbXlEY3p2M2pxN1dISXhHWE1haGtxVVNLLU9uVEdpbEl1cnRqOWNCNzZPRFBuQXZBa3BHNUFCLWwzX2hkQjJXQWJfbDF0R2hVSGVySG1FUHgtSVIxa3ZMM0E?oc=5 (Bloomberg opinion, "a dumb bipartisan idea")
-- Claim: Free-market groups say a cap would end rewards and cut credit for poorer borrowers (Fox Business; Cato Institute, https://news.google.com/rss/articles/CBMijwFBVV95cUxQajhoZXFIMEMweHBXWndfQ05LRkFEalVueXJBZUl5aURBZmtZZGRYekFJYi11ZlVGc2RWX2RteU5JbWhhWkZrdHJOeWZMUlQ3MG92cE1FNTlOUXlVeFFUTnRnNzVVZ3RIMThUcWZYMnhFRFJPOXlkdnRUVnVMd1RvX012T3lzN1VYRGdsTWJ0Yw?oc=5); USA Today reports Sanders and Trump both want it, https://news.google.com/rss/articles/CBMiigFBVV95cUxOMXdGWjA1SGRUSTh0TXRXaHd6cG1sU0J1bW9iY3ZfY24wdzk4V21kOEZ5SXF4VE9TMVdKUTJKbnM5dW9LN2J1TTE1UU1WTDl0TlppT3dXMU15QUJMSGZOaWJuZ3BrbHhGLUR2eHNtQ2FUMU5ocHNqLUVGaVN1cXdsQk5aLXE2VnpaTnc
-- Look up: a reader's card issuer or bank: the APRs it charges by credit tier, its fees, and complaints filed against it in their state
-- Date: this week, as banks lobby against the cap in Washington (AP, December 13; PYMNTS, December 14; Queen City News, December 16), and FactCheck.org called President Trump's claims about interest rates false or unsupported on December 14, https://www.factcheck.org/2026/12/trumps-false-unsupported-claims-about-interest-rates/
-- Data: Terms of Credit Card Plans survey from the Consumer Financial Protection Bureau, https://www.consumerfinance.gov/data-research/credit-card-data/terms-credit-card-plans-survey/ (spreadsheet every six months, latest dated 2025-12-31, no key), US government (public domain); several hundred card plans per release, by issuer, with APR ranges by credit tier, fees and rewards
-- More data: Consumer Complaint Database from the CFPB, https://www.consumerfinance.gov/data-research/consumer-complaints/ (API and bulk CSV at https://files.consumerfinance.gov/ccdb/complaints.csv.zip, no key, answered this run), public domain; 371,843 credit card complaints by company, state, ZIP3, issue and date, joined by issuer, for what borrowers complain about
-- More data: Consumer Credit G.19 from the Federal Reserve Board, https://www.federalreserve.gov/releases/g19/current/default.htm, public domain, the average card interest rate by quarter since 1994, joined by quarter, for how far rates are above 10% today and in the past
+- Package: `chip-export-blacklist`
+- Talked about: The Senate passed chip export control bills amid a scandal over Nvidia chips reaching China through Singapore, and FactCheck.org found Commerce Secretary Lutnick misled the Senate on export controls, https://news.google.com/rss/articles/CBMingFBVV95cUxNSlBMeVdRTERMd1AtVnJTMEFlSHJ3Z0JwOFo2bGhMby11V0xtUWtzSzZ3UGxiT0pBVVlfc045d19sakEtaVZXb2RKNDIwcmFIVVpZZE9XRjFuVXo0QzJzaDZPUzRnMzdQaThyeHAwUFRncUZNNWkycjJXT0x6dkxhQ21QYVU1ZFlPaTR5ckFvRWlWNkkydEt1a01HRmphZ9IBowFBVV95cUxORGNHUkhkZXl1aWZzYW9WNFlIdlF0bGwtMFQwT1Q2OUp5R3RLQjk1WUtxck9fcG85enA1UFpPRUJYM2pSOW9fSzdpbDhYWU5tQ0lQc08xVzEwOEF6eDZLTHQzekJoZXE4a0RhOFZSZWNHTEN1RGFQVXNYUXphQzJxRHFRbmx2eGZHTFhybE84YmhadHlPWGZkSEZJemVPUDFxRjVn?oc=5 (CNBC, December 20), https://www.factcheck.org/2026/12/lutnick-misleads-on-chip-export-controls-in-senate-hearing/ (FactCheck.org, December 18)
+- Claim: FactCheck.org reports Commerce Secretary Lutnick misled a Senate hearing on chip export controls; Reuters reports the US added three Japanese companies to its export control list this week
+- Look up: a company or a country: whether it is on the Entity List or another US export or sanctions list, since when, and why
+- Date: this week, as the bills go to the House (Senate vote December 19 and 20; Singapore opens a new probe into Megaspeed, NBC News, December 21)
+- Data: Consolidated Screening List from the International Trade Administration, https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.csv (CSV, no key, 17 MB, answered this run), US government (public domain); every entry on eleven US export and sanctions lists, Entity List included, with name, country, list, start date, addresses and the Federal Register notice
+- More data: Federal Register documents from the Bureau of Industry and Security, https://www.federalregister.gov/api/v1/documents.json?conditions[agencies][]=industry-and-security-bureau (no key), public domain, joined by notice, for when and why each group of companies was added
+- More data: US exports of semiconductors (HS 8542) by country from the Census Bureau's trade API, https://api.census.gov/data/timeseries/intltrade/exports/hs, public domain, joined by country and month; it answered "Missing Key" this run, so it needs a free key sent in the URL, not a header, and stays open
+- Needs a key: none for the core; the trade figures would need a Census key in the query string, which is left out
+- First screen: how many Chinese and other companies the US has added to the Entity List each year since 2018, with the countries they are in under it
+- Pages: a company, with its listings and notices; a country; a list; About the data
+- Risk: the list shows who is barred, not what chips flowed, so the scandal's smuggling is out of reach; next to `ai-spending-race` in subject, but on different data
+- Added by: app-builder, 2026-12-21
+
+## 3. A $50 million cap on college sports
+
+- Package: `college-sports-cap`
+- Talked about: The House passed an amended Protect College Sports Act and it faces a tight deadline in the Senate, with a $50 million cap on what schools pay athletes leading USA Today's sports page this morning, https://news.google.com/rss/articles/CBMi1AFBVV95cUxPeUdIZFJHeEdERWZTZ2FXak1Qc1JFQ3Z2bmVlN0JxME54VW1sN0hRZXRISFNlZFlSOVlZVTVHVVBKYzJacjJ6SnQtQ2lrOWRic1FCd2F6RTlMd2VvRVdxZHlYbWZqcW1YemxIZXhmTFMwVFM3Mk43ZUlRQi1VTi1lYWJ6bWdOTUNZOXFCOUhkNkctUHFVV0ZlbFJpQmxCWWpLTVM3MDUxU2lqN20wMkdGUVlGQTZGU0NCVC1zaC1pcGlwZS0xUk9hMDhwV3hnbDg2anBraw?oc=5 (USA Today, December 21), https://news.google.com/rss/articles/CBMilAFBVV95cUxNdjFhR0N2R21UMU8zTnNzeWtLbHhqdFJoa1VJRktWSXQ3Q2ZRUFNKckl3R0tIWk5hamNnLXhQc2hLRGY4eUxPalpTaVRib3FKbDZwLW5iRU5DWXk0WDk0VUVzbTVuMzdPZ1NfRDVFWmNGYVg3aFJwRTFNLUFyWHJiLUFlMEhyS3gxQUc4NVRHWGNWNkN2?oc=5 (The Athletic, December 16)
+- Claim: USA Today reports the cap, transfer limits and a warning mean "college sports is in for a shock"; Fortune reports Congress is also trying to cap coaches' buyouts after a fired coach is set to collect $48 million
+- Look up: a reader's school: what its athletic department earns and spends, by sport, against the $50 million cap, and how that compares with its conference
+- Date: this week, as the bill goes back to the Senate before the session ends (The Athletic, December 16; USA Today, December 21)
+- Data: Equity in Athletics Data Analysis from the US Department of Education, https://ope.ed.gov/athletics/api/dataFiles/fileList (zipped Excel, no key, 2024-25 the latest, answered this run), US government (public domain); about 2,000 schools a year with a row for each sport, revenue, expenses, coaches' pay and participants, every year since 2000-01
+- More data: IPEDS institutional characteristics from NCES, https://nces.ed.gov/ipeds/datacenter/DataFiles.aspx, public domain, joined by school (UNITID), for enrollment, tuition and state beside athletic spending
+- More data: the conference each school plays in, from the same EADA files' classification field, joined by school and year, for Power 4 against everyone else; payments to athletes under the House settlement are not in public data and stay open
 - Needs a key: none
-- First screen: how many card plans charge more than 10%, by issuer and credit tier, with the average card rate since 1994 beside the cap
-- Pages: an issuer, with its plans, rates and complaints; a state, with its complaints; Compare issuers; About the data
-- Risk: the survey's latest file is a year old and lists plans, not balances, so it shows what issuers charge, not what borrowers pay
-- Added by: app-builder, 2026-12-14
+- First screen: how many schools spend more than $50 million on athletics, and which, with athletic spending by conference since 2001 under it
+- Pages: a school, with its sports, revenue, spending and pay over time; a sport; a conference; Compare schools; About the data
+- Risk: EADA lags a year (2024-25 is the latest) and reports what schools spend, not what they pay athletes; a sport topic beside `nfl-playoff-race` and `snow-and-skiing`, but on money, not results
+- Added by: app-builder, 2026-12-21
 
-## 3. Who gets into the College Football Playoff
+## 4. Is Hollywood losing its film jobs
 
-- Package: `college-football-playoff`
-- Talked about: The 12-team playoff opens this weekend with Texas Tech warned it could forfeit its game at Miami if its ruled-ineligible quarterback plays, as the playoff's move to 24 teams draws criticism, https://news.google.com/rss/articles/CBMivwFBVV95cUxOQVRic2lKYld5YXBjT2JBaHdfR3BjQUUwaHlwbHp6WkpDQmN4VzBEQ1RnTVRZaE9ISjNzNGQ1NFB6VGYzb09sU2o2UTN4TkdkN21kRXF1Tm5hQkJzWlZRSDFMS0UwQ0o3N3dGcDFEV28xcUk2MFBKdlNIVWFqVVpzakVjcmtId2tPM3Jac3R6RWxzZ1kySWxkV3R4dGpIRGx2b3N0TE9reWU0QVRsSkNobEtQdDdEZHlOVnJBbGxvWQ?oc=5 (ESPN), https://news.google.com/rss/articles/CBMiqAFBVV95cUxNWjNBX0w4QU9QVUpDcV91VWFDRjl5TG1oN3puaHNXZXRrcld4ZGxKamJaei05UFNrQVB5b0dfbmhNYW9mZkN5ZWhzalpSeXBLWnRWWktDd3hXNFd5M3ZIMjZUWXN4cDhiRDV5cl8yZ3dEOThhQTVoNm1NUlBlRTh3Ri1YRXQ4UV96RVlYLVBmOG56cUpIcnhaRVJtRUp2cUkyZ3l0YTAzeDc?oc=5 (Joel Klatt saying the committee has a "personal vendetta" against Indiana's coach)
-- Claim: A columnist calls the expansion to 24 teams "empty calories with more Power 4 feasting", https://news.google.com/rss/articles/CBMinwFBVV95cUxQeDBaRUFwa3praGlzTkotZ1lSaXhnYi1aOTVzLTJsREhUdGVlamR5ZXVvZUc4a1gyOGhRbzVxRFk0OWJWdEhiNHR2OXN4TVFPbFVGOElkbkNlS3lCa0FUTFFlLXdKSGJvR3VJN1BsNmQ4NzNoenFBNEVQak1qQV9aZS1uYjgxLUlpSDVzRlFNOXcxdUNsNlRUVU4teGFkblU?oc=5; USC's Lincoln Riley says missing the playoff "will not be forgotten" (Fox News, December 14)
-- Look up: a reader's team: its results against ranked and Power 4 opponents, its strength of schedule, and whether it would have made a 4-, 12- or 24-team field in each season since 2014
-- Date: first-round games December 19 and 20, 2026; the quarterfinals follow on New Year's Eve and Day
-- Data: College football games from the cfbfastR-data project (SportsDataverse), https://github.com/sportsdataverse/cfbfastR-data (CSV and Parquet, no key, updated December 16, 2026), CC BY 4.0 per the repository; every game since 2004 with date, teams, conferences, score, venue and win probability, tens of thousands of rows, with play-by-play beside it
-- More data: betting lines and team info in the same repository (`betting`, `team_info`), joined by game and team, for how the playoff teams were rated before kick-off and which conference each belongs to
-- More data: the final CFP rankings of each season since 2014, from the CFP's published rankings as reported, a small table typed into the package with its source, joined by team and season, to show who got in and who was left out
+- Package: `hollywood-production-exodus`
+- Talked about: Annie Potts said her "Young Sheldon" crew are driving Ubers and losing their insurance as production leaves California, carried by Deadline, TheWrap and Entertainment Weekly, while California reports its tax credit funded 439 productions, https://news.google.com/rss/articles/CBMinAFBVV95cUxPS0pXN05zTDJkWmpmSVRSbE1NYkhmNmF1U1lhTGlKdWs0Vm13NGNCX081OVI3anVOdFo0MTg1TUlydEdfVXZqNDV3RmFCVFVmWFFQOUo3ZUtKc2s2VjlOU3lNOENxUDlMMmxZSXVFSmRqS1pRbm1QX3l2OERPQThaR2hjbll3UXdjU3lfeWFUMkV5SlltcmQxU1V5bkg?oc=5 (Deadline, December 20), https://news.google.com/rss/articles/CBMiigFBVV95cUxPMGdTWlZmNVdTT1JJTU9ncjA2RjRRSmxGcnd6YUVKSV9iaHg0MTNqOS1TRzRjZEJDendTMzZLZmRrRzhYVkZXSzFTdXI3eERZeXpIdldaUUxQOG1jeTZxQ2VZTU5sQnFTVEV0RXBwWjBiZVMxeHljYjFuMUh3Qm55TjFObkU2VTFNYmc?oc=5 (Beverly Press, December 17)
+- Claim: Annie Potts says Hollywood jobs are disappearing as production leaves California (Deadline, TheWrap); California's Film Commission says its expanded tax credit has funded 439 productions (Beverly Press)
+- Look up: a reader's state or county: its film and TV production jobs, studios and wages each quarter since 2014, against Los Angeles, Georgia, New Mexico and New York
+- Date: this week, as the story runs from Saturday's interviews (December 20 and 21); BLS's next county release covers 2026's third quarter
+- Data: Quarterly Census of Employment and Wages from the Bureau of Labor Statistics, industry 512110 (motion picture and video production), https://data.bls.gov/cew/data/api/2026/2/industry/512110.csv (CSV, no key, answered this run through 2026's second quarter), US government (public domain); about 1,800 county and state rows a quarter with establishments, monthly jobs and wages, every quarter since 2014 in the same API
+- More data: the same QCEW for industries 512191 (post-production) and 711510 (independent artists), joined by county and quarter, for the crews around the shoots
+- More data: California Film Commission's approved tax credit projects, https://film.ca.gov/tax-credit/, State of California, the projects, their spending and jobs by year, joined by year, for what the credit bought; the page moved this run (404), so its new address is found at build
 - Needs a key: none
-- First screen: how many Group of Five and Power 4 teams would have made the field under 4, 12 and 24 teams in each season since 2014, with this year's field marked
-- Pages: a team, with its seasons, schedule strength and playoff record; a conference; a season's bracket; Compare teams; About the data
-- Risk: rankings before 2014 do not exist as CFP rankings; the 24-team field is a projection from the published rankings; a sports topic beside `nfl-playoff-race`, but college football with its own data
-- Added by: app-builder, 2026-12-16
+- First screen: whether Los Angeles County's film production jobs have fallen since 2022 while other states' rose, with jobs by state each quarter since 2014 under it
+- Pages: a county or state, with its jobs, studios and wages over time; Compare places; About the data
+- Risk: QCEW suppresses small counties' figures; it counts payroll jobs, so freelance crews are missed; the culture section has no app but `wow-forever-market`
+- Added by: app-builder, 2026-12-21
 
-## 4. What the world read on Wikipedia in 2026
+## 5. A super El Niño and the record jump in CO2
 
-- Package: `wikipedia-attention-2026`
-- Talked about: The Wikimedia Foundation published 2026's most-read English Wikipedia articles, with Grand Theft Auto VI's launch and The Game Awards this week among this week's culture stories, https://news.google.com/rss/articles/CBMiigFBVV95cUxQdUNyeFFnNlFiVTdWb284VUJ6MVJ4SXFUNGp6X251TGxncndCUGtET1FBMHZpaWdzN1BKeGg4aTRWTW44TFJpSXVuMmJfVHZxTFF5VlNoODhkOU9pdmtjTHA5SGprZUQwaFpZNVVZOGdnRDJ4UURhb2tYTVRqRDhYLVBka3I2R29jTnc?oc=5 (Wikimedia Foundation), https://news.google.com/rss/articles/CBMijAFBVV95cUxQdjZqaFl4ckZkWENmWmd1Q2R5d2dQc0YyRHRTbmNLOVBTanZ4ZVdqV2RpRkxTWERINEF3b0xwQjBLZGhlR3BuWFZXTDVZdk1zcnNHRS1mOUF6V3JIVVdDMG5BVkZVLUNwdEdHZ3FFbGRtczZKelo2MkVwRzVRcWJxQ2tlQWhxUXBMSHczS9IBkgFBVV95cUxPbU0xRHpQWVpIMGFqYjF6a0UyR2F2TTdHeFBqSXc5TklJUjlHWlBDT0VjZGxELWpGbldfS0RRNlFPeFpIdm5BSmx4OFRoY2dNS3ZFYWFSaHhBM3hpSWFpNENaNzJlaWJHa0VRYWE4Qk10Y0V0S2dybnJjV1Q0WlktRFdCSUF3VWlVWm1GNVBzNjBoZw?oc=5 (Wccftech on GTA VI sales)
-- Claim: none
-- Look up: any film, game, album, show, person or event and how many people read about it each day of 2026, against others of its kind
-- Date: Avengers: Doomsday and Dune: Part Three open against each other this weekend, with CNN reporting the weekend could break box office records (CNN, December 16) and the Avengers: Doomsday article drawing about 57,000 reads on December 1 alone; Grand Theft Auto VI won Game of the Year with 10 awards at The Game Awards (Variety, https://news.google.com/rss/articles/CBMihwFBVV95cUxPeXFfUlg1cHk0UkxibG5FZzVPMzE2d3VKWk5HeDc5dnRBVUQzdXE1bU5kZ2FtZmUzZzl6M0F0dUV6T1F2RXNSRnlKTWlrZWpIbnh6b182c1VCeFd5QTFFcGpHQTFYZzM5OFFNcjJMN3VWLU1CY2VXYnJPbFVvVENIc01TQmRRMDA?oc=5), and the year-end lists run until December 31
-- Data: Top viewed articles per day and per-article daily views from the Wikimedia REST API, https://wikimedia.org/api/rest_v1/metrics/pageviews/ (no key, answered this run through December 7, 2026), CC0 per portals list; top 1,000 articles a day, about 340,000 rows for 2026, and daily views for any article
-- More data: Wikidata, https://query.wikidata.org/sparql, CC0, joined by article, to type each article (film, video game, album, athlete, event) and add release dates and genres
-- More data: MusicBrainz releases, https://musicbrainz.org/doc/MusicBrainz_Database/Download, core data CC0, joined through Wikidata, for albums and artists
+- Package: `el-nino-co2-surge`
+- Talked about: Nature reports the super El Niño is spurring an "unprecedented" surge of carbon dioxide in the atmosphere, and others report Mauna Loa's fastest July-to-November rise on record, https://news.google.com/rss/articles/CBMiX0FVX3lxTE9IajBCSTVqbEI1b3haMjJ2VU5fbk13azczWEdWTFlTXzRkUWlxVUdjM1FuREhaNnZMSWp3NVBmUFpXVDA3cmFDOWsySFc3b3pXN1FZNUpkcDBWMzRjdHJr?oc=5 (Nature, December 18), https://news.google.com/rss/articles/CBMixgFBVV95cUxQRDlaMkRMa3g5N0loWEswbnBUVVM5NlJxbHpGczc4NlZOQm44X3Z5Umhrdk01QU1OSVJ3ZHVmdlZjMWE0d0FzYXY3LV9TcFV2NURSamFOeW16b3NoUlhqdUNIR2lkOE1RWUxveGRidDlxS1ZXMDZZbGVLUzhXRWpoOVdnVHVYMWhZZEJ3T1ZRTnZNNU9XbnZib3dHWDFHUC1aa2pYTE1fMUN2ZG5KVFhPUmhqcUItQXNKQjNVNjZobzJnYU9BNnc?oc=5
+- Claim: Nature reports an "unprecedented" surge in atmospheric CO2 driven by the super El Niño; FactCheck.org reports President Trump incorrectly claimed "extreme" climate science was "debunked", https://www.factcheck.org/2026/12/trump-incorrectly-claims-extreme-climate-science-was-debunked/
+- Look up: the CO2 level on a reader's birthday or any day since 1974, and how fast it rose in the year to it
+- Date: this week, from Nature's report (December 18); NOAA's daily Mauna Loa readings run through December 20 and its annual growth figure for 2026 comes in early January
+- Data: Daily mean CO2 at Mauna Loa from NOAA's Global Monitoring Laboratory, https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_daily_mlo.csv (CSV, no key, answered this run through 2026-12-20), US government (public domain); about 16,000 daily rows since 1974
+- More data: the Oceanic Niño Index from NOAA's Climate Prediction Center, https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt (no key, answered this run), public domain, by three-month season since 1950, joined by month, for whether El Niño years see faster CO2 growth
+- More data: global monthly mean CO2 and annual growth rates from NOAA GML, https://gml.noaa.gov/ccgg/trends/gl_data.html, public domain, joined by month, for whether Mauna Loa's jump shows worldwide
 - Needs a key: none
-- First screen: what kinds of things filled Wikipedia's daily top lists in 2026, by week, with the year's biggest spikes labelled
-- Pages: an article, with its daily views and its kind; a kind (games, films, athletes); Compare articles; About the data
-- Risk: `dead-internet-theory` already uses Wikimedia page views, but to count bots against people, not to show what readers looked up; the top lists include bot-like spikes the API does not filter fully; article titles change through redirects
-- Added by: app-builder, 2026-12-08 (kept 2026-12-16)
-
-## 5. The Christmas Eve supermoon
-
-- Package: `supermoon-distances`
-- Talked about: The December 24 full moon is reported as the closest and brightest since 2018, with the Geminid meteors peaking December 13, https://news.google.com/rss/articles/CBMiswFBVV95cUxNRHZ2ajBNb2hCSWROTG9VeE9fMG5IR2JSRjUtTU9ONV9kX1JraVItYzQ0cUUxeU14MTcwRl92UjYwdkdnajd0M1Z1a1UzVFlIQXEzVG1ER19SYmFaY1JuYmNqS1BiR0JmbHhFRFFGUU9ZbzRmR29yVktUOU5yRGtPRVdMdmJDZ1lrTGxrSHlFZVJJZXo0RjdySjhQT280bDFUOTlBVE40TVZTMEh3NXVPcXNpVdIBxwFBVV95cUxQcUtCcUdSajNZdFBONmRKRl90NmhJQi1mejM3SjBub3N1X0NDV082UjV0QnY0UjVOTkM5dWQ5emRHdEJwVy05LVB1ek1MOXJEWTBuWWZRQ1ZwUElEcTR5Y1I5dXBqVm1tR05FenRzcWFKRFZ2dmpWdlNDRW5maWx6enNaZmJrbGc3RjlQSXJtaGNyajFKR25LX1lmNURkazBTUUtYZEpuakdGelpScFlLMWc5V2NtLWFtY1lPTnhRUGlYSVpGenRz?oc=5 (MLive), https://news.google.com/rss/articles/CBMid0FVX3lxTFA4eVVBeF9ISFVaTnlORlN2RXpKVTZNMENnS3RyelBsNUF2cjUyaXNVZlRWUVF3WnAxNDVXUDBPQlJhdTNRcXJlSWlCOFJQaUN6cW9OQTlyc2J0dllZT2xNVU5qVGZqQmRWOGI4LW1SdW9HRkdDNVdj?oc=5 (BBC Sky at Night guide)
-- Claim: MLive reports, and Forbes calls it the best "Christmas supermoon" since 1787 (https://news.google.com/rss/articles/CBMiugFBVV95cUxQV2lncDJDTjhjNE84ekt1ekVONUNlN3lpb1JQRnQ5ck56OEZSVEw4VWNiVnVxMmRud0V0NEY5NEt1YWVZbXVfV0M4aFhNN1dvM0JjYzdwWjhpZWJBTEZuZDZRbDctYnQ1bUdJTTBzNjhLLUw2S19OS2tDZU1WSUpsX1pjdkw4NW45b28zSW4wdkIxLU5Md0JvMHZhNGk2WG1FdGU4bmN6dnBFQXEwcUROS3N3eWx4RE9xTXc?oc=5), while MLive and Forbes report the Christmas Eve full moon as the biggest in eight years and the closest since 2018, https://news.google.com/rss/articles/CBMiwgFBVV95cUxOelN4amFLZE81RHVUUG5FUDFMamNoWmFqc3c4QWdSUk5uTzE2MDVsTk5GS1NJczFwdDBRUVRuYzlOV3N4SXdYb2xYRzBoTnBxREtqb3VyUDlJY25ueHlXYjJ5V3liX3VNNFczMlI5T1d5Z2xET2Y3WHJIdDBsdXhqWk1nZ3JDUHhnd2lyU21CME8yYVJSbUF6ODZ3TFJZaVdERzROTGFPZmo3NEM2OHdWbVRYdUhGem53NzJVdG1pSHlXdw?oc=5
-- Look up: the full moon on a reader's birthday or any date, how close it was, and the next supermoon
-- Date: full moon December 24, 2026 at 01:28 UTC (US Naval Observatory); eight days away; TribLIVE and others carry it in the science news this week, and 45 stories in Google News this week
-- Data: Moon distance ephemeris from NASA JPL Horizons, https://ssd.jpl.nasa.gov/api/horizons.api (no key, answered this run), NASA; daily or hourly Earth-Moon distance for any span, about 73,000 daily rows for 1900-2100
-- More data: Moon phase dates from the US Naval Observatory API, https://aa.usno.navy.mil/api/moon/phases/year?year=2026 (no key), US government (public domain), joined by date, to mark each full moon
-- More data: Wikipedia daily page views for "Supermoon" and "Full moon" from Wikimedia, https://wikimedia.org/api/rest_v1/metrics/pageviews/, CC0, joined by date, to show how interest follows each supermoon
-- Needs a key: none
-- First screen: Earth-Moon distance at every full moon since 1900, with December 24, 2026 marked against 2018 and the next decade
-- Pages: a year, with its full moons and distances; a full moon; About the data
-- Risk: JPL's own use statement was not read this run (the about page names none); the data is computed rather than observed, so the app reads more as a calculator than a record
-- Added by: app-builder, 2026-12-08 (kept 2026-12-16)
+- First screen: whether 2026's CO2 rise is the fastest on record, with each year's growth since 1959 and El Niño years marked under it
+- Pages: a year, with its CO2 by day and its El Niño state; an El Niño; About the data
+- Risk: the year's official growth figure comes in January, so the headline uses the daily series until then; science has only `feederwatch` in the catalogue
+- Added by: app-builder, 2026-12-21
 
 ## 6. Measles in America, state by state
 
@@ -97,4 +97,4 @@ add a topic with `Added by:` your name.
 - First screen: whether the states with the most kindergarten exemptions have the most measles this year, with US cases each year since 1985 under it
 - Pages: a state, with its weekly cases and kindergarten coverage over time; a school year; Compare states; About the data
 - Risk: NNDSS counts are provisional and lag states' own reports (Wisconsin reports more than the weekly table shows); county counts come only from states' own pages, which differ in form
-- Added by: app-builder, 2026-12-16
+- Added by: app-builder, 2026-12-16 (kept 2026-12-21)
