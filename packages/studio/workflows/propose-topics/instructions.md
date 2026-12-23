@@ -70,10 +70,10 @@ conversation first, then hunt for the public data that settles it.
 
 1. **See what exists.** Read `topics.md` if there is one. Read what is already built or under way: the folders in
    https://github.com/credibledata/community-apps/tree/main/packages, the titles of the open pull requests at
-   https://github.com/credibledata/community-apps/pulls, and the cards at https://community.credibledata.com/apps.
+   https://github.com/credibledata/community-apps/pulls, and the cards at https://community.credibledata.com/.
    A topic any of those covers is done: drop it. Then write the catalogue's map, from the cards: each app's
-   subject in a few words, the section below it falls in, and the data it rests on (its card's blurb and the
-   source in its band). Count the apps in each section, and name the sections and subjects with none. The map says
+   subject in a few words, the section below it falls in, and the data it rests on (its card's line and the
+   source at its foot). Count the apps in each section, and name the sections and subjects with none. The map says
    where to look in step 3 and how to rank in step 5.
 2. **Keep what a person wrote.** A topic in `topics.md` with `Added by:` a person stays, in the order they put it,
    unless step 1 dropped it. Never rewrite their words.

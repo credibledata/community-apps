@@ -15,13 +15,13 @@ The card, written by whoever builds the app:
     {"name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "accent": "#7a4520",
      "source": "at most 40 characters"}
 
-`tag` is one of TAGS. `source`, optional, names the data for the dark band across the top of the card (the site
-shows the tag without it). `accent` is optional; without it the card takes the app's own colour: the light `--accent` of
-the theme its public/index.html names (`<html data-theme="…">`), from public/themes.css, or for an app without a
-theme the `--accent` in public/styles.css. Without either, the site draws the card in grey.
+`tag` is one of TAGS; the card does not show it. `source`, optional, names the data at the foot of the card.
+`accent`, optional, colours the bars a card with no picture gets; without it they take the app's own colour: the
+light `--accent` of the theme its public/index.html names (`<html data-theme="…">`), from public/themes.css, or for
+an app without a theme the `--accent` in public/styles.css. Without either, the site draws them in grey.
 
 Card art, also optional, is the package's `card.svg`: a 240 x 110 picture the builder draws of the app, which the site
-places in the frame every listed card shares, between the band and the app's name. The site never
+places at the top of the card every listed app shares, above the app's name. The site never
 gets the file as written. It is parsed, and only drawing elements and attributes with plain values are written into a
 fresh SVG at public/thumbnails/<name>.svg on the site; anything else, and the site draws its card with a row of bars in the
 accent instead. The site serves the file from its own domain, where a script in it would run.
@@ -166,7 +166,7 @@ def open_pr(site: Path, slug: str, card: dict, source: str, art: bool = False, a
     if found:
         return found
     body = (
-        f"Lists **{card['name']}** on the Apps page, from its card in credibledata/community-apps ({source}).\n\n"
+        f"Lists **{card['name']}** on the community site, from its card in credibledata/community-apps ({source}).\n\n"
         f"> {' '.join(card['blurb'].split())}\n\n"
         f"The card opens the data app at {APP_URL.format(package=slug)}. "
         + ("Its art is the app's own card.svg, rebuilt from its drawing elements: look at it in Files changed. " if art
@@ -176,7 +176,7 @@ def open_pr(site: Path, slug: str, card: dict, source: str, art: bool = False, a
            "if that workflow fails, once the page above opens the published app." if app_pr
            else "Merging deploys the site: merge once that page opens the published app.")
     )
-    return subprocess.run(["gh", "pr", "create", "--head", branch, "--title", f"List {card['name']} on the Apps page",
+    return subprocess.run(["gh", "pr", "create", "--head", branch, "--title", f"List {card['name']} on the community site",
                            "--body", body], cwd=site, check=True, capture_output=True, text=True).stdout.strip()
 
 

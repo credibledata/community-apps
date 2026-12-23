@@ -26,7 +26,7 @@ card, the app's text or memory: those tell you where to look, the query tells yo
    `public/index.html` and `public/app.js`, and `community-card.json`, from the package's files if you can read
    them, else from
    `https://raw.githubusercontent.com/credibledata/community-apps/main/packages/<pkg>/<path>`. An app with no
-   `community-card.json` has its card at https://community.credibledata.com/apps. If you can read only the model,
+   `community-card.json` has its card at https://community.credibledata.com/. If you can read only the model,
    go on and say so in the reply.
 3. **Run 2 to 4 queries,** against the published model, using the app's own views where it has them, so each
    number is the one a reader sees:
