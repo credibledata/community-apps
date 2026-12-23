@@ -31,7 +31,7 @@
       ]
     },
     "draft-posts": {
-      "description": "Drafts the posts that share one published community app on LinkedIn and X, and replies with them in the chat: each number from a query it ran, a tagged link to the app, the image to attach and the posts-ledger rows. Writes and posts nothing.",
+      "description": "Drafts the posts that share one published community app on LinkedIn and X, and replies with them in the chat: each number from a query it ran, a tagged link to the app, the image to attach and how to log the posts. Writes and posts nothing.",
       "instructions": "workflows/draft-posts/instructions.md",
       "skillSets": [
         "app-builder"
