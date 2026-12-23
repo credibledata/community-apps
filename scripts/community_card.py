@@ -13,9 +13,10 @@ Without --pr it only writes the file into the checkout, so the site can be built
 The card, written by whoever builds the app:
 
     {"name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "accent": "#7a4520",
-     "source": "at most 40 characters"}
+     "source": "at most 40 characters", "topic": "Finance"}
 
 `tag` is one of TAGS; the card does not show it. `source`, optional, names the data at the foot of the card.
+`topic`, optional, is one of TOPICS: the filter the site shows the app under. Without it the app shows under All only.
 `accent`, optional, colours the bars a card with no picture gets; without it they take the app's own colour: the
 light `--accent` of the theme its public/index.html names (`<html data-theme="…">`), from public/themes.css, or for
 an app without a theme the `--accent` in public/styles.css. Without either, the site draws them in grey.
@@ -43,6 +44,8 @@ from card_art import ART, clean_art  # noqa: E402  (one copy of the rules: the b
 APPS_TS = "src/content/apps.ts"
 LISTED = "src/content/listed"
 TAGS = ("Explore", "Analyse", "Simulate")
+# The site's topic filters, as its src/content/apps.ts lists them. A listing with any other topic fails the site's build.
+TOPICS = ("Outdoors", "Finance", "Tech", "Sports and games", "Civic")
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 APP_URL = "https://community.app.credibledata.com/community-apps/{package}/latest/data-apps/index.html"
@@ -65,7 +68,9 @@ def card_problems(card: object) -> list[str]:
     source = card.get("source")
     if source is not None and not (isinstance(source, str) and source.strip() and len(" ".join(source.split())) <= 40):
         problems.append("source, when given, must be text of at most 40 characters")
-    unknown = sorted(set(card) - {"name", "blurb", "tag", "accent", "source"})
+    if "topic" in card and card["topic"] not in TOPICS:
+        problems.append(f"topic, when given, must be one of {', '.join(TOPICS)}")
+    unknown = sorted(set(card) - {"name", "blurb", "tag", "accent", "source", "topic"})
     if unknown:
         problems.append(f"unknown keys: {', '.join(unknown)}")
     return problems
@@ -93,13 +98,15 @@ def theme_accent(index_html: str, themes_css: str) -> str | None:
 
 
 def listing(slug: str, card: dict, accent: str | None, art: bool, listed_at: str) -> str:
-    """The app's listing file, as the site reads it: the card's text (and source) on one line each, the accent lowercase, the art
+    """The app's listing file, as the site reads it: the card's text (and source) on one line each, its topic, the accent lowercase, the art
     always the package's own path, and when it was listed, which orders the site's cards."""
     data = {"name": " ".join(card["name"].split()), "blurb": " ".join(card["blurb"].split()), "tag": card["tag"]}
     if accent:
         data["accent"] = accent.lower()
     if card.get("source"):
         data["source"] = " ".join(card["source"].split())
+    if card.get("topic"):
+        data["topic"] = card["topic"]
     if art:
         data["art"] = f"/thumbnails/{slug}.svg"
     data["listedAt"] = listed_at

@@ -61,10 +61,12 @@ a database.
 An app with a `community-card.json` gets a card on the community site:
 
 ```json
-{ "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "source": "at most 40 characters" }
+{ "name": "at most 40 characters", "blurb": "at most 60 words", "tag": "Explore", "topic": "Outdoors", "source": "at most 40 characters" }
 ```
 
-`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it. The card
+`tag` is `Explore`, `Analyse` or `Simulate`. The card does not show it. `topic`, optional, is the filter the site
+shows the app under: `Outdoors`, `Finance`, `Tech`, `Sports and games` or `Civic`. Without it the app shows under
+All only. The card
 shows the app's name, the first sentence of the blurb, and at its foot `source`, optional, which names the data. A
 Code button on the card opens the package's folder here. An optional `accent` colour defaults to the app's
 `--accent`. When the

@@ -81,6 +81,19 @@ class CardTest(unittest.TestCase):
         self.assertEqual(out["source"], "USDA · coffee prices")
         self.assertEqual(list(out), ["name", "blurb", "tag", "source", "listedAt"])
 
+    def test_a_topic_is_one_of_the_sites_filters_or_left_out(self):
+        self.assertEqual(card_problems({**CARD, "topic": "Sports and games"}), [])
+        for bad in ({**CARD, "topic": "Money"}, {**CARD, "topic": "tech"}, {**CARD, "topic": ""}, {**CARD, "topic": 7}):
+            with self.subTest(card=bad):
+                self.assertEqual(card_problems(bad),
+                                 ["topic, when given, must be one of Outdoors, Finance, Tech, Sports and games, Civic"])
+
+    def test_the_topic_reaches_the_listing_only_when_the_card_names_one(self):
+        out = json.loads(listing("x", {**CARD, "source": "USDA", "topic": "Finance"}, None, True, "2026-11-20T18:04:00Z"))
+        self.assertEqual(out["topic"], "Finance")
+        self.assertEqual(list(out), ["name", "blurb", "tag", "source", "topic", "art", "listedAt"])
+        self.assertNotIn("topic", json.loads(listing("x", CARD, None, False, "2026-11-20T18:04:00Z")))
+
     def test_a_themed_app_takes_its_themes_light_accent(self):
         css = (Path(__file__).resolve().parents[1] / "packages/studio/templates/data-app/themes.css").read_text()
         light = re.search(r'^:root\[data-theme="harbor"\] \{\n(.*?)^\}', css, re.S | re.M).group(1)
