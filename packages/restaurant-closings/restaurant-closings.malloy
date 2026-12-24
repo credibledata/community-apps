@@ -1,0 +1,197 @@
+// Restaurants and bars (BLS industry 722, food services and drinking places), by county, state and nation, each
+// quarter since 2014, from the Quarterly Census of Employment and Wages, with population, the 2024 presidential vote
+// and state minimum wages joined on place code and year.
+
+#(doc) "One row per place: the nation (US000), each state (its two-digit FIPS code and 000) and each county (five-digit FIPS), with its name and state."
+source: places is community.table('restaurant_closings__places') extend {
+  primary_key: area_fips
+  dimension:
+    #(doc) "Place name: a county as the Census names it (\"King County\"), a state, or \"United States\"."
+    #(index)
+    place_name is name
+    #(doc) "Nation, state or county."
+    place_level is level
+    #(doc) "County name with its state's postal code, as a reader would search it (\"King County, WA\")."
+    #(index)
+    place_label is pick concat(name, ', ', state_abbr) when level = 'county' else name
+}
+
+#(doc) "Census Bureau population estimates for July 1 of each year, 2014 to 2025: the 2020 vintage for 2014 to 2019 and the 2025 vintage from 2020. States and the nation are the sums of their counties. Connecticut's old counties have no estimate for 2020 to 2023, because the 2025 vintage uses its new planning regions."
+source: population is community.table('restaurant_closings__population') extend {
+  primary_key: pop_key
+  dimension: pop_key is concat(area_fips, '-', cast(`year` as string))
+}
+
+#(doc) "Each state's 2024 presidential result, from the MIT Election Data and Science Lab. `lean` is blue where Kamala Harris won more votes than Donald Trump, red otherwise. 20 blue (19 states and DC), 31 red."
+source: states is community.table('restaurant_closings__states') extend {
+  primary_key: state_fips
+  dimension:
+    #(doc) "Blue where Harris won the state's 2024 presidential vote, red where Trump did."
+    #(index)
+    state_lean is lean
+}
+
+#(doc) "State minimum wage in force on January 1 of each year, 2014 to 2024, from the Department of Labor's history table. Where a state has no minimum wage or one below the federal one, the federal $7.25 applies."
+source: min_wage is community.table('restaurant_closings__min_wage') extend {
+  primary_key: wage_key
+  dimension: wage_key is concat(state_fips, '-', cast(`year` as string))
+}
+
+#(doc) "The latest quarter the QCEW table holds, read from its national rows."
+source: latest_period is community.table('restaurant_closings__qcew') -> {
+  where: level = 'nation'
+  aggregate: latest_key is max(`year` * 10 + qtr)
+}
+
+#(doc) "For each place, how many of the two compared quarters (the same quarter of 2019 and the latest) have all three months of jobs disclosed. A place with 2 can be compared on jobs."
+source: jobs_disclosed is community.table('restaurant_closings__qcew') extend {
+  join_one: lp is latest_period on 1 = 1
+} -> {
+  group_by: area_fips
+  aggregate: n_disclosed is count() {
+    where: (`year` * 10 + qtr = lp.latest_key or (`year` = 2019 and qtr = lp.latest_key % 10))
+      and jobs_m1 is not null and jobs_m2 is not null and jobs_m3 is not null
+  }
+}
+
+#(doc) "Restaurants and bars, one row per place and quarter: the nation, each state and each county, privately owned establishments in BLS industry 722 (full-service and limited-service restaurants, cafeterias, snack bars, caterers and drinking places), 2014 Q1 to the latest quarter. Each row counts establishments open in the quarter and jobs in each of its three months. Pick one level before summing: a state row already holds its counties. Establishments are a net count (openings minus closings), not a count of closings."
+source: restaurants is community.table('restaurant_closings__qcew') extend {
+  primary_key: row_key
+  join_one: place is places on area_fips = place.area_fips
+  join_one: pop is population on pop_key = pop.pop_key
+  join_one: state is states on state_fips = state.state_fips
+  join_one: wage is min_wage on wage_key = wage.wage_key
+  join_one: lp is latest_period on 1 = 1
+  join_one: jd is jobs_disclosed on area_fips = jd.area_fips
+
+  dimension:
+    row_key is concat(area_fips, '-', cast(`year` as string), '-', cast(qtr as string))
+    #(doc) "Two-digit state FIPS code; null for the nation."
+    state_fips is pick substr(area_fips, 1, 2) when level != 'nation' else null
+    #(doc) "Population year for this quarter: its own year, or 2025 for 2026 quarters, the latest estimate."
+    pop_year is pick 2025 when `year` > 2025 else `year`
+    pop_key is concat(area_fips, '-', pop_year::string)
+    wage_key is concat(state_fips, '-', cast(`year` as string))
+    #(doc) "The quarter as one sortable number, 2026 Q2 is 20262."
+    period_key is `year` * 10 + qtr
+    #(doc) "The quarter's label, such as \"2026 Q2\"."
+    period is concat(cast(`year` as string), ' Q', cast(qtr as string))
+    #(doc) "The first day of the quarter, for charts over time."
+    quarter_start is @2014-01-01 + ((`year` - 2014) * 12 + (qtr - 1) * 3) months
+    #(doc) "True for the latest quarter in the data."
+    is_latest is `year` * 10 + qtr = lp.latest_key
+    #(doc) "True for the same quarter of 2019, the last year before the pandemic: the baseline the claim is checked against. Comparing the same quarter keeps restaurants' seasons out of the change."
+    is_baseline is `year` = 2019 and qtr = lp.latest_key % 10
+    #(doc) "True for the same quarter a year before the latest."
+    is_year_before is `year` * 10 + qtr = lp.latest_key - 10
+    #(doc) "Average jobs over the quarter's three months; null where BLS withholds a county's jobs for confidentiality."
+    jobs_avg is (jobs_m1 + jobs_m2 + jobs_m3) / 3.0
+    #(doc) "Blue or red by the state's 2024 presidential vote; null for the nation and for Puerto Rico and the Virgin Islands."
+    lean is state.state_lean
+    #(doc) "State name."
+    state_name is place.state_name
+    #(doc) "True where BLS discloses this place's jobs in both the same quarter of 2019 and the latest quarter, so its jobs can be compared."
+    jobs_comparable is jd.n_disclosed = 2
+
+  measure:
+    #(doc) "Privately owned restaurant and bar establishments open in the quarter (BLS QCEW, industry 722). Sum at one level only."
+    establishments_total is establishments.sum()
+    #(doc) "Restaurant and bar jobs, the average of the quarter's three months. Leaves out counties whose jobs BLS withholds; their establishments still count."
+    jobs is jobs_avg.sum()
+    #(doc) "Restaurant and bar wages paid in the quarter, in dollars."
+    wages_total is wages.sum()
+    #(doc) "Average weekly wage of a restaurant or bar job: quarterly wages over average jobs over 13 weeks. Counties with withheld wages are left out of both parts."
+    avg_weekly_wage_calc is wages.sum() / nullif(jobs_avg.sum(), 0) / 13
+    #(doc) "Restaurants and bars per 10,000 residents: establishments over the Census population of the quarter's year (2025 for 2026)."
+    per_10k is establishments.sum() / nullif(pop.population.sum(), 0) * 10000
+    #(doc) "Residents, from the Census estimate for the quarter's year."
+    residents is pop.population.sum()
+    #(doc) "Residents in the latest quarter's population year."
+    residents_latest is pop.population.sum() { where: is_latest }
+    #(doc) "Establishments in the latest quarter."
+    estabs_latest is establishments.sum() { where: is_latest }
+    #(doc) "Establishments in the same quarter of 2019."
+    estabs_2019 is establishments.sum() { where: is_baseline }
+    #(doc) "Establishments in the same quarter a year before the latest."
+    estabs_year_before is establishments.sum() { where: is_year_before }
+    #(doc) "Change in establishments from the same quarter of 2019 to the latest quarter, as a share of 2019: estabs_latest over estabs_2019, less one."
+    change_since_2019 is establishments.sum() { where: is_latest } / nullif(establishments.sum() { where: is_baseline }, 0) - 1
+    #(doc) "Change in establishments from the same quarter a year before to the latest quarter, as a share."
+    change_year is establishments.sum() { where: is_latest } / nullif(establishments.sum() { where: is_year_before }, 0) - 1
+    #(doc) "Net change in the number of establishments from the same quarter of 2019 to the latest quarter."
+    net_since_2019 is establishments.sum() { where: is_latest } - establishments.sum() { where: is_baseline }
+    #(doc) "Jobs in the latest quarter, over places whose jobs BLS discloses in both compared quarters."
+    jobs_latest is jobs_avg.sum() { where: is_latest and jobs_comparable }
+    #(doc) "Jobs in the same quarter of 2019, over places whose jobs BLS discloses in both compared quarters."
+    jobs_2019 is jobs_avg.sum() { where: is_baseline and jobs_comparable }
+    #(doc) "Change in jobs from the same quarter of 2019 to the latest, as a share, over places whose jobs BLS discloses in both quarters; null where it withholds either."
+    jobs_change_since_2019 is jobs_avg.sum() { where: is_latest and jobs_comparable } / nullif(jobs_avg.sum() { where: is_baseline and jobs_comparable }, 0) - 1
+    #(doc) "Restaurants and bars per 10,000 residents in the latest quarter."
+    per_10k_latest is establishments.sum() { where: is_latest } / nullif(pop.population.sum() { where: is_latest }, 0) * 10000
+    #(doc) "Restaurants and bars per 10,000 residents in the same quarter of 2019."
+    per_10k_2019 is establishments.sum() { where: is_baseline } / nullif(pop.population.sum() { where: is_baseline }, 0) * 10000
+    #(doc) "State minimum wage on January 1, 2024, the latest year in the Department of Labor table (the federal $7.25 where higher)."
+    min_wage_2024 is wage.min_wage.max() { where: `year` = 2024 }
+    #(doc) "State minimum wage on January 1, 2019."
+    min_wage_2019 is wage.min_wage.max() { where: `year` = 2019 }
+    #(doc) "The latest quarter in the data, as a label."
+    latest_period_label is max(period) { where: is_latest }
+    #(doc) "Number of places counted."
+    place_count is count(area_fips)
+
+  view:
+    #(doc) "Every state with its 2024 lean: establishments then and now, the change since the same quarter of 2019, jobs, per 10,000 residents and the minimum wage."
+    by_state is {
+      where: level = 'state' and lean is not null
+      group_by: area_fips, state_name, state.state_abbr, lean
+      aggregate: estabs_2019, estabs_latest, change_since_2019, net_since_2019, jobs_change_since_2019, change_year,
+        per_10k_2019, per_10k_latest, min_wage_2019, min_wage_2024
+      order_by: change_since_2019
+    }
+    #(doc) "Blue states against red states: establishments in the same quarter of 2019 and the latest quarter, and the change."
+    by_lean is {
+      where: level = 'state' and lean is not null
+      group_by: lean
+      aggregate: estabs_2019, estabs_latest, change_since_2019, net_since_2019, jobs_2019, jobs_latest,
+        jobs_change_since_2019, change_year, per_10k_latest, place_count
+    }
+    #(doc) "Establishments each quarter, blue states against red ones."
+    lean_trend is {
+      where: level = 'state' and lean is not null
+      group_by: quarter_start, period, lean
+      aggregate: establishments_total, jobs
+      order_by: quarter_start
+    }
+    #(doc) "The nation's establishments, jobs and weekly wage each quarter."
+    national_trend is {
+      where: level = 'nation'
+      group_by: quarter_start, period
+      aggregate: establishments_total, jobs, avg_weekly_wage_calc
+      order_by: quarter_start
+    }
+    #(doc) "Headline numbers for the nation."
+    kpis is {
+      where: level = 'nation'
+      aggregate: latest_period_label, estabs_latest, estabs_2019, change_since_2019, jobs_latest, jobs_2019,
+        jobs_change_since_2019, change_year
+    }
+    #(doc) "Every county: establishments then and now and the change since the same quarter of 2019, with population."
+    by_county is {
+      where: level = 'county'
+      group_by: area_fips, place.place_label, state_name, lean
+      aggregate: estabs_2019, estabs_latest, net_since_2019, change_since_2019, per_10k_latest, residents_latest
+      order_by: estabs_latest desc
+    }
+    #(doc) "One place's quarters: establishments, jobs, weekly wage and per 10,000 residents."
+    place_trend is {
+      group_by: quarter_start, period
+      aggregate: establishments_total, jobs, avg_weekly_wage_calc, per_10k
+      order_by: quarter_start
+    }
+    #(doc) "The quarterly rows behind every number, newest first."
+    records is {
+      group_by: period, place.place_label, level, establishments, jobs_avg, wages, avg_weekly_wage, disclosed
+      order_by: period desc
+      limit: 50
+    }
+}

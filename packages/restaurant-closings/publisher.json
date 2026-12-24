@@ -1,0 +1,5 @@
+{
+  "name": "restaurant-closings",
+  "version": "0.0.1",
+  "description": "Are blue-state restaurants closing? Restaurants, jobs and wages by state and county since 2014, from the BLS QCEW, with red and blue states compared since 2019."
+}
