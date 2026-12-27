@@ -1,0 +1,3 @@
+import "restaurant-closings.malloy"
+
+export { restaurants, places, states }
