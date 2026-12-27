@@ -5,7 +5,7 @@
   "skillSets": {
     "app-builder": {
       "path": "skill_sets/app-builder",
-      "description": "Turns a topic, and any articles on it, into a public data app: finds public data, models it in Malloy, builds the app, writes the posts that will share it, and opens a pull request for a person to review. Merging publishes the app and lists it on community.credibledata.com."
+      "description": "Turns a topic, and any articles on it, into a public data app: finds public data it may republish, models it in Malloy, builds the app, writes the posts that will share it, and opens a pull request for review. Merging publishes the app and lists it on community.credibledata.com."
     }
   },
   "workflows": {
@@ -17,7 +17,7 @@
       ]
     },
     "build-next-topic": {
-      "description": "On a schedule, from a workspace agent: takes the first two topics of the merged topics.md, picks the one that is due and stages its build in a new package, ending in the app's pull request for review. One app per run.",
+      "description": "On a schedule, from a workspace agent: takes the first topic of the merged topics.md and stages its build in a new package, ending in the app's pull request for review. One app a week.",
       "instructions": "workflows/build-next-topic/instructions.md",
       "skillSets": [
         "app-builder"

@@ -4,7 +4,7 @@ How a revisit of one published community app is staged: by a person in a chat th
 set and names the app ("Revisit us-power-grid"), or by the monthly `revisit-app` workflow once it has picked the
 app. The revisit itself runs in the app's own package on the agent computer: fresh data, the card's info mark and
 explanation, the theme and the first screen, and one source that takes it deeper. It ends, like a build, with a pull request on
-credibledata/community-apps for a person to review.
+credibledata/community-apps for review.
 
 An app named in a chat must have a `community-card.json` and no open pull request at
 https://github.com/credibledata/community-apps/pulls already changing it; otherwise stop and say which. Reading
