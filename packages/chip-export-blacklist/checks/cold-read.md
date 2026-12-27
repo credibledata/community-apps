@@ -1,4 +1,6 @@
 # Cold read
+public: 244104b6f398e4b927526501d45218337f0845d552479e0230970513e2e9b57e
+read by: titles, a helper that had not seen the build (given the titles file alone); views, the builder from the final shots, having seen the code
 
 ## Title test
 
