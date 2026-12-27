@@ -49,12 +49,15 @@ package to the community-apps environment. Credible checks each changed package 
 merges. A package over 20 MiB or 500 files cannot publish this way; FeederWatch is one, until its data moves into
 a database.
 
+[PROCESS.md](PROCESS.md) says how an app is planned, reviewed, approved, posted and unlisted, and which data an app
+may republish. [REVIEW.md](REVIEW.md) says what the review checks.
+
 - **With the app builder.** In the community-apps environment in Credible, pick the `app-builder` skill set in a
   chat and ask for an app on a topic. It builds the app in a new package and opens the pull request here. See
   [`packages/studio`](packages/studio).
 - **By hand, from inside or outside Credible.** [CONTRIBUTING.md](CONTRIBUTING.md) has the steps: the package's
   files, running it locally, its card, the pull request, and what to do when the data is over 20 MiB. Data files
-  ship in the package, so its README has to credit each source. Add the app to the table above.
+  ship in the package, so each source has to be one the app may republish, and its README has to credit it. Add the app to the table above.
 
 ## Listing an app on community.credibledata.com
 

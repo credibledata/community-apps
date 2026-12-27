@@ -2,7 +2,7 @@
 
 A person asks, in a chat that picks the `app-builder` skill set, to build one of the topics in `topics.md` in
 `studio`, naming its package, for example "Build the next topic: measles-2026". Or the scheduled `build-next-topic`
-workflow has picked one of the list's first two topics and starts its build from step 2. A person's turn may have no
+workflow has taken the list's first topic and starts its build from step 2. A person's turn may have no
 agent computer, no web and no files. It only starts the build in a new package; the agent computer reads the topic
 from the list and builds the app.
 
@@ -25,7 +25,7 @@ from the list and builds the app.
    as `First screen`. If no entry has that package, or a pull request at
    https://github.com/credibledata/community-apps/pulls already adds it, stop. This build was started from
    `topics.md`, which asks for the app's data in managed tables in the `community` database and for its pull
-   request to be opened for review when it is ready."
+   request to be opened for review when it is ready. A source its `Data` or `More data` line names is loaded only when `dataset-scout`'s `reference/sources.md` lets the app republish it."
    followed by anything else the person's message asks, or what the workflow's step says to end it with.
 
    If the name is refused as taken, stop and say so; never pick another name for the same topic.

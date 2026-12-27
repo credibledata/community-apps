@@ -55,16 +55,20 @@ ending Sunday, or county names against FIPS codes, is a join `data-fetch` has to
 
 ## Sources, and what stops one
 
-Read `reference/sources.md`. Any public source may be used. For each, record its publisher, what its page says
-about use in its own words (or "none stated"), and the URL where you read it; the app credits every one.
+Read `reference/sources.md`. A dataset the app will load is republished, so keep one only when it is government
+data or under a licence that allows reuse, and note the licence's conditions. A source with other terms, or terms
+you cannot settle, gives the app reported figures only, unless a person at Credible has the publisher's written
+permission. For each source, record its publisher, what its page says about use in its own words (or "none
+stated"), the URL where you read it, and the ground for using it; the app credits every one.
 
 When the subject is a claim people argue about, look also for the figures others have reported on it: a company's
 yearly report, a platform's count of what it removed, a study's headline number. Those are **reported figures**,
 kept apart from measured data and always shown as theirs, as `reference/sources.md` says. They count beside the
 six datasets, not among them.
 
-Stop on a dataset only when:
+Stop on a dataset when:
 
+- its terms do not let the app republish it, as above: keep it for reported figures if it has any, and carry on,
 - getting the data needs a login,
 - getting it needs an API key the environment does not hold (your briefing lists the ones it does, each as an
   environment variable with the hosts it may be sent to): keep it as a source for later, with the key's name, its
@@ -85,6 +89,7 @@ For each dataset you keep, at most six, the core first:
 | Dataset page | the URL you read |
 | Download URL | the file or API call you will fetch |
 | Terms | what its page says about use, as worded ("Public domain (US federal government work)", "© Imperva", "none stated"), with the URL where it says so |
+| Ground | government data, a licence that allows reuse, permission (from whom, when and what it covers), or reported figures only |
 | Kind | measured data, or reported figures |
 | Grain and span | weekly by state, 2019-01 to 2026-10 |
 | Fields you will use | `week`, `state`, `cases` |

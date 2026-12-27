@@ -4,13 +4,20 @@
 
 ## Where the data comes from
 
-<!-- Each dataset, who publishes it, and its licence. -->
+<!-- Each dataset, who publishes it, and its licence. An app republishes only government data or data under a
+     licence that allows reuse: PROCESS.md, "Sources". -->
 
 ## Checked
 
 - [ ] The app runs on my machine with the command in CONTRIBUTING.md
 - [ ] The package's README credits every data source and its licence
+- [ ] Every dataset in the package is government data, or under a licence that allows reuse
 - [ ] No keys, passwords or personal data are in the package
+
+## Review
+
+<!-- Leave this for Credible. Before approval: a link to the review comment by an agent that did not build the app
+     (REVIEW.md), and the commit it reviewed. -->
 
 ## Data over 20 MiB
 

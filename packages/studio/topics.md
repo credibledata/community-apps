@@ -1,6 +1,6 @@
 # Topics for the next community apps
 
-Updated 2026-12-21. Once this list is merged, its first two topics are built on a schedule, one app a run, so put the two to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
+Updated 2026-12-21. Once this list is merged, its first topic is built on a schedule, one app a week, so put the one to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
 ## 1. Are restaurants closing in blue states
