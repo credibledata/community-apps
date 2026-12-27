@@ -1,0 +1,14 @@
+{
+ "check": "check_interactions",
+ "public": "244104b6f398e4b927526501d45218337f0845d552479e0230970513e2e9b57e",
+ "viewport": "1280x900",
+ "entity": "country/PK",
+ "headline": {
+  "1280x800": "ok",
+  "390x844": "ok"
+ },
+ "findings": [
+  "records | view | 9 lines say the same thing with only the numbers changed (\"Hong Kong SAR, China\"): say it once for the list, and give each row what sets it apart",
+  "records | view | 16 lines say the same thing with only the numbers changed (\"Advanced chips and AI\"): say it once for the list, and give each row what sets it apart"
+ ]
+}

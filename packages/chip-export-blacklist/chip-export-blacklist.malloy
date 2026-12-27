@@ -1,0 +1,388 @@
+#(doc) Countries and territories, from the World Bank country list (aggregates dropped), with Taiwan, Jersey and Guernsey added because the screening list uses them and the World Bank list lacks them.
+source: countries is community.table('chip_export_blacklist__countries') extend {
+  primary_key: country_code
+
+  dimension:
+    #(doc) Country or territory name, as the World Bank writes it.
+    #(index)
+    country_name is country
+
+    #(doc) World Bank region; null for Taiwan, Jersey and Guernsey, which the World Bank list lacks.
+    region_name is region
+
+  measure:
+    #(doc) Number of countries.
+    country_count is count()
+}
+
+#(doc) High-technology exports in current US dollars, one row per country and year, World Bank WDI indicator TX.VAL.TECH.CD, 2007 to 2025. Coverage thins after 2023 (145 countries in 2024, 127 in 2025, against about 165 before).
+source: hightech_exports is community.table('chip_export_blacklist__hightech_exports') extend {
+  dimension:
+    #(doc) Country and year, the row's key.
+    country_year is concat(country_code, '-', `year`::string)
+
+    #(doc) Calendar year of the exports.
+    export_year is `year`
+
+  primary_key: country_year
+
+  join_one: countries with country_code
+
+  measure:
+    #(doc) High-technology exports, current US dollars, summed over the rows in scope (World Bank TX.VAL.TECH.CD).
+    # currency
+    hightech_usd is sum(hightech_exports_usd)
+
+    #(doc) Number of country-years with a value.
+    country_years is count()
+}
+
+#(doc) Each country's yearly high-technology exports averaged over 2020 to 2024, the years most countries report (about 165 a year; 2025 has 127). A country missing some of those years is averaged over the years it has. This window is the model's choice, so a listing count is compared with a recent, steady trade figure rather than one year's swing.
+source: country_exports is (
+  hightech_exports -> {
+    where: export_year >= 2020 and export_year <= 2024
+    group_by: country_code
+    aggregate:
+      avg_hightech_usd is avg(hightech_exports_usd)
+      years_reported is count()
+  }
+) extend {
+  primary_key: country_code
+
+  measure:
+    #(doc) Average yearly high-technology exports 2020 to 2024 in current US dollars, summed over the distinct countries in scope.
+    # currency
+    avg_hightech_exports_usd is sum(avg_hightech_usd)
+}
+
+#(doc) Federal Register documents published by the Bureau of Industry and Security (BIS), 1994 to 2026: rules and notices, among them every rule that adds companies to the Entity List.
+source: notices is community.table('chip_export_blacklist__notices') extend {
+  primary_key: document_number
+
+  dimension:
+    #(doc) Year the document was published in the Federal Register.
+    publication_year is year(publication_date)
+
+    #(doc) What the document is about, tagged by this model's pipeline from its title and abstract by keyword, first match winning in this order: Russia and Belarus, Iran, Advanced chips and AI, China's military, Human rights and surveillance, Pakistan and missiles; anything else is "Other national security". A keyword tag, not BIS's own category.
+    reason is theme
+
+    #(doc) True when the title names the Entity List, so the rule adds, revises or removes Entity List entries.
+    entity_list_rule is is_entity_list_rule
+
+    #(doc) Federal Register document type: Rule, Proposed Rule or Notice.
+    document_type is doc_type
+
+  measure:
+    #(doc) Number of Federal Register documents.
+    notice_count is count()
+
+    #(doc) Number of documents whose title names the Entity List.
+    entity_list_rule_count is count() { where: is_entity_list_rule }
+}
+
+#(doc) One row per Federal Register citation a listing gives, in the order the list writes them (seq 1 first). Each citation "<volume> FR <page>" is matched to the BIS document whose volume and page range hold that page; 184 of 4,211 match none (122 on the Entity List, mostly before 2001, when the Federal Register API's BIS documents begin to thin).
+source: listing_notices is community.table('chip_export_blacklist__listing_notices') extend {
+  join_one: notices with document_number
+
+  dimension:
+    #(doc) The citation's place in the listing's list of notices: 1 is the first cited, normally the rule that added it; later ones revised it.
+    cite_order is seq
+
+  measure:
+    #(doc) Number of citations.
+    citation_count is count()
+}
+
+#(doc) One row per listing and country: every country an entry's addresses name (the two-letter code at the end of each address; addresses themselves are not kept).
+source: listing_countries is community.table('chip_export_blacklist__listing_countries') extend {
+  join_one: countries with country_code
+}
+
+#(doc) One row per organisation on the Consolidated Screening List of the International Trade Administration: 11 US export and sanctions lists. Entries naming a person were removed (typed Individual, or with no organisation marker in the name on lists with no type), so 16,050 of 26,391 entries remain. The list holds only entries currently in force: a company taken off a list is not here. A listing is one entry on one list; the same company on two lists is two listings.
+source: listings is community.table('chip_export_blacklist__listings') extend {
+  dimension:
+    #(doc) The listing's key: list code and the screening list's entry id. The entry id alone repeats across lists.
+    listing_key is concat(list_code, '|', entry_id)
+
+  primary_key: listing_key
+
+  join_one: countries with country_code
+  join_one: country_exports with country_code
+  join_many: all_countries is listing_countries
+    on list_code = all_countries.list_code and entry_id = all_countries.entry_id
+  join_many: citations is listing_notices
+    on list_code = citations.list_code and entry_id = citations.entry_id
+  join_one: first_citation is listing_notices
+    on list_code = first_citation.list_code and entry_id = first_citation.entry_id and first_citation.seq = 1
+
+  dimension:
+    #(doc) Company or organisation name as the list writes it.
+    #(index)
+    company is name
+
+    #(doc) Short code of the list: EL Entity List, SDN Specially Designated Nationals, DPL Denied Persons, MEU Military End User, UVL Unverified, SSI Sectoral Sanctions, CMIC Chinese Military-Industrial Complex companies, DTC ITAR Debarred, ACN Nonproliferation Sanctions, NS-MBS Non-SDN Menu-Based Sanctions, CAP Capta List (correspondent and payable-through account sanctions).
+    #(index)
+    list is list_code
+
+    #(doc) Full name of the list, from the screening list.
+    #(index)
+    list_full_name is list_name
+
+    #(doc) True for the Entity List of the Bureau of Industry and Security, the list that bars US chips and other items without a licence.
+    on_entity_list is list_code = 'EL'
+
+    #(doc) Date the entry was first placed on its list (the screening list's start date). Present for the Entity List (2,712 of 2,806), Denied Persons, Military End User and ACN; the Treasury lists give none.
+    listed_on is start_date
+
+    #(doc) Year the entry was first placed on its list; null where the list gives no date.
+    listed_year is year(start_date)
+
+    #(doc) Before 2018 or 2018 onward. 2018 is when US chip controls on China began in earnest (ZTE's denial order, the Export Control Reform Act) and is the brief's baseline split; the single place the model writes it.
+    period is
+      pick '2018 onward' when year(start_date) >= 2018
+      pick 'Before 2018' when year(start_date) < 2018
+      else null
+
+    #(doc) Country of the entry's first address, as the World Bank names it; null for 2,109 entries with no address country.
+    #(index)
+    country is countries.country
+
+    #(doc) Two-letter ISO country code of the first address.
+    country_iso2 is country_code
+
+    #(doc) The brief's grouping of the first address's country: Mainland China, Hong Kong, the transit hubs the articles name (Singapore, Malaysia, Thailand, United Arab Emirates), Russia, Iran, or Everywhere else. A grouping chosen from the brief, not an official one.
+    country_group is
+      pick 'Mainland China' when country_code = 'CN'
+      pick 'Hong Kong' when country_code = 'HK'
+      pick 'Transit hubs' when country_code = 'SG' or country_code = 'MY' or country_code = 'TH' or country_code = 'AE'
+      pick 'Russia' when country_code = 'RU'
+      pick 'Iran' when country_code = 'IR'
+      pick 'No country given' when country_code is null
+      else 'Everywhere else'
+
+    #(doc) The licence policy for exports to the entry, grouped by its wording: "Presumption of denial", "Policy of denial", "Case-by-case review" (a mixed policy that reviews some items case by case), or "Other" (references to a section of the regulations only). Grouped by keyword in that order from the free-text policy; null where the list gives none.
+    licence_policy is
+      pick 'Case-by-case review' when lower(license_policy) ~ r'case-by-case|case by case'
+        and not lower(license_policy) ~ r'^policy of denial'
+      pick 'Presumption of denial' when lower(license_policy) ~ r'presumption of denial'
+      pick 'Policy of denial' when lower(license_policy) ~ r'policy of denial|denial'
+      pick 'Other' when license_policy is not null
+      else null
+
+    #(doc) Licence policy as the list writes it.
+    licence_policy_text is license_policy
+
+    #(doc) Why the entry was added: the reason tag of the first Federal Register notice it cites (see notices.reason), or "No matching notice" when it cites none or the citation matches no BIS document.
+    reason is coalesce(first_citation.notices.theme, 'No matching notice')
+
+    #(doc) Title of the first Federal Register notice the entry cites.
+    first_notice_title is first_citation.notices.title
+
+    #(doc) Link to the first Federal Register notice the entry cites.
+    first_notice_url is first_citation.notices.html_url
+
+    #(doc) Federal Register citation of the first notice, such as "91 FR 76149".
+    first_notice_citation is first_citation.citation
+
+  measure:
+    #(doc) Number of listings (entries on a list). The same company on two lists counts twice.
+    listing_count is count()
+
+    #(doc) Listings on the Entity List.
+    entity_list_count is count() { where: list_code = 'EL' }
+
+    #(doc) Number of distinct lists in scope.
+    list_count is count(list_code)
+
+    #(doc) Listings first placed on their list in 2018 or later.
+    added_2018_on is count() { where: year(start_date) >= 2018 }
+
+    #(doc) Listings first placed on their list before 2018.
+    added_before_2018 is count() { where: year(start_date) < 2018 }
+
+    #(doc) Listings with no start date.
+    undated_count is count() { where: start_date is null }
+
+    #(doc) Number of distinct years with at least one listing.
+    years_with_listings is count(year(start_date))
+
+    #(doc) Average listings added per year from 2018 through 2025, the last full year: listings dated 2018 to 2025 divided by 8.
+    per_year_2018_2025 is count() { where: year(start_date) >= 2018 and year(start_date) <= 2025 } / 8
+
+    #(doc) Average listings added per year from 2008 through 2017, the ten years before 2018: listings dated 2008 to 2017 divided by 10. Companies listed then and since removed are not counted, because the screening list holds only current entries.
+    per_year_2008_2017 is count() { where: year(start_date) >= 2008 and year(start_date) <= 2017 } / 10
+
+    #(doc) Listings whose first address is in Mainland China.
+    china_count is count() { where: country_code = 'CN' }
+
+    #(doc) Share of listings in scope whose first address is in Mainland China; denominator is listings with an address country.
+    # percent
+    china_share is count() { where: country_code = 'CN' } / nullif(count() { where: country_code is not null }, 0)
+
+    #(doc) Share of all listings in scope, for a grouped row: its listings divided by every listing in the query's scope.
+    # percent
+    share_of_listings is count() / nullif(all(count()), 0)
+
+    #(doc) Date of the latest first listing in scope.
+    latest_listed is max(start_date)
+
+    #(doc) Average yearly high-technology exports 2020 to 2024 (World Bank) of the distinct first-address countries in scope, current US dollars.
+    # currency
+    hightech_exports_usd is country_exports.avg_hightech_exports_usd
+
+    #(doc) Listings per US$10 billion of yearly high-technology exports: listings in scope (screening list) divided by the countries' average yearly high-tech exports 2020 to 2024 (World Bank) in units of $10 billion. Counts are current listings of all years; exports are a recent average, so this compares how often a country appears on the lists with how much technology it trades, not a yearly rate.
+    per_10bn_hightech is count() / nullif(country_exports.avg_hightech_exports_usd / 1e10, 0)
+}
+
+#(doc) The headline question's scope: the Entity List alone, the Bureau of Industry and Security's list of companies that may not receive US chips and other items without a licence. Every number on the app's first screen comes from this source.
+source: entity_list is listings extend {
+  where: list_code = 'EL'
+
+  #(doc) The headline numbers.
+  view: kpis is {
+    aggregate:
+      listing_count
+      added_2018_on
+      added_before_2018
+      per_year_2018_2025
+      per_year_2008_2017
+      undated_count
+      china_count
+      china_share
+      latest_listed
+  }
+
+  #(doc) Entity List listings by the year they were first added.
+  view: by_year is {
+    where: start_date is not null
+    group_by: listed_year
+    aggregate: listing_count
+    order_by: listed_year
+  }
+
+  #(doc) Entity List listings by the country of their first address.
+  view: by_country is {
+    where: country_code is not null
+    group_by: country, country_iso2
+    aggregate: listing_count, share_of_listings
+    order_by: listing_count desc
+  }
+
+  #(doc) Entity List listings by the brief's country group.
+  view: by_country_group is {
+    group_by: country_group
+    aggregate: listing_count, share_of_listings
+    order_by: listing_count desc
+  }
+
+  #(doc) Entity List listings by country group and year added, 2008 onward.
+  view: country_group_by_year is {
+    where: year(start_date) >= 2008
+    group_by: listed_year, country_group
+    aggregate: listing_count
+    order_by: listed_year
+  }
+
+  #(doc) Entity List listings by the reason of the first notice they cite.
+  view: by_reason is {
+    group_by: reason
+    aggregate: listing_count, share_of_listings
+    order_by: listing_count desc
+  }
+
+  #(doc) Entity List listings by reason and year added, 2008 onward.
+  view: reason_by_year is {
+    where: year(start_date) >= 2008
+    group_by: listed_year, reason
+    aggregate: listing_count
+    order_by: listed_year
+  }
+
+  #(doc) Entity List listings by licence policy group.
+  view: by_policy is {
+    group_by: licence_policy
+    aggregate: listing_count, share_of_listings
+    order_by: listing_count desc
+  }
+
+  #(doc) The Federal Register rules that added the most Entity List listings: each first-cited notice with its date and count.
+  view: biggest_batches is {
+    where: first_citation.document_number is not null
+    group_by:
+      first_notice_citation
+      first_notice_title
+      first_notice_url
+      published is first_citation.notices.publication_date
+      reason
+    aggregate: listing_count
+    order_by: listing_count desc
+    limit: 25
+  }
+
+  #(doc) Countries ranked by Entity List listings per US$10 billion of yearly high-tech exports, among countries with at least 10 listings and a World Bank export figure. The 10-listing floor is this model's choice, so one or two listings in a tiny exporter do not top the ranking.
+  view: per_hightech is {
+    where: country_code is not null
+    group_by: country, country_iso2
+    aggregate: listing_count, hightech_exports_usd, per_10bn_hightech
+    having: listing_count >= 10 and hightech_exports_usd > 0
+    order_by: per_10bn_hightech desc
+  }
+
+  #(doc) Every Federal Register rule that Entity List listings first cite, with its publication date, reason and the listings it added: the rule timeline.
+  view: rule_timeline is {
+    where: first_citation.document_number is not null
+    group_by:
+      first_notice_citation
+      first_notice_title
+      first_notice_url
+      published is first_citation.notices.publication_date
+      reason
+    aggregate: listing_count
+    order_by: published
+  }
+
+  #(doc) Entity List listings by country and year added, 2008 onward, for setting countries side by side.
+  view: country_by_year is {
+    where: year(start_date) >= 2008 and country_code is not null
+    group_by: country_iso2, country, listed_year
+    aggregate: listing_count
+    order_by: listed_year
+  }
+
+  #(doc) Entity List listings by country and reason, for setting countries side by side.
+  view: country_by_reason is {
+    where: country_code is not null
+    group_by: country_iso2, country, reason
+    aggregate: listing_count
+    order_by: listing_count desc
+  }
+
+  #(doc) Entity List listings, newest first, with what a reader checks.
+  view: records is {
+    select:
+      company, country, country_iso2, listed_on, licence_policy, reason,
+      first_notice_citation, first_notice_url, listing_key
+    order_by: listed_on desc
+  }
+}
+
+#(doc) Every organisation on every list, for the lookup.
+source: all_lists is listings extend {
+  #(doc) Listings by list.
+  view: by_list is {
+    group_by: list, list_full_name
+    aggregate: listing_count, latest_listed
+    order_by: listing_count desc
+  }
+
+  #(doc) Numbers for the lookup's header.
+  view: kpis is {
+    aggregate: listing_count, entity_list_count, list_count
+  }
+
+  #(doc) Every listing, for search and records.
+  view: records is {
+    select: company, list, list_full_name, country, country_iso2, listed_on, licence_policy, programs, alt_names, source_list_url, listing_key
+    order_by: company
+  }
+}
