@@ -81,7 +81,7 @@ def clean_art(text: str) -> tuple[str | None, list[str]]:
         return None, ["its root is not <svg>"]
     clean = build(root)
     if root.get("viewBox", "").split() != ["0", "0", "240", "110"]:
-        problems.append("its viewBox is not 0 0 240 110: the picture is the middle of the card, which the site frames")
+        problems.append("its viewBox is not 0 0 240 110: the card gives the picture a place of that shape")
     for rect in root.iter(f"{{{SVG_NS}}}rect"):
         if (rect.get("x", "0"), rect.get("y", "0"), rect.get("width"), rect.get("height")) == ("0", "0", "240", "110"):
             problems.append("it paints a background over the whole box: leave it transparent, the site draws the ground")

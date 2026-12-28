@@ -1,15 +1,16 @@
 ---
 name: card-art
-description: Draw a community app's card picture, card.svg - a 240 x 110 drawing of what the app is about, with no words, which the community site frames with the data's source above and the app's name below - by weighing three ideas first, then drawing the strongest in the app's palette, checking it with the studio's card_art.py and looking at it in its frame. Use when an app is done and its community-card.json is written.
+description: Draw a community app's card picture, card.svg - a 240 x 110 drawing of what the app is about, with no words, which the community site shows at the top of the app's card - by weighing three ideas first, then drawing the strongest in the app's palette, checking it with the studio's card_art.py and looking at it in its card. Use when an app is done and its community-card.json is written.
 ---
 
 # Drawing the card picture
 
-The community site lists each app as a card. The site draws the card's frame: a dark band across the top with the
-data's source (`source` in `community-card.json`), a ground tinted with the app's accent, and the app's name in the
-site's own typeface below. You draw the picture in the middle, as `card.svg` in the package root. When the app is
-listed, the workflow checks it and copies a rebuilt drawing to the site; if it fails the check, the site draws a row
-of bars in the app's accent instead, which every app without a picture shares.
+The community site lists each app as a card. The site draws the card: the picture at the top on a light grey
+ground, the same ground for every card, then the app's name in the site's own typeface, the first sentence of its
+blurb, and a foot with the data's source (`source` in `community-card.json`) and a Code button. You draw the
+picture, as `card.svg` in the package root. When the app is listed, the workflow checks it and copies a rebuilt
+drawing to the site; if it fails the check, the site draws a row of bars in the app's accent instead, which every app
+without a picture shares.
 
 The picture is the first thing a visitor sees of the app, so give it the care of the lead chart.
 
@@ -62,16 +63,17 @@ What they share:
   each edge.
 - **The app's palette and nothing else.** Read its theme's light colours, the `:root[data-theme="<theme>"]` block
   in `public/themes.css` (and any override in `public/styles.css`): its ink, its `--accent`, its ramp. The ground
-  behind the picture is a very light tint of the accent, so avoid near-white fills that vanish into it; give a
-  light shape a darker outline or a darker neighbour.
-- **Bold enough to read at its smallest.** The card is never narrower than about 285 pixels (two across, just above
-  phone width), so the picture is at least about 215 pixels wide, a little under one pixel per unit. In your 240
+  behind the picture is a light grey, `#f5f5f4`, so avoid near-white and pale grey fills that vanish into it; give
+  a light shape a darker outline or a darker neighbour.
+- **Bold enough to read at its smallest, clean enough at its largest.** On a narrow phone the picture is about 215
+  pixels wide, a little under one pixel per unit. On most cards it is up to 270 wide. The two newest apps get a wide
+  card at the top of the page, where it is 350 wide, and a new app starts there. In your 240
   units: no line under 1.5, no shape under 3, gaps of at least 1.5. Ten large marks beat a hundred small ones. Round what you can
   (`rx`, `stroke-linejoin="round"`).
 - **Depth with restraint.** Flat fills in two or three tones of a colour read as polished; one soft shadow (an
   ellipse at low opacity under the subject) grounds an object. No gradients across the whole picture, no
   glows or outlines on everything.
-- **No words or numbers.** The frame carries them in the site's typeface; text in the picture would render in a
+- **No words or numbers.** The card carries them in the site's typeface; text in the picture would render in a
   fallback face.
 - **Draw it with a short script** that reads the app's data and writes the coordinates when the data shapes it
   (a map, dots, stacks), or by hand when it is an object. Check any number it encodes against a number the app shows.
@@ -88,20 +90,21 @@ Anything else makes the whole file unusable: no rectangle over the whole box, no
 `foreignObject`; no `style` or `class` attribute; no link or URL to anything outside the file; no DOCTYPE. Under
 64 KB and 4,000 elements; most pictures are under 15 KB (merge shapes of one colour into one `path`).
 
-## The band: `source`
+## The foot: `source`
 
 Add `"source"` to `community-card.json`: who publishes the data and what it is, at most 40 characters, with
 ` · ` between them, such as `SEC EDGAR · company facts`, `nflverse · play by play`, `NOAA · storm events`. The site
-writes it in capitals. Without it the band shows the card's tag, which says nothing about the app.
+writes it at the foot of the card, as you wrote it. Without it the foot holds only the Code button.
 
-## Check it, then look at it in its frame
+## Check it, then look at it in its card
 
 1. From the package folder, `python3 /workspace/siblings/studio/scripts/card_art.py card.svg` prints `OK` or each
    reason the picture would not be used. Fix every reason; the workflow runs the same check.
 2. Copy `/workspace/siblings/studio/skill_sets/app-builder/card-art/assets/frame-preview.html` next to `card.svg`, open
-   `frame-preview.html?name=<the card's name>&source=<its source>&accent=<its accent, without the #>` in the
-   browser, and screenshot it with the agent computer's screenshot tool. It shows the card at full size and at
-   its smallest size, beside a hand-drawn card for comparison. Delete the copy afterwards; it is not part of the app.
+   `frame-preview.html?name=<the card's name>&lead=<the blurb's first sentence>&source=<its source>` in the
+   browser, and screenshot it with the agent computer's screenshot tool. It shows the card at its three sizes (wide,
+   ordinary and at its smallest), beside a hand-drawn card for comparison. Delete the copy afterwards; it is not
+   part of the app.
 3. Look, and ask:
    - Would someone who has not seen the app know its subject from the small card?
    - Does it sit with the hand-drawn card, or look like a screenshot of a chart beside an illustration?
