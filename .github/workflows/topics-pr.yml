@@ -1,6 +1,6 @@
 # When a pull request changes the studio's topics.md (the weekly propose-topics run opens one), tell Slack which
 # topics are proposed, so that someone reorders or edits the list and merges it. The merge is what the studio's
-# build-next-topic workflow waits for: it builds the merged list's first two topics, one a run.
+# build-next-topic workflow waits for: it builds the merged list's first topic, one app a week.
 #
 # It posts when the pull request opens, reopens or leaves draft, and on a later push only when the list's own
 # `Updated` date changed: later runs push to the same open pull request, and so does a person who reorders the list.

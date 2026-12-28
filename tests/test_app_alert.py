@@ -173,22 +173,23 @@ class AlertTest(unittest.TestCase):
             {"title": "The Christmas Eve supermoon", "package": "supermoon-distances", "date": "full moon December 24"},
         ])
 
-    def test_the_topics_message_links_the_pull_request_and_says_which_two_get_built(self):
+    def test_the_topics_message_links_the_pull_request_and_says_which_one_gets_built(self):
         message = topics_message(TOPICS, self.app)
         head, built, rest = (b["text"]["text"] for b in message["blocks"])
         self.assertIn("proposed 2026-12-14", head)
         self.assertIn(f"<{self.app}|credibledata/community-apps#61>", head)
         self.assertIn("then merge it", head)
+        self.assertIn("the first topic is built", head)
         self.assertIn("1. *How safe are robotaxis &lt;city by city&gt;* (`robotaxi-safety`)", built)
-        self.assertIn("2. *A 10% cap on credit card interest* (`credit-card-rate-cap`)", built)
-        self.assertNotIn("supermoon", built)
+        self.assertNotIn("credit-card-rate-cap", built)
+        self.assertIn("2. *A 10% cap on credit card interest* (`credit-card-rate-cap`)", rest)
         # A person's order stands, whatever number the heading still carries.
         self.assertIn("3. *The Christmas Eve supermoon* (`supermoon-distances`)", rest)
         self.assertNotIn("example.com", self.text(message))
 
-    def test_a_list_of_two_has_no_rest(self):
-        two = TOPICS[:TOPICS.index("## 7.")]
-        self.assertEqual(len(topics_message(two, self.app)["blocks"]), 2)
+    def test_a_list_of_one_has_no_rest(self):
+        one = TOPICS[:TOPICS.index("## 2.")]
+        self.assertEqual(len(topics_message(one, self.app)["blocks"]), 2)
 
     def test_a_list_the_alert_cannot_read_still_points_at_the_pull_request(self):
         message = topics_message("# Topics\n\nUpdated 2026-12-14.\n", self.app)

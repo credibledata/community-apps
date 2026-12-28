@@ -25,8 +25,8 @@ REFRESH_URL = "https://community.app.credibledata.com/community-apps/{package}/l
 SHARE = "share.md"
 # Slack refuses a section over 3,000 characters.
 LIMIT = 2900
-# The build-next-topic workflow builds this many topics from the top of the merged list, one a run.
-BUILT = 2
+# The build-next-topic workflow builds this many topics from the top of the merged list: one app a week.
+BUILT = 1
 # A topic's heading in topics.md, and how much of its date line the alert shows.
 TOPIC = re.compile(r"^## +(?:\d+\.\s+)?(.*\S)\s*$")
 PACKAGE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -132,7 +132,7 @@ def opened_message(package: Path, app_pr: str, listing_pr: str, share_url: str =
         for heading, body in found:
             blocks.append(section(f"*{esc(heading)}*\n{esc(body)}"))
         if share_url:
-            blocks.append(section(f"Image, facts and ledger rows: {link(share_url, SHARE)}"))
+            blocks.append(section(f"Image, facts and how to log the posts: {link(share_url, SHARE)}"))
     else:
         blocks.append(section(f"No posts: the package has no {SHARE} with a LinkedIn or X section."))
     return {"text": f"New community app for review: {name}", "blocks": blocks}
@@ -207,7 +207,7 @@ def topics_message(topics_md: str, pr: str) -> dict:
 
     blocks = [
         section(f"{head}\n{where}: reorder or edit the list there, then merge it. Merging is the go-ahead: the first"
-                f" {BUILT} are built on the next scheduled builds, each as its own app pull request for review."),
+                " topic is built on the next scheduled build, as its own app pull request for review."),
         section("*Built once it merges*\n" + lines(found[:BUILT], 1)),
     ]
     if found[BUILT:]:

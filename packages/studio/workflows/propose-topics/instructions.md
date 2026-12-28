@@ -3,7 +3,7 @@
 This workflow runs on a schedule, in a copy of `studio` on the agent computer, and builds nothing. It refreshes
 `topics.md` at the package root: the short, ranked list of topics a person picks the next community app from.
 Publishing it opens a pull request on `studio`; a person reorders or edits the list there and merges it. The
-merged list's first two topics are then built by the `build-next-topic` workflow on its schedule, one a run, and a
+merged list's first topic is then built by the `build-next-topic` workflow on its schedule, and a
 person can ask the `app-builder` skill set, in a chat, to build any topic by its package name.
 
 If you cannot run commands or write files in this run, you are not on the agent computer: stop and say so,
@@ -44,7 +44,9 @@ conversation first, then hunt for the public data that settles it.
   places count as much as weather, health or policy: no subject is favoured and none is ruled out. Mix them, so no
   two topics on the list share a subject.
 - **Public data that settles it.** The core dataset from the body that collects or curates it, that a script can
-  fetch (see `data-fetch`). No login. A source that needs a free API
+  fetch (see `data-fetch`), and that the app may republish: government data, or data under a licence that allows
+  reuse, as `dataset-scout`'s `reference/sources.md` says. A source with other or unclear terms can add reported
+  figures only. No login. A source that needs a free API
   key is allowed when the key goes in a request header, as `dataset-scout` says: name the key (below), and say
   whether the app can open without it. A subject can be about companies or pay and still rest on public records:
   filings, disclosures and complaints that agencies publish. Size is not the test: a claim one summary table
@@ -120,7 +122,7 @@ an agent what to do beyond building that app. A claim is attributed to who is ma
 ```markdown
 # Topics for the next community apps
 
-Updated <YYYY-MM-DD>. Once this list is merged, its first two topics are built on a schedule, one app a run, so put the two to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
+Updated <YYYY-MM-DD>. Once this list is merged, its first topic is built on a schedule, one app a week, so put the one to build first. To build any other, pick the `app-builder` skill set in a chat and ask it to build the topic, naming its package. Reorder, edit, or
 add a topic with `Added by:` your name.
 
 ## 1. <Topic in a few words>

@@ -618,36 +618,6 @@
   "picked_on": "2026-12-09"
  },
  {
-  "slug": "stranger-things-episode-released",
-  "title": "New \"Stranger Things\" episode released by...?",
-  "category": "culture",
-  "kalshi_event_ticker": null,
-  "polymarket_event_id": "145916",
-  "manifold_market_id": null,
-  "match_kalshi": null,
-  "match_polymarket": "same",
-  "match_manifold": null,
-  "rules_note": "Picked by rule on 2026-12-21 from Polymarket's event, the venue whose terms define it. Rules not read by a person yet.",
-  "gdelt_query": "things stranger episode",
-  "wikipedia_articles": [],
-  "picked_on": "2026-12-21"
- },
- {
-  "slug": "avengers-doomsday-cast",
-  "title": "Avengers: Doomsday Cast",
-  "category": "culture",
-  "kalshi_event_ticker": "KXROLEINPRODUCTIONDOOMSDAY",
-  "polymarket_event_id": "333162",
-  "manifold_market_id": null,
-  "match_kalshi": "same",
-  "match_polymarket": "close",
-  "match_manifold": null,
-  "rules_note": "Picked by rule on 2026-12-21 from Kalshi's event, the venue whose terms define it. Polymarket matched by rule (high confidence): titles share 0.54 of their weighted words (avengers, doomsday); 100% of outcomes named on both. Rules not read by a person yet.",
-  "gdelt_query": "doomsday avengers cast",
-  "wikipedia_articles": [],
-  "picked_on": "2026-12-21"
- },
- {
   "slug": "men-s-2027-college-basketball",
   "title": "Men's 2027 College Basketball Champion",
   "category": "sports",
@@ -657,25 +627,10 @@
   "match_kalshi": "same",
   "match_polymarket": null,
   "match_manifold": null,
-  "rules_note": "Picked by rule on 2026-12-21 from Kalshi's event, the venue whose terms define it. Rules not read by a person yet.",
+  "rules_note": "Picked by rule on 2026-12-28 from Kalshi's event, the venue whose terms define it. Rules not read by a person yet.",
   "gdelt_query": "men college champion",
   "wikipedia_articles": [],
-  "picked_on": "2026-12-21"
- },
- {
-  "slug": "highest-grossing-movie-2026",
-  "title": "Highest grossing movie in 2026",
-  "category": "culture",
-  "kalshi_event_ticker": null,
-  "polymarket_event_id": "79831",
-  "manifold_market_id": null,
-  "match_kalshi": null,
-  "match_polymarket": "same",
-  "match_manifold": null,
-  "rules_note": "Picked by rule on 2026-12-21 from Polymarket's event, the venue whose terms define it. Rules not read by a person yet.",
-  "gdelt_query": "grossing movie highest",
-  "wikipedia_articles": [],
-  "picked_on": "2026-12-21"
+  "picked_on": "2026-12-28"
  },
  {
   "slug": "mvp",
@@ -687,9 +642,54 @@
   "match_kalshi": "same",
   "match_polymarket": "close",
   "match_manifold": null,
-  "rules_note": "Picked by rule on 2026-12-21 from Kalshi's event, the venue whose terms define it. Polymarket matched by rule (high confidence): titles share 0.54 of their weighted words (mvp); 97% of outcomes named on both. Rules not read by a person yet.",
+  "rules_note": "Picked by rule on 2026-12-28 from Kalshi's event, the venue whose terms define it. Polymarket matched by rule (high confidence): titles share 0.54 of their weighted words (mvp); 97% of outcomes named on both. Rules not read by a person yet.",
   "gdelt_query": "mvp season 27",
   "wikipedia_articles": [],
-  "picked_on": "2026-12-21"
+  "picked_on": "2026-12-28"
+ },
+ {
+  "slug": "satoshi-move-bitcoin",
+  "title": "Will Satoshi move any Bitcoin by...",
+  "category": "crypto",
+  "kalshi_event_ticker": null,
+  "polymarket_event_id": "153719",
+  "manifold_market_id": null,
+  "match_kalshi": null,
+  "match_polymarket": "same",
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-28 from Polymarket's event, the venue whose terms define it. Rules not read by a person yet.",
+  "gdelt_query": "satoshi move bitcoin",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-28"
+ },
+ {
+  "slug": "afc-championship",
+  "title": "AFC Championship Winner",
+  "category": "sports",
+  "kalshi_event_ticker": "KXNFLAFCCHAMP-27",
+  "polymarket_event_id": "203722",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "close",
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-28 from Kalshi's event, the venue whose terms define it. Polymarket matched by rule (high confidence): titles share 0.74 of their weighted words (afc, champion); 100% of outcomes named on both. Rules not read by a person yet.",
+  "gdelt_query": "afc champion 27",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-28"
+ },
+ {
+  "slug": "nfc-championship",
+  "title": "NFC Championship Winner",
+  "category": "sports",
+  "kalshi_event_ticker": "KXNFLNFCCHAMP-27",
+  "polymarket_event_id": "203716",
+  "manifold_market_id": null,
+  "match_kalshi": "same",
+  "match_polymarket": "close",
+  "match_manifold": null,
+  "rules_note": "Picked by rule on 2026-12-28 from Kalshi's event, the venue whose terms define it. Polymarket matched by rule (high confidence): titles share 0.74 of their weighted words (champion, nfc); 100% of outcomes named on both. Rules not read by a person yet.",
+  "gdelt_query": "nfc champion 27",
+  "wikipedia_articles": [],
+  "picked_on": "2026-12-28"
  }
 ]

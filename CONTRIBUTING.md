@@ -5,13 +5,15 @@ that asks the model its questions. When your pull request merges, Credible publi
 signed in to Credible, and gives it a card on [community.credibledata.com/apps](https://community.credibledata.com/apps)
 with a link back to your code.
 
-There are four steps: make the package, run it on your machine, add a card, open a pull request. A person at
-Credible reviews every pull request and helps with whatever is in the way.
+There are four steps: make the package, run it on your machine, add a card, open a pull request. Every pull
+request is reviewed and then approved at Credible, as [PROCESS.md](PROCESS.md) says, and a person there helps with
+whatever is in the way.
 
 ## Before you start
 
 - Node 24 or newer, to run Publisher on your machine.
-- Data you are allowed to share in public, and the name of its licence.
+- Data the app may republish: government data, or data under a licence that allows reuse, with the licence's
+  name. [PROCESS.md](PROCESS.md#sources) has the rule.
 - A package of at most 20 MiB and 500 files. If your data is larger, read [Data over 20 MiB](#data-over-20-mib)
   first.
 
@@ -35,7 +37,8 @@ The quickest start is to copy a small app and change it.
 files, and a page that draws every number from a query. `query()` in its `public/app.js` shows how a page asks the
 model a question.
 
-Leave out keys, passwords, personal data, and anything whose licence does not let you publish it.
+Leave out keys, passwords, personal data, and any data the rule in [PROCESS.md](PROCESS.md#sources) does not
+let an app republish.
 
 ## 2. Run it on your machine
 
@@ -89,7 +92,10 @@ What happens next:
    changes on your pull request.
 3. **The reviewer brings your branch into this repository** and opens a second pull request from it, with your
    commits. Credible's checks run there. Your first pull request is closed with a link to the second.
-4. **The merge publishes the app.** Credible then opens it to anyone signed in and lists its card on the site.
+4. **An agent reviews the second pull request**, as [REVIEW.md](REVIEW.md) says: the numbers against their
+   sources, the licences, what the app says about named people and companies, the page's script, and its refresh.
+5. **The app approver approves it, and the merge publishes the app.** Credible then opens it to anyone signed in
+   and lists its card on the site.
 
 To change your app later, open another pull request the same way.
 
@@ -116,5 +122,6 @@ that check for a fork.
    request from that branch. Link the first pull request and close it.
 3. For data over 20 MiB, load the tables into the `community` database, point the model at them, and push that to
    the branch.
-4. Approving and merging publishes the app. The
-   [community-card workflow](.github/workflows/community-card.yml) then makes it public and lists it.
+4. Have an agent that did not build the app review the pull request, as [REVIEW.md](REVIEW.md) says.
+5. The app approver ([PROCESS.md](PROCESS.md)) approves the reviewed commit. Approving and merging publishes
+   the app. The [community-card workflow](.github/workflows/community-card.yml) then makes it public and lists it.
